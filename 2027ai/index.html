@@ -1309,16 +1309,20 @@ async function postComment(form) {
 
 /* ---------- 타이머 ---------- */
 /* 타이머 (2026-12-01 문쌤): 실습 쪽에만 [타이머 n분]. 누르면 시간이 뜨고, 그 숫자를 누르면 멈춤 · 다시 누르면 이어서 */
-const T = { end: 0, label: "", id: 0, pause: 0 };
+/* 쪽마다 따로: 타이머는 그 쪽에만 보이고, 다른 쪽으로 가면 숨어요(다시 오면 그 쪽 타이머가 그대로) */
+const TS = {};   // 쪽 번호 → { end, pause }
+const T = { id: 0, get end() { return (TS[S.cur] || {}).end || 0; }, get pause() { return (TS[S.cur] || {}).pause || 0; }, label: "" };
 const isPractice = (s) => !!s.time && !/^강의/.test(s.tl || s.form || "");
-function startTimer(min, label) { T.end = Date.now() + min * 60000; T.label = label; T.pause = 0; clearInterval(T.id); T.id = setInterval(tick, 500); tick(); }
-function stopTimer() { clearInterval(T.id); T.end = 0; T.pause = 0; renderBottom(); }
+function startTimer(min) { TS[S.cur] = { end: Date.now() + min * 60000, pause: 0 }; clearInterval(T.id); T.id = setInterval(tick, 500); tick(); }
+function stopTimer() { delete TS[S.cur]; renderBottom(); }
 function toggleTimer() {
-  if (T.pause) { T.end = Date.now() + T.pause; T.pause = 0; } else { T.pause = Math.max(0, T.end - Date.now()); }
+  const t = TS[S.cur]; if (!t) return;
+  if (t.pause) { t.end = Date.now() + t.pause; t.pause = 0; } else { t.pause = Math.max(0, t.end - Date.now()); }
   tick();
 }
 function tick() {
   const el = $("clock"); if (!el) return;
+  if (!T.end) return;
   const ms = T.pause ? T.pause : T.end - Date.now();
   const left = Math.round(ms / 1000), a = Math.abs(left);
   el.classList.toggle("paused", !!T.pause);
