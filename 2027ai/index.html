@@ -58,7 +58,10 @@ button{cursor:pointer}
 .ico svg{width:20px;height:20px;fill:none;stroke:var(--ink);stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}.ico svg .f{fill:var(--ink);stroke:none}   /* 출력 · 목차 · 전체 화면 = 동그란 그림 단추 (2026-12-01 문쌤) */
 .ico:hover{border-color:var(--ink)}
 .pg{white-space:nowrap;font-size:16px;font-weight:900;color:var(--ink);min-width:80px;background:#fff;border:3px solid var(--line);border-radius:999px;padding:4px 14px;text-align:center}
-.prog{width:160px;height:8px;border-radius:4px;background:#fff;border:2px solid var(--line);overflow:hidden}.prog i{display:block;height:100%;background:var(--b)}
+/* 쪽 이동 막대: 손잡이를 끌면 쪽 번호가 따라 바뀌고, 놓으면 그 쪽으로 (2026-12-02 문쌤) */
+.prog{-webkit-appearance:none;appearance:none;width:180px;height:10px;border-radius:5px;border:2px solid var(--line);background:linear-gradient(90deg,var(--b) 0 var(--p),#fff var(--p));cursor:pointer;margin:0}
+.prog::-webkit-slider-thumb{-webkit-appearance:none;width:20px;height:20px;border-radius:50%;background:#fff;border:3px solid var(--b);box-shadow:0 1px 3px rgba(0,0,0,.2)}
+.prog::-moz-range-thumb{width:16px;height:16px;border-radius:50%;background:#fff;border:3px solid var(--b)}
 .tm{margin:0 auto;display:flex;align-items:center;gap:12px}
 .tm .clock{font:900 30px/1 Pretendard;color:var(--ink);font-variant-numeric:tabular-nums;background:#fff;border:3px solid var(--ink);border-radius:14px;padding:5px 14px}
 .tm .clock.over{color:var(--o);border-color:var(--o)}
@@ -1339,7 +1342,7 @@ const SLIDES = [
   { id: "record", u: 3, hl: "AI 총평", kick: "마무리 · 내 기록", t: "오늘 기록 저장하기 + AI 총평", lead: "오늘 쓴 것을 한 장에 모았습니다. AI 총평을 받고 PDF로 저장합니다. 총평을 만들 때 보낸 글은 AI 서버에 저장하지 않습니다.", time: 5, tl: "개별 5분", html: () => `<div class="cols c2" style="grid-template-columns:1.25fr 1fr">
     <div class="card recv"><h4>오늘 내 기록</h4>${recordListHTML(myDoc())}</div>
     <div><button class="btn b lg" data-act="aireview" style="width:100%">${R("review") ? "AI 총평 다시 받기" : "AI 총평 받기"}</button><div style="height:10px"></div><button class="btn w lg" data-act="printMe" style="width:100%">PDF로 저장</button>
-      <div id="rvBox">${R("review") ? `<div class="review">${esc(R("review"))}</div>` : `<p class="muted" style="margin-top:12px">총평은 잘한 점 · 다음에 해 볼 것 · 수업 적용 아이디어로 3~5문단입니다. 하루 3번까지 받을 수 있습니다.</p>`}</div>
+      <div id="rvBox">${R("review") ? `<div class="review">${esc(R("review"))}</div>` : `<p class="muted" style="margin-top:12px">총평은 잘한 점 · 다음에 해 볼 것 · 수업 적용 아이디어로 3~5문단입니다. 여러 번 받을 수 있습니다.</p>`}</div>
       <p class="muted" style="margin-top:8px" id="srvState">${S.me && S.me.guest ? "발표 화면은 서버에 저장하지 않습니다." : "서버 저장 확인 중…"}</p></div></div>` },
 
   /* ---------- 마무리 ---------- */
@@ -1383,7 +1386,8 @@ function myNotes() {
   const ckn = CHECKS.filter((c, i) => S.rec["ck_" + i]).length;
   const myc = Array.isArray(S.rec.myc) ? S.rec.myc : [];
   return {
-    when: cut(R("i_when"), 300), now: cut(R("i_now"), 300), pain: cut(R("i_pain"), 300),
+    words: (Array.isArray(S.rec.myw) ? S.rec.myw : []).join(" · ").slice(0, 200),
+    rules: ["read", "write", "del", "pi"].map((k) => [POLICY6.find((x) => x[0] === k)[1], R("r_" + k)]).filter(([, v]) => String(v || "").trim()).map(([q, v]) => `${q} ${v}`).join("\n").slice(0, 600),
     subj: cut(R("p_subj"), 100), tpl: tpl ? tpl[1] : "", who: cut(R("p_who"), 100), feat: cut(R("p_feat"), 300),
     brk: `${brkDone()} / ${BRK.length}`, chk: ckn ? `${ckn} / ${CHECKS.length}` : "", risk: cut(R("ck_risk"), 300),
     judge: JUDGE.every(([k]) => R("j_" + k)) ? judgeText() : "", next: cut(R("v_next"), 200),
@@ -1399,13 +1403,14 @@ function recordSections(d) {
   const n = d.notes || {};
   return [
     ["1교시 · 바이브코딩과 사례", [["쉬는 시간 가입 체크", n.brk]]],
-    ["2교시 · 내 수업 웹앱 만들기", [["고른 선물 3종 세트", n.gift], ["언제, 누가 불편한가", n.when], ["지금은 어떻게 하나", n.now], ["웹앱이 대신할 일", n.pain], ["과목 · 단원", n.subj], ["수업 틀", n.tpl], ["누가 쓰나", n.who], ["꼭 필요한 기능", n.feat], ["내 웹앱 주소", d.url]]],
-    ["3교시 · 내 수업 웹앱 발전시키기", [["배포 전 체크리스트", n.chk], ["가장 위험한 하나", n.risk], ["심의 대상 판정", n.judge], ["내 앱 판정", d.verdict], ["다음에 고칠 것", n.next], ["한 문장 약속", d.mvp]]],
+    ["2교시 · 내 수업 웹앱 만들기", [["고른 선물 3종 세트", n.gift], ["워드 클라우드에 올린 불편", n.words], ["과목 · 단원", n.subj], ["수업 틀", n.tpl], ["누가 쓰나", n.who], ["꼭 필요한 기능", n.feat], ["내 웹앱 주소", d.url]]],
+    ["3교시 · 내 수업 웹앱 발전시키기", [["저장 규칙을 말로", n.rules], ["배포 전 체크리스트", n.chk], ["가장 위험한 하나", n.risk], ["심의 대상 판정", n.judge], ["내 앱 판정", d.verdict], ["다음에 고칠 것", n.next], ["한 문장 약속", d.mvp]]],
     ["갤러리에 쓴 댓글", [["댓글", n.myc]]]
   ];
 }
 function recordListHTML(d) {
-  const sec = recordSections(d).map(([h, rows]) => { const r = rows.filter(([, v]) => String(v ?? "").trim()); return r.length ? `<h4 style="font-size:14px;color:var(--b);margin:10px 0 2px">${esc(h)}</h4>` + r.map(([a, b]) => `<div class="cm"><b>${esc(a)}</b><span>${esc(b).replace(/\n/g, "<br>")}</span></div>`).join("") : ""; }).join("");
+  /* 교시 묶음은 비어 있어도 늘 보여요 (2026-12-02 문쌤: 3교시가 왜 없지?) */
+  const sec = recordSections(d).map(([h, rows]) => { const r = rows.filter(([, v]) => String(v ?? "").trim()); if (!r.length && !/교시/.test(h)) return ""; return `<h4 style="font-size:14px;color:var(--b);margin:10px 0 2px">${esc(h)}</h4>` + (r.length ? r.map(([a, b]) => `<div class="cm"><b>${esc(a)}</b><span>${esc(String(b)).replace(/\n/g, "<br>")}</span></div>`).join("") : `<p class="muted" style="margin:2px 0 6px">아직 쓴 칸이 없어요. 그 교시 쪽에서 채우면 여기에 모여요.</p>`); }).join("");
   return sec || `<p class="muted">아직 쓴 기록이 없습니다.</p>`;
 }
 /* AI 총평에 보낼 짧은 글 (이름 · 연락처 없음) */
@@ -1651,7 +1656,7 @@ function renderBottom() {
   const el = $("bot"); if (!el) return;
   const s = SLIDES[S.cur], n = SLIDES.length;
   const tm = T.end ? `<button class="clock" id="clock" data-act="tpause" title="누르면 멈춤 · 다시 누르면 이어서"></button>` : isPractice(s) ? `<button class="btn w sm" data-act="tstart">타이머 ${s.time}분</button>` : "";
-  el.innerHTML = `<div class="pg"><button class="pgn" data-act="pgjump" title="눌러서 쪽 번호로 이동">${S.cur + 1}</button><span class="pgt">/ ${n}</span></div><div class="prog"><i style="width:${((S.cur + 1) / n) * 100}%"></i></div><div class="tm">${tm}</div>
+  el.innerHTML = `<div class="pg"><button class="pgn" data-act="pgjump" title="눌러서 쪽 번호로 이동">${S.cur + 1}</button><span class="pgt">/ ${n}</span></div><input type="range" class="prog" min="1" max="${n}" value="${S.cur + 1}" style="--p:${n > 1 ? (S.cur / (n - 1)) * 100 : 100}%" aria-label="쪽 이동 막대"><div class="tm">${tm}</div>
     <div class="nav"><button class="btn w" data-act="prev" ${S.cur === 0 ? "disabled" : ""}>이전</button><button class="btn b" data-act="next" ${S.cur === n - 1 ? "disabled" : ""}>다음</button></div>
     <div class="foot"><button data-act="policy">이용약관</button><span>·</span><button data-act="policy">개인정보 처리방침</button><a class="adm" href="#admin">관리자</a></div>`;
   if (T.end) tick();
@@ -1965,6 +1970,8 @@ document.addEventListener("change", (e) => {
   if (c) { S.rec[c] = e.target.checked; save(); if (SLIDES[S.cur].ckLive) keepScroll(render); return; }
   if (e.target.dataset && e.target.dataset.f && SLIDES[S.cur] && SLIDES[S.cur].live) keepScroll(render);
 });
+document.addEventListener("input", (e) => { const r = e.target.closest && e.target.closest("input.prog"); if (!r) return; const n = SLIDES.length, v = +r.value; r.style.setProperty("--p", (n > 1 ? ((v - 1) / (n - 1)) * 100 : 100) + "%"); const pn = document.querySelector(".pgn"); if (pn) pn.textContent = v; r.title = `${v}쪽 · ${SLIDES[v - 1].t || (SLIDES[v - 1].unit ? `${SLIDES[v - 1].u}교시 표지` : "표지")}`; });
+document.addEventListener("change", (e) => { const r = e.target.closest && e.target.closest("input.prog"); if (r) go(+r.value - 1); });
 document.addEventListener("submit", (e) => { const f = e.target.closest("form[data-cto]"); if (f) { e.preventDefault(); postComment(f); } const w = e.target.closest("form[data-wc]"); if (w) { e.preventDefault(); wcPost(w); } });
 document.addEventListener("keydown", (e) => {
   if (!S.me || location.hash === "#admin" || $("dlg").open || $("gpv").open) return;
