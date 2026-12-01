@@ -554,7 +554,7 @@ button.pg{cursor:pointer;border:0}.pgin{width:92px;text-align:center;font:700 16
 /* 워드 클라우드 */
 .wcbox{border:3px solid var(--line);border-radius:18px;background:#fff;padding:12px 14px;display:flex;flex-direction:column;min-height:0}
 .wchd{display:flex;align-items:center;justify-content:space-between;gap:8px}.wchd h4{margin:0;font:700 17px SBAggro,Pretendard}
-.wcloud{flex:1;min-height:150px;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;align-content:center;gap:4px 14px;padding:10px;margin:8px 0;background:#F7FAFF;border-radius:14px;overflow:auto}
+.wcloud{flex:1;min-height:150px;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;align-content:center;gap:2px 12px;padding:10px;margin:8px 0;background:#F7FAFF;border-radius:14px;overflow:hidden}
 .wcloud span{font-family:SBAggro,Pretendard;font-weight:700;line-height:1.1}
 .wcf{display:flex;gap:8px;align-items:center}.wcf>input{flex:1;min-width:0;border:3px solid var(--line);border-radius:999px;padding:8px 14px;font:600 15px Pretendard}
 .wcol{display:flex;gap:4px}.wcol label{cursor:pointer}.wcol input{display:none}.wcol i{display:block;width:22px;height:22px;border-radius:50%;border:3px solid #fff;box-shadow:0 0 0 2px var(--line)}.wcol input:checked+i{box-shadow:0 0 0 3px var(--ink)}
@@ -574,6 +574,7 @@ button.pg{cursor:pointer;border:0}.pgin{width:92px;text-align:center;font:700 16
 .crs3 .cgo{display:flex;align-items:center;justify-content:space-between;gap:8px;border-top:2px dashed var(--line);padding:8px 14px 10px}
 .crs3 .cgo span{font-size:12px;font-weight:700;color:var(--mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
 .crs3 .cgo a{flex:none;background:var(--c);color:#fff;border-radius:999px;padding:5px 12px;font-size:12.5px;font-weight:800;text-decoration:none}
+.wadm{display:flex;flex-wrap:wrap;gap:8px}.wadm span{display:inline-flex;align-items:center;gap:6px;border:2px solid;border-radius:999px;padding:3px 4px 3px 12px;background:#fff}.wadm b{font-weight:800}.wadm em{font-style:normal;font-size:12px;color:var(--mute)}.wadm button{all:unset;cursor:pointer;width:22px;height:22px;border-radius:50%;background:#F4F6F9;display:grid;place-items:center;font-size:11px}
 </style>
 </head>
 <body>
@@ -1398,7 +1399,12 @@ function wcPaint(list) {
   const max = Math.max(...[...m.values()].map((o) => o.n));
   const arr = [...m.entries()].sort((a, b) => b[1].n - a[1].n).slice(0, 60);
   const mid = arr.filter((_, k) => k % 2 === 0).concat(arr.filter((_, k) => k % 2 === 1).reverse());   /* 큰 낱말이 가운데로 */
-  el.innerHTML = mid.map(([w, o]) => `<span style="color:${WC_COL[o.c] || WC_COL[0]};font-size:${16 + Math.round(30 * (o.n - 1) / Math.max(1, max - 1))}px" title="${o.n}명">${esc(w)}</span>`).join("");
+  const size = (n, k) => Math.round((15 + 31 * Math.sqrt((n - 1) / Math.max(1, max - 1))) * k);
+  el.style.overflow = "hidden";
+  let k = 1;
+  const draw = () => { el.innerHTML = mid.map(([w, o]) => `<span style="color:${WC_COL[o.c] || WC_COL[0]};font-size:${size(o.n, k)}px" title="${o.n}명">${esc(w)}</span>`).join(""); };
+  draw();
+  while ((el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1) && k > 0.35) { k *= 0.9; draw(); }   /* 칸에 다 들어갈 때까지 함께 줄여요 */
 }
 function wcLoad() {
   if (wcStop) { wcStop(); wcStop = null; }
@@ -1599,9 +1605,10 @@ function adminView() {
   const M = S.members, C = S.comments, nickOf = (id) => (M.find((m) => m.id === id) || {}).nick || "(지운 기록)";
   return `<div class="page"><div class="adm"><div style="display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap"><div><h2 style="margin:10px 0 2px">연수생 진행</h2><p class="muted">${M.length}명 · 댓글 ${C.length}개 · 닉네임만 받아요 · 기록은 연수가 끝날 때까지 보관해요</p></div>
     <div class="tools"><button class="btn w sm" data-act="areload">새로 불러오기</button><button class="btn w sm" data-act="aprint">모두 PDF</button><button class="btn w sm" data-act="acommits">깃허브 커밋 모아 보기</button><button class="btn w sm" data-act="toslides">슬라이드</button><button class="btn w sm" data-act="aclear" style="color:var(--o);border-color:var(--o)">연수 기록 모두 지우기</button><button class="btn w sm" data-act="aout">나가기</button></div></div>
-    <table class="t" style="margin-top:12px"><tr><th>닉네임</th><th>지금 쪽</th><th>내 주소</th><th>체크</th><th>판정</th><th>한 문장</th><th>기록</th></tr>
-    ${M.map((m) => { const n = m.notes || {}; return `<tr><td>${esc(m.nick)}<br><span class="muted">${m.updatedAt ? new Date(m.updatedAt).toLocaleString("ko-KR", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" }) : ""}</span></td><td>${(m.cur || 0) + 1} / ${SLIDES.length}<br><span class="muted">${esc(stripTags((SLIDES[m.cur || 0] || {}).t || "표지"))}</span></td><td>${/^https:\/\//.test(m.url || "") ? `<a href="${esc(m.url)}" target="_blank" rel="noopener">${esc(m.url.replace(/^https:\/\//, ""))}</a>` : esc(m.url || "")}</td><td style="white-space:nowrap">가입 ${esc(n.brk || "")}<br>배포 ${esc(n.chk || "")}</td><td>${esc(m.verdict || "")}</td><td>${esc(m.mvp || "")}</td><td><button class="btn w sm" data-act="arec" data-v="${esc(m.id)}">보기</button></td></tr>`; }).join("")}</table>
+    <table class="t" style="margin-top:12px"><tr><th>닉네임</th><th>지금 쪽</th><th>내 주소</th><th>체크</th><th>판정</th><th>한 문장</th><th>기록</th><th style="width:76px">테스트</th></tr>
+    ${M.map((m) => { const n = m.notes || {}; return `<tr><td>${esc(m.nick)}<br><span class="muted">${m.updatedAt ? new Date(m.updatedAt).toLocaleString("ko-KR", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" }) : ""}</span></td><td>${(m.cur || 0) + 1} / ${SLIDES.length}<br><span class="muted">${esc(stripTags((SLIDES[m.cur || 0] || {}).t || "표지"))}</span></td><td>${/^https:\/\//.test(m.url || "") ? `<a href="${esc(m.url)}" target="_blank" rel="noopener">${esc(m.url.replace(/^https:\/\//, ""))}</a>` : esc(m.url || "")}</td><td style="white-space:nowrap">가입 ${esc(n.brk || "")}<br>배포 ${esc(n.chk || "")}</td><td>${esc(m.verdict || "")}</td><td>${esc(m.mvp || "")}</td><td><button class="btn w sm" data-act="arec" data-v="${esc(m.id)}">보기</button></td><td><button class="btn w sm" data-act="mdel" data-v="${esc(m.id)}">지우기</button></td></tr>`; }).join("")}</table>
     <h2>갤러리 댓글 (${C.length})</h2>${C.length ? `<table class="t"><tr><th style="width:120px">쓴 사람</th><th style="width:120px">받는 사람</th><th>댓글</th><th style="width:130px">시각</th><th style="width:80px"></th></tr>${C.map((c) => `<tr><td>${esc(c.from)}</td><td>${esc(nickOf(c.to))}</td><td>${esc(c.text)}</td><td class="muted">${c.at ? new Date(c.at).toLocaleString("ko-KR", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" }) : ""}</td><td><button class="btn w sm" data-act="cdel" data-v="${esc(c.id)}">지우기</button></td></tr>`).join("")}</table>` : `<p class="muted">아직 댓글이 없어요.</p>`}
+    <h2>워드 클라우드 낱말 (${(S.words || []).length})</h2>${(S.words || []).length ? `<div class="wadm">${S.words.map((w) => `<span style="border-color:${WC_COL[w.c] || WC_COL[0]}"><b style="color:${WC_COL[w.c] || WC_COL[0]}">${esc(w.w)}</b><em>${esc(nickOf(w.by))}</em><button data-act="wdel" data-v="${esc(w.id)}" title="지우기">✕</button></span>`).join("")}</div>` : `<p class="muted">아직 올라온 낱말이 없어요.</p>`}
     <h2>깃허브 커밋 (주소를 올린 분 · 공개 저장소)</h2><div id="acm">${commitsHTML()}</div></div></div>`;
 }
 function commitsHTML() {
@@ -1615,6 +1622,7 @@ async function adminLoad() {
     const [a, c] = await Promise.all([db.collection(COL).get(), db.collection(CCOL).get().catch((e) => { toast("댓글을 불러오지 못했어요 (" + (e.code || e.message) + ")"); return { docs: [] }; })]);
     S.members = a.docs.map((d) => ({ id: d.id, ...d.data() })).sort((x, y) => String(x.nick).localeCompare(String(y.nick), "ko"));
     S.comments = c.docs.map((d) => ({ id: d.id, ...d.data() })).sort((x, y) => (x.at || 0) - (y.at || 0));
+    S.words = await db.collection(WCOL).get().then((q) => q.docs.map((d) => ({ id: d.id, ...d.data() })).sort((x, y) => (x.at || 0) - (y.at || 0))).catch(() => []);
   } catch (e) { toast("불러오지 못했어요 (" + (e.code || e.message) + ")"); }
   render();
 }
@@ -1692,6 +1700,16 @@ document.addEventListener("click", async (e) => {
   else if (a === "aclear") adminWipe();
   else if (a === "aprint") { if (!S.members.length) return toast("기록이 없어요"); doPrint("all"); }
   else if (a === "arec") { const m = S.members.find((x) => x.id === b.dataset.v); if (m) openDlg(`${m.nick} 선생님 기록`, recordPageHTML(m).replace('class="pp prec"', 'class="prec"')); }
+  else if (a === "wdel") {
+    try { await db.collection(WCOL).doc(b.dataset.v).delete(); S.words = S.words.filter((w) => w.id !== b.dataset.v); toast("지웠어요"); render(); } catch (er) { toast("지우지 못했어요 (" + (er.code || er.message) + ")"); }
+  }
+  else if (a === "mdel") {   /* 테스트로 들어온 한 사람: 기록 + 그 사람이 쓴 · 받은 댓글 + 올린 낱말을 함께 지워요 */
+    const id = b.dataset.v, m = S.members.find((x) => x.id === id) || {};
+    const cs = S.comments.filter((c) => c.to === id || c.from === m.nick), ws = (S.words || []).filter((w) => w.by === id);
+    if (!confirm(`'${m.nick}' 기록을 지울까요?\n댓글 ${cs.length}개, 워드 클라우드 낱말 ${ws.length}개도 함께 지워져요.`)) return;
+    try { const bt = db.batch(); bt.delete(db.collection(COL).doc(id)); cs.forEach((c) => bt.delete(db.collection(CCOL).doc(c.id))); ws.forEach((w) => bt.delete(db.collection(WCOL).doc(w.id))); await bt.commit(); toast("지웠어요"); adminLoad(); }
+    catch (er) { toast("지우지 못했어요 (" + (er.code || er.message) + ")"); }
+  }
   else if (a === "cdel") {
     if (!confirm("이 댓글을 지울까요?")) return;
     try { await db.collection(CCOL).doc(b.dataset.v).delete(); S.comments = S.comments.filter((c) => c.id !== b.dataset.v); toast("지웠어요"); render(); } catch (er) { toast("지우지 못했어요 (" + (er.code || er.message) + ")"); }
