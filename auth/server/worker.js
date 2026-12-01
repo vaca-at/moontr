@@ -1,5 +1,5 @@
 import { maum, Quota } from "./maum.js";   // 🌿 마음한편 AI 한편이 (POST /maum)
-import { ai2027 } from "./ai2027.js";      // 📝 2027ai 연수 AI 총평 (POST /ai2027, 로그인 없음 · IP 마다 하루 횟수)
+import { ai2027 } from "./ai2027.js";      // 📝 2027ai 연수 AI 총평 · 워드 클라우드 핵심 낱말 (POST /ai2027, 로그인 없음 · IP 마다 하루 횟수)
 export { Quota };
 /* 🔑 moontr 로그인 다리 (moon-d528d · 먼저 플래너 · 교무실 타이쿤 아이폰 앱의 카카오 로그인)
    왜 필요해요? 아이폰 앱에서 카카오(OpenID Connect) 로그인은 휴대폰 안 파이어베이스에서만 끝나고,

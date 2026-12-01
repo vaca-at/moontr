@@ -7,9 +7,21 @@
 import Anthropic from '@anthropic-ai/sdk';
 
 const MODEL = 'claude-opus-5-5';
-const PER_IP = 3;      // 한 접속 주소 하루 횟수
+const PER_IP = 60;     // 한 접속 주소 하루 횟수 (연수장 와이파이는 모두 한 IP 라 넉넉히, 2026-12-01 3 → 60)
 const DAILY = 300;     // 모두 합쳐 하루 횟수
 const MAX_IN = 6000;   // 받는 글 길이
+// 🔤 워드 클라우드 핵심 낱말 (mode: 'keyword') — 문장을 1~2 낱말로. 작고 빠른 모델, 따로 센 횟수
+const KW_MODEL = 'claude-haiku-4-5';
+const KW_PER_IP = 150; // 한 접속 주소 하루 횟수
+const KW_DAILY = 2000; // 모두 합쳐 하루 횟수
+const KW_IN = 80;      // 받는 글 길이
+const KW_SYSTEM = `너는 도덕 · 윤리 선생님들이 '수업 · 교실에서 불편한 점'을 적은 글에서 핵심 낱말을 뽑는 도우미야.
+글에서 그 불편함을 가장 잘 드러내는 핵심 낱말을 1~2개 뽑아.
+- 명사 또는 짧은 명사구만 (예: "출결 확인", "모둠 구성", "발표 쏠림"). 조사 · 어미 · 문장부호 없이.
+- 낱말마다 8글자 안 (띄어쓰기 포함).
+- 글에 없는 내용을 지어내지 마.
+- 오직 JSON 한 줄로만 답해: {"words":["낱말1","낱말2"]}`;
+const kwClean = (w) => String(w ?? '').replace(/[^\p{L}\p{N} ]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 12).trim();
 const clean = (s, n) => String(s ?? '').replace(/[\u0000-\u0008\u000b-\u001f]/g, '').trim().slice(0, n);
 
 const SYSTEM = `너는 고등학교 도덕 · 윤리 1급 정교사 자격연수 '디지털 도구로 확장하는 도덕 · 윤리 수업'(50분 × 3교시)의 다정한 연수 강사야.
@@ -29,9 +41,40 @@ async function ipKey(req) {
   return [...new Uint8Array(h)].slice(0, 16).map((x) => x.toString(16).padStart(2, '0')).join('');
 }
 
-/** POST /ai2027 { text } → { text } */
+/** POST /ai2027 { mode:'keyword', text } → { words:[…] } (1~2 낱말, 아무것도 저장하지 않아요) */
+async function keyword(req, env, json, body) {
+  const text = clean(body.text, KW_IN).replace(/\s+/g, ' ');
+  if (!text) return json(req, { error: '글이 비었어요' }, 400);
+  if (!env.ANTHROPIC_API_KEY) return json(req, { error: '준비 중이에요', off: true }, 503);
+  const q = env.QUOTA.get(env.QUOTA.idFromName('ai2027kw'));   // 총평과 따로 세요
+  const me = await q.fetch(`https://q/use?who=${await ipKey(req)}&k=kw&max=${KW_PER_IP}`).then((r) => r.json());
+  if (!me.ok) return json(req, { error: '오늘 낱말 뽑기를 많이 썼어요', limit: true }, 429);
+  const all = await q.fetch(`https://q/use?who=all&k=kwdaily&max=${KW_DAILY}`).then((r) => r.json());
+  if (!all.ok) return json(req, { error: '오늘 낱말 뽑기를 모두 썼어요', limit: true }, 429);
+  try {
+    const client = new Anthropic({ apiKey: env.ANTHROPIC_API_KEY });
+    const res = await client.messages.create({
+      model: KW_MODEL, max_tokens: 60, system: KW_SYSTEM,
+      messages: [{ role: 'user', content: `[글]\n${text}` }]
+    });
+    const raw = res.content.filter((b) => b.type === 'text').map((b) => b.text).join('');
+    let arr = [];
+    try { arr = JSON.parse((raw.match(/\{[\s\S]*\}/) || ['{}'])[0]).words || []; } catch (e) { arr = []; }
+    if (!Array.isArray(arr)) arr = [];
+    const words = [...new Set(arr.map(kwClean).filter(Boolean))].slice(0, 2);
+    return json(req, { words });
+  } catch (e) {
+    if (e instanceof Anthropic.RateLimitError) return json(req, { error: 'AI가 바빠요' }, 429);
+    if (e instanceof Anthropic.APIError) { console.log('ai2027 keyword Claude 오류', e.status); return json(req, { error: 'AI 서버 오류' }, 502); }
+    console.log('ai2027 keyword 오류', String(e && e.message).slice(0, 120));
+    return json(req, { error: '잠시 뒤에 다시 해 주세요' }, 500);
+  }
+}
+
+/** POST /ai2027 { text } → { text } (총평) · { mode:'keyword', text } → { words } */
 export async function ai2027(req, env, json) {
   const body = await req.json().catch(() => ({}));
+  if (body && body.mode === 'keyword') return keyword(req, env, json, body);
   const text = clean(body.text, MAX_IN);
   if (text.replace(/\s/g, '').length < 40) return json(req, { error: '기록이 조금 더 있어야 총평을 받을 수 있어요' }, 400);
   if (!env.ANTHROPIC_API_KEY) return json(req, { error: 'AI 총평을 준비 중이에요', off: true }, 503);
