@@ -8222,7 +8222,23 @@ async function loadDay(k){
   if (demo || !deskId){ renderTodo(); return; }
   try { const s = await getDoc(doc(db, "desk_users", deskId, "days", k)); dayData = s.exists() ? { todos:s.data().todos || [], memo:s.data().memo || "" } : { todos:[], memo:"" }; }
   catch (e){ dayData = { todos:[], memo:"" }; $("saved").textContent = "불러오지 못했어요. 새로고침해 주세요"; }
-  if (k === dayKey) renderTodo();
+  if (k === dayKey){ renderTodo(); watchDay(k); }
+}
+/* 🔄 보고 있는 날의 할 일을 실시간으로 맞춰요 (2026-12-01)
+   다른 기기(PC · 휴대폰 앱)에서 '내일로 옮기기'를 했는데, 이 기기에 열려 있던 예전 목록이 나중에 저장되면서
+   옮긴 일이 오늘에 되살아나던 문제를 막아요. 이 기기에서 고치는 중(저장 전)일 때는 덮어쓰지 않아요 */
+let daySub = null, dayDirty = false;
+function watchDay(k){
+  if (daySub){ try { daySub(); } catch (e) {} daySub = null; }
+  if (demo || !deskId) return;
+  const id = deskId, r = doc(db, "desk_users", id, "days", k);
+  if (r.__local) return;   // 이 기기에만 저장하는 모드는 다른 기기가 없어요
+  daySub = onSnapshot(r, s => {
+    if (k !== dayKey || id !== deskId || demo || dayDirty || s.metadata.hasPendingWrites) return;
+    const d = s.exists() ? { todos:s.data().todos || [], memo:s.data().memo || "" } : { todos:[], memo:"" };
+    if (JSON.stringify(d.todos) === JSON.stringify(dayData.todos) && d.memo === (dayData.memo || "")) return;
+    dayData = d; renderTodo();
+  }, () => {});
 }
 function renderTodo(){
   $("todo").innerHTML = dayData.todos.length
@@ -8240,31 +8256,42 @@ function renderTodo(){
    오늘 · 앞날에서 누르면 그다음 날로, 지난날에서 누르면 오늘로. 체크한 줄은 그날에 남고, 넘긴 줄은 그날 맨 위에 붙어요.
    같은 글이 이미 있으면 한 번만. 5초 안에 [되돌리기] 를 누르면 처음대로 */
 let carryUndo = null;
+/* 2026-12-01 고침: 옮긴 일이 오늘 목록에 남던 문제
+   - 넘긴 날(오늘)의 목록도 0.5초 기다리지 않고 바로 저장해요 (옮기자마자 앱을 닫아도 오늘에서 빠져요)
+   - 누르기 전에 날짜가 바뀌었는지 먼저 봐요 (앱을 밤새 켜 두면 '오늘'이 어제를 가리키고 있을 수 있어요)
+   - 옮기는 동안은 다른 기기 소식으로 목록을 덮어쓰지 않아요 */
 $("tdCarry").addEventListener("click", async () => {
+  if (rollDay()){ $("saved").textContent = "날짜가 바뀌어 오늘 목록을 새로 불러왔어요. 한 번 더 눌러 주세요"; return; }
   const from = dayKey, to = from < todayKey ? todayKey : shiftKey(from, 1), left = dayData.todos.filter(t => !t.d);
   if (!left.length) return;
   if (demo || !deskId){ $("saved").textContent = "체험 중이라 옮길 수 없어요 (로그인하면 돼요)"; return; }
-  $("tdCarry").disabled = true; $("saved").textContent = "옮기는 중…";
+  $("tdCarry").disabled = true; $("saved").textContent = "옮기는 중…"; dayDirty = true; clearTimeout(dayTimer);
   try {
     const ref = doc(db, "desk_users", deskId, "days", to), s = await getDoc(ref);
+    const fromRef = doc(db, "desk_users", deskId, "days", from);
     const tg = s.exists() ? { todos:s.data().todos || [], memo:s.data().memo || "" } : { todos:[], memo:"" };
     const have = new Set(tg.todos.map(x => x.t)), add = left.filter(x => !have.has(x.t)).map(x => ({ t:x.t, d:false }));
     if (tg.todos.length + add.length > 50){ $("saved").textContent = "옮길 날의 할 일이 50개를 넘어요. 몇 개 지우고 다시 눌러 주세요"; return; }
-    const bFrom = dayData.todos.map(x => ({ ...x })), bTo = tg.todos.map(x => ({ ...x }));
+    const bFrom = dayData.todos.map(x => ({ ...x })), bTo = tg.todos.map(x => ({ ...x })), memo = (dayData.memo || "").slice(0, 3000);
+    const kept = dayData.todos.filter(t => t.d);
     await setDoc(ref, { todos:[...add, ...tg.todos], memo:tg.memo, at:Date.now() });
+    await setDoc(fromRef, { todos:kept.slice(0, 50), memo, at:Date.now() });   // 넘긴 날에서 바로 빼요
     if (to === todayKey) window.DESK.setTodos([...add, ...tg.todos]);
-    dayData.todos = dayData.todos.filter(t => t.d); renderTodo(); saveDay();
+    if (dayKey === from){ dayData.todos = kept; renderTodo(); }
+    try { window.pushWidgets?.(); } catch (e) {}   // 휴대폰 위젯도 바로
     const word = to === todayKey ? "오늘" : "내일";
     $("saved").innerHTML = `${left.length}개를 ${word}로 옮겼어요 <button type="button" class="ibtn" id="tdUndo">되돌리기</button>`;
     clearTimeout(carryUndo); carryUndo = setTimeout(() => { if ($("tdUndo")) $("saved").textContent = ""; }, 5000);
     $("tdUndo").onclick = async () => {
-      clearTimeout(carryUndo); $("saved").textContent = "되돌리는 중…";
+      clearTimeout(carryUndo); $("saved").textContent = "되돌리는 중…"; dayDirty = true;
       try { await setDoc(ref, { todos:bTo, memo:tg.memo, at:Date.now() }); if (to === todayKey) window.DESK.setTodos(bTo);
-        if (dayKey === from){ dayData.todos = bFrom; renderTodo(); } saveDay(); $("saved").textContent = "되돌렸어요"; }
+        await setDoc(fromRef, { todos:bFrom, memo, at:Date.now() });
+        if (dayKey === from){ dayData.todos = bFrom; renderTodo(); } $("saved").textContent = "되돌렸어요"; try { window.pushWidgets?.(); } catch (e) {} }
       catch (e){ $("saved").textContent = "되돌리지 못했어요 · 인터넷을 확인해 주세요"; }
+      finally { dayDirty = false; }
     };
   } catch (e){ $("saved").textContent = "옮기지 못했어요 · 인터넷을 확인해 주세요"; }
-  finally { $("tdCarry").disabled = false; }
+  finally { $("tdCarry").disabled = false; dayDirty = false; }
 });
 function saveDay(){
   clearTimeout(dayTimer);
@@ -8272,9 +8299,11 @@ function saveDay(){
   if (!deskId) return;
   $("saved").textContent = "저장 중…";
   const k = dayKey, data = { todos:dayData.todos.slice(0, 50), memo:(dayData.memo || "").slice(0, 3000), at:Date.now() };
+  dayDirty = true;   // 저장하기 전에는 다른 기기 소식으로 덮어쓰지 않아요
   dayTimer = setTimeout(async () => {
     try { await setDoc(doc(db, "desk_users", deskId, "days", k), data); $("saved").textContent = "저장했어요 ✓"; if (data.todos.length) useNow("todo"); }
     catch (e){ $("saved").textContent = "저장하지 못했어요 · 인터넷을 확인해 주세요"; }
+    finally { dayDirty = false; }
   }, 500);
 }
 $("todoAdd").addEventListener("submit", e => {
@@ -8320,8 +8349,12 @@ $("todo").addEventListener("keydown", e => {
 $("memo").addEventListener("input", () => { dayData.memo = $("memo").value; saveDay(); });
 $("dPrev").addEventListener("click", () => demo ? null : loadDay(shiftKey(dayKey, -1)));
 $("dNext").addEventListener("click", () => demo ? null : loadDay(shiftKey(dayKey, 1)));
-// 자정이 지나면 '오늘'을 새 날짜로
-setInterval(() => { const k = dkey(new Date()); if (k !== todayKey){ const was = dayKey === todayKey; todayKey = k; if (was && !demo) loadDay(k); else renderDayNav(); } }, 60000);
+// 자정이 지나면 '오늘'을 새 날짜로 — 1분마다 + 앱 · 창으로 돌아올 때 바로 (2026-12-01: 휴대폰 앱이 잠들었다 깨면 1분 동안 어제 목록이 '오늘'로 보이던 것 고침)
+function rollDay(){ const k = dkey(new Date()); if (k === todayKey) return false; const was = dayKey === todayKey; todayKey = k; if (was && !demo) loadDay(k); else renderDayNav(); return was; }
+setInterval(rollDay, 60000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) rollDay(); });
+addEventListener("focus", rollDay);
+try { window.Capacitor?.Plugins?.App?.addListener("resume", rollDay); } catch (e) {}
 
 /* ============================================================
    📝 메모 · ⭐ 즐겨찾기 (위쪽 단추, 날짜와 상관없이 · 본인만)
