@@ -558,6 +558,9 @@ button.pg{cursor:pointer;border:0}.pgin{width:92px;text-align:center;font:700 16
 .wcloud span{font-family:SBAggro,Pretendard;font-weight:700;line-height:1.1}
 .wcf{display:flex;gap:8px;align-items:center}.wcf>input{flex:1;min-width:0;border:3px solid var(--line);border-radius:999px;padding:8px 14px;font:600 15px Pretendard}
 .wcol{display:flex;gap:4px}.wcol label{cursor:pointer}.wcol input{display:none}.wcol i{display:block;width:22px;height:22px;border-radius:50%;border:3px solid #fff;box-shadow:0 0 0 2px var(--line)}.wcol input:checked+i{box-shadow:0 0 0 3px var(--ink)}
+/* Claude 표시: 주황 별 무늬 + 세리프 글씨 */
+.cl{display:inline-flex;align-items:baseline;gap:.12em;font-family:"Tiempos Text","Copernicus","Noto Serif KR",Georgia,serif;font-weight:600;letter-spacing:-.01em;white-space:nowrap}
+.cl svg{width:.92em;height:.92em;align-self:center;flex:none}
 </style>
 </head>
 <body>
@@ -1459,7 +1462,7 @@ function render() {
       <button class="ico" data-act="print" title="출력 · PDF" aria-label="출력 · PDF"><svg viewBox="0 0 24 24"><path d="M7 9V4h10v5"/><rect x="3.5" y="9" width="17" height="8" rx="2"/><path d="M7 14h10v6H7z"/></svg></button><button class="ico" data-act="toc" title="목차" aria-label="목차"><svg viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1.3" class="f"/><circle cx="4.5" cy="12" r="1.3" class="f"/><circle cx="4.5" cy="18" r="1.3" class="f"/></svg></button><button class="ico" data-act="fs" title="전체 화면" aria-label="전체 화면"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button></div>
     <div id="view"><div id="frame"><div id="stage">${slideHTML(s, S.cur)}</div></div></div>
     <div class="bar bot" id="bot"></div>`;
-  renderBottom(); fit(); fitBody();
+  claudeMark($("app")); renderBottom(); fit(); fitBody();
   if (s.id === "gallery") loadGallery();
   if (s.id === "pain") wcLoad(); else if (wcStop) { wcStop(); wcStop = null; }
   if (s.id === "record") loadMine();
@@ -1506,6 +1509,14 @@ function tocHTML() {
   let h = "", last = -1;
   SLIDES.forEach((s, i) => { if (s.u !== last) { last = s.u; h += `<h4>${uName(s.u)}</h4>`; } h += `<button class="${i === S.cur ? "on" : ""}" data-act="jump" data-v="${i}"><i>${i + 1}</i>${s.unit ? "교시 표지" : s.id === "cover" ? "표지" : s.t}</button>`; });
   return `<div class="toc">${h}</div><p style="margin-top:12px"><button class="btn w sm" data-act="policy">이용약관 · 개인정보 처리방침</button></p>${S.me && !S.me.guest ? `<div style="margin-top:14px;border-top:1px solid var(--line);padding-top:12px"><button class="btn w sm" data-act="finish">이 기기에서 로그아웃</button></div>` : S.me ? `<div style="margin-top:14px"><button class="btn w sm" data-act="gout">발표 화면 나가기</button></div>` : ""}`;
+}
+/* 'Claude' 낱말은 모두 Claude 표시(주황 별 무늬 + 세리프 글씨)로 (2026-12-01 문쌤). 프롬프트 글 · 입력 칸 · 단추 안은 그대로 */
+const CLAUDE_SPARK = `<svg viewBox="0 0 24 24" aria-hidden="true"><g stroke="#D97757" stroke-width="2.6" stroke-linecap="round">${[0, 30, 60, 90, 120, 150, 180, 210, 240, 270, 300, 330].map((d, k) => { const r = (d * Math.PI) / 180, l = k % 2 ? 7.2 : 10; return `<line x1="${(12 + 2.2 * Math.cos(r)).toFixed(1)}" y1="${(12 + 2.2 * Math.sin(r)).toFixed(1)}" x2="${(12 + l * Math.cos(r)).toFixed(1)}" y2="${(12 + l * Math.sin(r)).toFixed(1)}"/>`; }).join("")}</g></svg>`;
+function claudeMark(root) {
+  if (!root) return;
+  const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: (n) => (/Claude/.test(n.nodeValue) && !n.parentElement.closest("pre,textarea,input,button,select,option,.cl,svg,title,script,style") ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT) });
+  const list = []; while (w.nextNode()) list.push(w.currentNode);
+  list.forEach((n) => { const f = document.createElement("span"); f.innerHTML = esc(n.nodeValue).replace(/Claude/g, `<span class="cl">${CLAUDE_SPARK}Claude</span>`); n.replaceWith(...f.childNodes); });
 }
 /* ---------- 출력: 교안 전체 · 발표자용 요약 ---------- */
 const stripTags = (h) => String(h ?? "").replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim();
