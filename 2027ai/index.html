@@ -184,11 +184,31 @@ dialog .db{padding:12px 20px 20px;overflow:auto;max-height:calc(80vh - 60px)}
   .cover h1{font-size:34px}.cover .flow4{grid-template-columns:1fr 1fr;margin-top:30px}
 }
 @media print{.bar{display:none}}
+/* 출력 (2026-12-01 문쌤: 교안 전체 · 발표자용 요약). 평소엔 숨기고, 출력할 때만 #printArea 만 보여요 */
+#printArea{display:none}
+@media print{
+  body.printing > *:not(#printArea){display:none!important}
+  body.printing #printArea{display:block}
+  body.printing{background:#fff}
+}
+.pp{break-after:page;page-break-after:always}
+.pp:last-child{break-after:auto;page-break-after:auto}
+.pp .ph{display:flex;justify-content:space-between;font-size:11px;color:#666;margin:0 0 6px;border-bottom:1px solid #ddd;padding-bottom:4px}
+.pp .pbox{width:1280px;zoom:.78;border:1px solid #ddd}
+.pp .pbox .sl{position:relative;inset:auto;overflow:visible;min-height:720px}
+.psum h1{font-size:20px;margin:0 0 4px}.psum .sub{color:#666;font-size:12px;margin:0 0 12px}
+.psum table{width:100%;border-collapse:collapse;font-size:11.5px}
+.psum th,.psum td{border:1px solid #ccc;padding:5px 7px;vertical-align:top;text-align:left}
+.psum th{background:#f3f3f3}
+.psum tr.pu td{background:#eef4ff;font-weight:700;display:table-cell;writing-mode:horizontal-tb}
+.psum td.n{width:28px;text-align:center}.psum td.tm{width:44px;text-align:center;white-space:nowrap}
+.psum .tot{margin-top:8px;font-size:12px;text-align:right}
 </style>
 </head>
 <body>
 <div id="app"></div>
 <div id="toast"></div>
+<div id="printArea"></div>
 <dialog id="dlg"><div class="dh"><span id="dlgT"></span><button class="btn w sm" data-act="dclose">닫기</button></div><div class="db" id="dlgB"></div></dialog>
 
 <script>
@@ -550,7 +570,7 @@ function render() {
   const s = SLIDES[S.cur], u = s.u;
   app.innerHTML = `<div class="bar top"><div class="hello">반갑습니다. <b>${esc(S.me.nick)}</b> 선생님${S.me.guest ? " (발표 화면 · 저장 안 함)" : ` · ${S.me.team}모둠 ${S.me.seat}번`}</div>
       <div class="utag">${u >= 1 && u <= 4 ? `${u}단원 · ${UNITS[u].name}${S.me.seat ? ` <span>· 나의 역할 ${roleOf(S.me.seat, u)}</span>` : ""}` : UNITS[u].name}</div>
-      <button class="ico" data-act="toc" title="목차">목차</button><button class="ico" data-act="fs" title="전체 화면">⛶</button></div>
+      <button class="ico" data-act="print" title="출력 · PDF">출력</button><button class="ico" data-act="toc" title="목차">목차</button><button class="ico" data-act="fs" title="전체 화면">⛶</button></div>
     <div id="view"><div id="frame"><div id="stage"><div class="sl ${s.unit || s.id === "cover" ? "nopad" : ""}" style="${s.unit || s.id === "cover" ? "padding:0" : ""}">${s.unit || s.id === "cover" ? s.html() : head(s) + `<div class="body">${s.html()}</div>`}</div></div></div></div>
     <div class="bar bot" id="bot"></div>`;
   renderBottom(); fit();
@@ -576,6 +596,38 @@ function tocHTML() {
   let h = "", last = -1;
   SLIDES.forEach((s, i) => { if (s.u !== last) { last = s.u; h += `<h4>${s.u >= 1 && s.u <= 4 ? s.u + "단원 · " : ""}${UNITS[s.u].name}</h4>`; } h += `<button class="${i === S.cur ? "on" : ""}" data-act="jump" data-v="${i}"><i>${i + 1}</i>${s.unit ? "단원 표지" : s.id === "cover" ? "표지" : s.t}</button>`; });
   return `<div class="toc">${h}</div><p style="margin-top:12px"><button class="btn w sm" data-act="policy">이용약관 · 개인정보 처리방침</button></p>${S.me && !S.me.guest ? `<div style="margin-top:14px;border-top:1px solid var(--line);padding-top:12px"><button class="btn w sm" data-act="finish">완료하고 로그아웃</button></div>` : S.me ? `<div style="margin-top:14px"><button class="btn w sm" data-act="gout">발표 화면 나가기</button></div>` : ""}`;
+}
+/* ---------- 출력: 교안 전체 · 발표자용 요약 ---------- */
+const stripTags = (h) => String(h ?? "").replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim();
+function slideTitle(s) { return s.unit ? `${s.u}단원 표지 · ${UNITS[s.u].name}` : s.id === "cover" ? "표지" : stripTags(s.t); }
+function deckHTML() {
+  const n = SLIDES.length;
+  return SLIDES.map((s, i) => {
+    let body = ""; try { body = s.unit || s.id === "cover" ? s.html() : head(s) + `<div class="body">${s.html()}</div>`; } catch (e) { body = `<p>${esc(slideTitle(s))}</p>`; }
+    const tag = s.u >= 1 && s.u <= 4 ? `${s.u}단원 · ${UNITS[s.u].name}` : UNITS[s.u].name;
+    return `<section class="pp"><div class="ph"><span>디지털 도구로 확장하는 도덕 · 윤리 수업 · ${esc(tag)}</span><span>${s.time ? s.time + "분 · " : ""}${i + 1} / ${n}</span></div>
+      <div class="pbox"><div class="sl ${s.unit || s.id === "cover" ? "nopad" : ""}" style="${s.unit || s.id === "cover" ? "padding:0" : ""}">${body}</div></div></section>`;
+  }).join("");
+}
+function sumHTML() {
+  let rows = "", last = -1, total = 0;
+  SLIDES.forEach((s, i) => {
+    if (s.u !== last) { last = s.u; const m = UNITS[s.u].min; rows += `<tr class="pu"><td colspan="5">${s.u >= 1 && s.u <= 4 ? s.u + "단원 · " : ""}${esc(UNITS[s.u].name)}${m ? ` (${m}분)` : ""}</td></tr>`; }
+    total += s.time || 0;
+    rows += `<tr><td class="n">${i + 1}</td><td>${esc(slideTitle(s))}</td><td class="tm">${s.time ? s.time + "분" : ""}</td><td>${esc(stripTags(s.tl || s.kick || ""))}</td><td>${esc(stripTags(s.lead || ""))}</td></tr>`;
+  });
+  return `<section class="psum"><h1>디지털 도구로 확장하는 도덕 · 윤리 수업 · 발표자용 요약</h1><p class="sub">moontr.site/2027ai · ${SLIDES.length}쪽 · 출력한 날 ${new Date().toLocaleDateString("ko-KR")}</p>
+    <table><tr><th>쪽</th><th>제목</th><th>시간</th><th>활동 · 진행</th><th>핵심 (화면 첫 줄)</th></tr>${rows}</table>
+    <p class="tot">활동 시간을 적은 쪽의 합: ${total}분</p></section>`;
+}
+function doPrint(kind) {
+  const area = $("printArea"); area.innerHTML = kind === "deck" ? deckHTML() : sumHTML();
+  let st = $("pageStyle"); if (!st) { st = document.createElement("style"); st.id = "pageStyle"; document.head.append(st); }
+  st.textContent = kind === "deck" ? "@page{size:A4 landscape;margin:8mm}" : "@page{size:A4 portrait;margin:12mm}";
+  document.body.classList.add("printing");
+  const done = () => { document.body.classList.remove("printing"); area.innerHTML = ""; removeEventListener("afterprint", done); };
+  addEventListener("afterprint", done);
+  setTimeout(() => window.print(), 150);
 }
 function openDlg(t, h) { $("dlgT").textContent = t; $("dlgB").innerHTML = h; $("dlg").showModal(); }
 
@@ -651,6 +703,11 @@ document.addEventListener("click", async (e) => {
   else if (a === "guest") guest();
   else if (a === "gout") { $("dlg").close(); S.me = null; saveLocal(); render(); }
   else if (a === "toc") openDlg("목차", tocHTML());
+  else if (a === "print") openDlg("출력 · PDF 저장", `<p>인쇄 창에서 대상을 'PDF로 저장'으로 고르면 파일로 받을 수 있어요.</p>
+      <p style="margin-top:12px"><button class="btn b" data-act="printDeck">교안 전체</button> <span class="muted">슬라이드 ${SLIDES.length}쪽을 A4 가로 한 장에 하나씩</span></p>
+      <p style="margin-top:10px"><button class="btn w" data-act="printSum">발표자용 요약</button> <span class="muted">쪽마다 시간 · 활동 · 핵심을 표 한두 장으로 (A4 세로)</span></p>`);
+  else if (a === "printDeck") { $("dlg").close(); doPrint("deck"); }
+  else if (a === "printSum") { $("dlg").close(); doPrint("sum"); }
   else if (a === "jump") { $("dlg").close(); go(+b.dataset.v); }
   else if (a === "dclose") $("dlg").close();
   else if (a === "fs") { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen().catch(() => {}); }
