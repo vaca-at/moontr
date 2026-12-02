@@ -400,7 +400,7 @@ function vibe(st) {
   [[0, 0.3, 0, 0.17], [-0.1, 0.24, 0.05, 0.12], [0.1, 0.25, -0.02, 0.13], [0.02, 0.42, 0.02, 0.11]].forEach(([x, y, z, r]) => { const l = new THREE.Mesh(new THREE.IcosahedronGeometry(r, 0), new THREE.MeshStandardMaterial({ color: '#5E9C76', flatShading: true, roughness: 0.8 })); l.position.set(-0.95 + x, 0.96 + y, 0.55 + z); st.scene.add(l); });
   const C = CREW.makeClaude(); C.root.scale.setScalar(0.66); C.root.position.set(1.28, 0, 1.2); C.root.rotation.y = -0.45; st.scene.add(C.root);
   const sh = blob(0.5, 0.1); sh.position.set(1.28, 0.004, 1.2); st.scene.add(sh);
-  const WORDS = window.BOSS_WORDS || ['&lt;/&gt;', 'index.html', '퀴즈 3문제', '글자 귀엽게!', '롤스 기출문제', '푸쉬해줘', '배포 완료'];
+  const WORDS = window.BOSS_WORDS || ['&lt;/&gt;', 'index.html', '시안 3개 보여줘', '글자 귀엽게!', '롤스 기출문제', '푸쉬해줘', '배포 완료'];
   let nextChip = 0.4, n = 0, cheer = -9;
   return (t) => {
     const look = (t % 7) > 5.4;
