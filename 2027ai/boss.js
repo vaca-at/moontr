@@ -11,7 +11,7 @@ const CREW = (() => {
 // 모양을 고치려면 이 파일의 숫자(크기 · 색)만 고치면 돼요
 
 
-const COL = { skin: '#f3dccb', hair: ['#4b2e20', '#5a3826', '#6a432d', '#3f271b'], jacket: '#d9c7ad', jacketD: '#bfa98b', black: '#1f1d20', pants: '#232126', shoe: '#2c2420',
+const COL = { skin: '#FDF4EE', hair: ['#4b2e20', '#5a3826', '#6a432d', '#3f271b'], jacket: '#d9c7ad', jacketD: '#bfa98b', black: '#1f1d20', pants: '#232126', shoe: '#2c2420',
   pj: '#f1ebdf', pjD: '#ddd2c0', pjDot: '#9fb3c9', claude: '#FF9A62', claudeD: '#FF8448' };
 const std = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.7, metalness: 0, ...o });
 const flat = (c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.9, flatShading: true });
@@ -99,7 +99,7 @@ const OUTFITS = { work: ['잠근 블레이저', '잠근 크롭 재킷 + 하이�
 function makeBoss(style = { work: 1, pj: 1 }) {
   const root = new THREE.Group(), lift = new THREE.Group(); root.add(lift);
   const rb = (w, h, d, m, r = 0.07) => rbox(w, h, d, Math.min(r, Math.min(w, h, d) / 2 - 0.005), m);   // 클로드처럼 둥근 모서리
-  const LEG = 0.62, M = { jacket: std(COL.jacket), jacketD: std(COL.jacketD), black: std(COL.black), pants: std(COL.pants), shoe: std(COL.shoe), skin: std(COL.skin),
+  const LEG = 0.62, M = { jacket: std(COL.jacket), jacketD: std(COL.jacketD), black: std(COL.black), pants: std(COL.pants), shoe: std(COL.shoe), skin: std(COL.skin, { emissive: '#FFF1E8', emissiveIntensity: 0.28 }),
     pj: std('#ffffff', { map: pjTex }), pjD: std(COL.pjD), stripe: std('#ffffff', { map: stripeTex }), navy: std('#3b5b8a'), grey: std('#b9bcc2'), greyD: std('#9da1a8'), check: std('#ffffff', { map: checkTex }),
     belt: std('#5a3f2c'), gold: std('#c9a24b'), pinkS: std('#e9b8b5'), whiteS: std('#f4f1ec'),
     fish: std('#ffffff', { map: fishTex }), hgMint: std('#ffffff', { map: PJT.mint }), hgNavy: std('#ffffff', { map: PJT.navy }), mint: std('#9fdccd'), mintD: std('#6cc2ad'), white2: std('#fbfbf8'), navyL: std('#9fc8ea'), aqua: std('#7fc9d9'), aquaL: std('#d6f1f5'), aquaD: std('#4fa6ba'), aquaS: std('#ffffff', { map: aquaStripeTex }), lips: std('#e86a7a') };
@@ -173,7 +173,7 @@ function makeBoss(style = { work: 1, pj: 1 }) {
   } else shirtPJ(M.hgNavy, M.navyL, M.navyL);   // 네이비 바탕에 무늬 그림 · 물방울 · 하늘색 테두리
   // 머리 (목에서 돌아요): 큰 네모 얼굴 + 각진 웨이브 머리
   const head = new THREE.Group(); head.position.y = LEG + 0.62; lift.add(head);
-  const faceMat = new THREE.MeshStandardMaterial({ map: bossFace.open, roughness: 0.8 });
+  const faceMat = new THREE.MeshStandardMaterial({ map: bossFace.open, roughness: 0.8, emissive: '#FFFFFF', emissiveMap: bossFace.open, emissiveIntensity: 0.3 });
   const skull = rb(0.86, 0.8, 0.78, M.skin, 0.12); skull.position.y = 0.42; head.add(skull);
   const face = new THREE.Mesh(new THREE.PlaneGeometry(0.74, 0.69), faceMat); face.position.set(0, 0.42, 0.391); head.add(face);
   const hair = new THREE.Group(); head.add(hair);
@@ -199,7 +199,7 @@ function makeBoss(style = { work: 1, pj: 1 }) {
   for (let row = 0; row < 7; row++) for (let col = -2; col <= 2; col++) lump(0.21, col * 0.19 + (row % 2) * 0.06, 0.8 - row * 0.21, -0.36 - Math.abs(col) * 0.03, row * 5 + col + 7, 1, 1.1, 0.9);
   hair.children.forEach((m) => { m.castShadow = false; });
   function setOutfit(o) { for (const k in parts) parts[k].forEach((m) => (m.visible = k === o)); }
-  function setFace(f) { faceMat.map = bossFace[f] || bossFace.open; faceMat.needsUpdate = true; }
+  function setFace(f) { faceMat.map = faceMat.emissiveMap = bossFace[f] || bossFace.open; faceMat.needsUpdate = true; }
   setOutfit('work');
   return { root, lift, body, head, ...legs, ...arms, setOutfit, setFace, height: LEG + 0.62 + 1.05, legLen: LEG };
 }
