@@ -336,6 +336,14 @@ body.adm #stage{display:none}   /* 2026-11-27 휴대폰: 뒤에 깔린 1600px �
 .drop{display:block;cursor:pointer;margin-top:18px;border:3px dashed #CDBFA8;border-radius:20px;padding:34px 20px;text-align:center;background:#fff9;color:var(--mute);font-size:15px;line-height:1.8}
 .drop b{display:block;font-size:20px;color:var(--ink);margin-bottom:4px}
 .drop.over{border-color:var(--lotus);background:#fff}
+/* 🔒 2027-01-01 부터 관리자만 (2026-12-03 문쌤) */
+#closed{position:fixed;inset:0;z-index:9000;background:var(--paper);display:grid;place-items:center;padding:24px;text-align:center}
+#closed .cl-in{max-width:460px}
+#closed svg{width:96px;color:var(--lotus)}
+#closed h1{font:700 26px/1.35 var(--sans);margin:14px 0 10px;color:var(--ink)}
+#closed p{color:var(--mute);font:500 15px/1.7 var(--sans);margin:0 0 22px}
+#closed button{font:700 15px var(--sans);padding:12px 22px;border-radius:999px;border:2px solid var(--ink);background:#fff;color:var(--ink);cursor:pointer}
+#closed .cl-msg{margin-top:12px;font-size:13.5px;color:#B3261E;min-height:18px;white-space:pre-line}
 .adm-msg{margin-top:12px;font-size:14px;min-height:20px;white-space:pre-line}
 .adm-msg.err{color:#B3261E}
 .adm-bar{height:8px;border-radius:9px;background:#E4DACA;margin-top:8px;overflow:hidden;display:none}
@@ -748,6 +756,10 @@ const ADMIN_MODE = /admin/.test(location.hash) || Q.has('admin');
 // 예전 주소 #admin 은 슬라이드 번호(#1)에 덮어써져 새로 고침하면 풀려서, ?admin 으로 바꿔 둬요 (2026-11-26)
 if (/admin/.test(location.hash) && !Q.has('admin')) history.replaceState(null, '', location.pathname + '?admin');
 let ALBUM = { photos: [] }, albumOK = false, albumStale = true;
+/* 🔒 올해(2026)만 모두에게 보여요. 2027년 1월 1일(한국 시각)부터는 관리자 구글 계정으로 로그인해야 보여요 (2026-12-03 문쌤 "올해만 지나면 관리자만 볼 수 있도록")
+   날짜를 바꾸려면 아래 한 줄만 고쳐요. 보안 규칙(storage.rules 진불동 칸)의 날짜도 같이 고쳐요. ?closed 를 붙이면 닫힌 모습을 미리 봐요 */
+const CLOSE_AT = new Date('2027-01-01T00:00:00+09:00');
+const CLOSED = Date.now() >= CLOSE_AT.getTime() || Q.has('closed');
 /* 활동별 사진: 맨 앞 사진이 액자에 크게 나오는 대표 사진 */
 /* all = 관리 화면: 내려 둔 사진(off)도 보여요. 보는 화면(슬라이드 · 앨범 · 크게 보기)에서는 빼요 */
 function photosOf(id, all){ return ALBUM.photos.filter(p => (p.act || '') === id && (all || !p.off)).sort((a, b) => (a.o || 0) - (b.o || 0)); }
@@ -755,7 +767,10 @@ const heroPhoto = () => { const h = byId(ALBUM.hero); return h && !h.off ? h : A
 const byId = id => ALBUM.photos.find(p => p.id === id);
 async function loadAlbum(){
   try {
-    const r = await fetch(objURL('jinbuldong/album.json') + '&t=' + Date.now(), { cache: 'no-store' });
+    // 문을 닫은 뒤(2027년)에는 사진 목록을 관리자 로그인으로만 읽어요 (보안 규칙도 같게)
+    let url = objURL('jinbuldong/album.json') + '&t=' + Date.now();
+    if (CLOSED) { await fbInit(); if (!ADMIN) return; url = await firebase.storage().ref('jinbuldong/album.json').getDownloadURL() + '&t=' + Date.now(); }
+    const r = await fetch(url, { cache: 'no-store' });
     if (r.ok) { const j = await r.json(); if (j && Array.isArray(j.photos)) ALBUM = j; albumOK = true; }
     else if (r.status === 404) albumOK = true;   // 아직 한 장도 안 올림
   } catch {}
@@ -883,6 +898,7 @@ function fbInit(){
       ADMIN = !!(u && isAdminEmail(u.email));
       if (u && !ADMIN) firebase.auth().signOut();   // 관리자가 아니면 바로 로그아웃
       ok(); renderAdmin(); renderSlides();   // 관리자면 슬라이드 사진 칸에 📷 단추
+      if (CLOSED) closedGate();
     }));
   })());
 }
@@ -1229,6 +1245,16 @@ document.getElementById('slideUp').addEventListener('change', async e => {
   if (!files.length) return;
   await openAdm(); addFiles(files, act);
 });
+
+/* 🔒 닫힌 뒤: 관리자가 아니면 안내 화면만 */
+function closedGate(){
+  let g = document.getElementById('closed');
+  if (ADMIN) { if (g) { g.remove(); loadAlbum(); } return; }
+  if (!g) { g = document.createElement('div'); g.id = 'closed'; document.body.appendChild(g); }
+  g.innerHTML = `<div class="cl-in">${LOTUS}<h1>2026 진선불교연구회<br>발표 자료</h1><p>발표 자료는 2026년 한 해 동안만 공개했어요.<br>지금은 관리자만 볼 수 있어요.</p><button id="clLogin">G 관리자 구글 계정으로 로그인</button><div class="cl-msg" id="aMsg"></div></div>`;
+  document.getElementById('clLogin').onclick = async () => { try { await fbInit(); await login(); } catch (e) { setMsg(e.message, true); } };
+}
+if (CLOSED) { closedGate(); fbInit().catch(() => {}); }
 
 /* 시작 */
 document.getElementById('bAlbum').onclick = () => { location.href = '?album'; };
