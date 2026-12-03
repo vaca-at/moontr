@@ -648,6 +648,27 @@ service cloud.firestore {
       allow delete: if isTeacher();
     }
 
+    // ai2027_script/{쪽 id}: 2027ai 쪽별 발표 대본 (2026-12-04). 강사만 읽고 써요
+    match /ai2027_script/{id} {
+      allow read, delete: if isTeacher();
+      allow create, update: if isTeacher() && id.matches('^[a-z0-9_-]{1,40}$')
+        && request.resource.data.keys().hasOnly(['text', 'at'])
+        && request.resource.data.text is string && request.resource.data.text.size() <= 20000
+        && request.resource.data.at is int;
+    }
+    // ai2027_code/{연수생 id}: 1교시 코드 갤러리 (2026-12-04). 닉네임 · 만든 것 · 코드(40만 자까지) · 시각. 연수생 문서가 있어야 · 누구나 보기 · 지우기는 강사만
+    // 코드는 2027ai 화면의 sandbox iframe 안에서만 실행돼요
+    match /ai2027_code/{id} {
+      allow read: if true;
+      allow create, update: if id.matches('^[0-9a-f]{32}$')
+        && exists(/databases/$(database)/documents/ai2027_live/$(id))
+        && request.resource.data.keys().hasOnly(['nick', 'title', 'code', 'at'])
+        && request.resource.data.nick is string && request.resource.data.nick.size() >= 1 && request.resource.data.nick.size() <= 12
+        && request.resource.data.title is string && request.resource.data.title.size() >= 1 && request.resource.data.title.size() <= 40
+        && request.resource.data.code is string && request.resource.data.code.size() >= 20 && request.resource.data.code.size() <= 400000
+        && request.resource.data.at is int;
+      allow delete: if isTeacher();
+    }
     // ai2027_words: 2027ai '내 교실의 불편' 워드 클라우드. 낱말 12자까지 · 색 번호 0~5 · 연수생 문서가 있어야 · 지우기는 강사만
     match /ai2027_words/{id} {
       allow read: if true;
