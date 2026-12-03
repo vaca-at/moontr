@@ -8,6 +8,7 @@ import {
 import { getStorage, ref, uploadBytesResumable, getDownloadURL, deleteObject } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-storage.js';
 import { getFunctions, httpsCallable } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-functions.js';
 import { APP_NAME, ROOMS, FLOORS } from './rooms.js';
+import { BOOKS, BOOKS_TITLE, VIDEOS } from './books.js';   // 지도안 연구실 책꽂이 · 자료집 (2026-12-03)
 
 const REGION = 'asia-northeast3';
 const DEFAULT_STEPS = ['주제 정하기', '참고 지도안 고르기', '내 지도안 쓰기', '수업 실행', '성찰 정리·제출'];
@@ -453,11 +454,12 @@ const FURN_TIP = {
   bench: '과제 안내 카드를 모아 봐요.',
   main: '이 방으로 정리된 자료 카드를 모아 봐요. 카드를 누르면 고칠 수 있어요.',
   store: '아직 비어 있는 창고예요. 새 방이 필요하면 여기를 방으로 바꿔요.',
+  books: '「생각을 쓰는 교실」 실천 우수사례 자료집 · 가이드북 · 지원 영상을 모아 둔 책꽂이예요.',
 };
 // 방마다 가구 [id, 이름, 아이콘, 내용]. 내용은 예전 화면을 그대로 써요
 function furnitureOf(k) {
   // 로그인 전에도 가구 이름은 그대로 보여 주고, 누르면 '로그인 후에 볼 수 있어요' 안내
-  if (isGuest() && !ROOMS[k]?.store) return furnitureList(k).map(([id, l, ic]) => [id, l, ic, () => guestRoom(k)]);
+  if (isGuest() && !ROOMS[k]?.store) return furnitureList(k).map(([id, l, ic, f]) => [id, l, ic, id === 'books' ? f : () => guestRoom(k)]);   // 책꽂이 · 자료집은 공개 자료라 로그인 전에도 보여요
   return furnitureList(k);
 }
 function furnitureList(k) {
@@ -472,7 +474,7 @@ function furnitureList(k) {
   if (r.view === 'link') return [...(k === 'master' ? [['pad', '패들렛 · 새 글', 'board', () => padBar() + body()]] : []), ['shelf', '책장 · 링크', 'book', body], ['add', '새 링크 꽂기', 'plus', () => linkForm()]];
   if (r.task) return [['wb', '화이트보드 · 진행', 'board', () => taskPanel()], ['bench', '작업대 · 과제', 'desk', body]];
   const name = { event: ['게시판', 'pin'], lesson: ['액자 · 공개수업', 'frame'], plan: ['서랍장 · 지도안', 'drawer'], split: ['금고 · 할 일', 'safe'] }[r.view] || ['게시판', 'pin'];
-  return [['main', name[0], name[1], body], ['cal', '달력 · 날짜순', 'cal', () => { const l = list().filter((c) => c.date).sort((a, b) => (a.date > b.date ? 1 : -1)); return l.length ? eventsView(l, k) : '<p class="empty">날짜가 있는 자료가 들어오면 여기에 날짜순으로 모여요.</p>'; }]];
+  return [['main', name[0], name[1], body], ...(k === 'plans' ? [['books', '책꽂이 · 자료집', 'book', booksView]] : []), ['cal', '달력 · 날짜순', 'cal', () => { const l = list().filter((c) => c.date).sort((a, b) => (a.date > b.date ? 1 : -1)); return l.length ? eventsView(l, k) : '<p class="empty">날짜가 있는 자료가 들어오면 여기에 날짜순으로 모여요.</p>'; }]];
 }
 function floorView(k) {
   const furn = furnitureOf(k), b = roomBadge(k);
@@ -710,6 +712,22 @@ function linkCard(c) {
 }
 // 분류(카테고리)별로 묶어 보기. AI가 캡쳐에서 만든 링크는 '어느 연수에서'를 분류로 써요
 const linkCat = (c) => c.category || field(c, '어느 연수에서') || '기타';
+// 📚 지도안 연구실 책꽂이: 자료집 · 가이드북 표 + 지원 영상 (내용은 books.js)
+function booksView() {
+  const a = (url, label, cls = 'btn') => `<a class="${cls}" href="${esc(url)}" target="_blank" rel="noopener">${esc(label)}</a>`;
+  const rows = BOOKS.map((b) => `<tr><th scope="row"><span class="bk-kind">${esc(b.kind)}</span>${b.year ? `<b class="bk-year">${esc(b.year)}</b>` : ''}</th>
+    <td><b class="bk-name">${esc(b.name)}</b><ul class="bk-vols">${b.vols.map((v) => `<li>${esc(v)}</li>`).join('')}</ul>${b.note ? `<small class="bk-note">${esc(b.note)}</small>` : ''}</td>
+    <td class="bk-go">${a(b.go, '자료 받기 ↗', 'btn primary')}${(b.ebook || []).map(([l, u]) => a(u, l + ' ↗')).join('')}</td></tr>`).join('');
+  const vids = VIDEOS.map((v) => `<a class="bk-vid" href="https://www.youtube.com/watch?v=${esc(v.id)}" target="_blank" rel="noopener">
+    <img src="https://i.ytimg.com/vi/${esc(v.id)}/mqdefault.jpg" alt="" loading="lazy"><span class="bk-ep">${v.n}편</span><b>${esc(v.title)}</b><small>${esc(v.sub)}</small></a>`).join('');
+  return `<div class="books">
+    <h3>① 실천 우수사례 자료집 · 가이드북 <small>${esc(BOOKS_TITLE)}</small></h3>
+    <div class="bk-wrap"><table class="bk-table"><thead><tr><th>구분</th><th>자료집 · 내용</th><th>바로 가기</th></tr></thead><tbody>${rows}</tbody></table></div>
+    <h3>② 실천 운영 지원 영상 <small>궁금해요, 생쓰 1~4편 · 질문편 2편, 쓰기편 2편</small></h3>
+    <div class="bk-vids">${vids}</div>
+    <p class="bk-src">자료는 서울시교육청 게시판에서 PDF로 받을 수 있어요. 영상은 서울시교육청TV(유튜브)예요.</p>
+  </div>`;
+}
 function linksView(list) {
   const groups = Object.entries(groupBy(list, linkCat)).sort((a, b) => (a[0] === '기타') - (b[0] === '기타') || a[0].localeCompare(b[0], 'ko'));
   return groups.map(([cat, items]) => {
