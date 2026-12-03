@@ -464,15 +464,14 @@ function lecture(st) {
   const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.022, 0.8, 10), std('#3A3D44')); rod.position.y = -0.4; stick.add(rod);
   const tip = new THREE.Mesh(new THREE.SphereGeometry(0.05, 14, 10), std('#FF6B2C')); tip.position.y = -0.82; stick.add(tip);
   const bub = bubble('이렇게 <em>만들어요!</em>'); st.ov.append(bub);
-  const X0 = 1.7, X1 = 0.55, P = 9.6; let yaw = -0.75, ph = 0, last = 0;
+  const X0 = 1.7, X1 = 0.55; let yaw = -0.75, ph = 0, last = 0;
   return (t) => {
-    const dt = Math.min(0.05, Math.max(0, t - last)); last = t; const c = t % P;
+    if (t < last) last = t; const dt = Math.min(0.05, Math.max(0, t - last)); last = t;
+    // 처음 한 번만 걸어 들어오고, 그 뒤로는 화면 앞에 서서 가리키기를 되풀이해요 (밖으로 나가지 않음, 2026-12-04)
+    const c = t < 2.4 ? t : 2.4 + ((t - 2.4) % 4.6);
     let x, want, walking = false, point = false;
     if (c < 2.4) { x = lerp(X0, X1, c / 2.4); want = -0.85; walking = true; }
-    else if (c < 6.2) { x = X1; want = -0.32; point = c > 2.7; }
-    else if (c < 6.6) { x = X1; want = 0.85; }
-    else if (c < 9.0) { x = lerp(X1, X0, (c - 6.6) / 2.4); want = 0.85; walking = true; }
-    else { x = X0; want = -0.85; }
+    else { x = X1; want = -0.32; point = c > 2.7 && c < 6.2; }
     yaw = lerp(yaw, want, Math.min(1, dt * 7)); B.root.rotation.y = yaw; B.root.position.x = x; sh.position.x = x;
     if (walking) { ph += dt * 8.5; walkPose(B, ph); } else { walkPose(B, ph, 0); }
     stick.visible = point && c > 2.85; spot.visible = point; spot.material.opacity = 0.55 + Math.sin(t * 8) * 0.4; spot.scale.setScalar(1 + Math.sin(t * 8) * 0.15);
@@ -516,8 +515,8 @@ function badges(st, opt) {
 }
 
 export const VERS = [
-  { n: '바이브코딩 중', f: vibe, pos: [0.1, 2.3, 7.4], look: [0.1, 1.24, 0.4], bg: 'linear-gradient(#FBF8F2 0,#FBF8F2 64%,#EFE6D6 64%,#EFE6D6 100%)' },
   { n: '인사하는 중', f: hello, pos: [0, 1.65, 7.0], look: [0, 1.18, 0], bg: 'radial-gradient(120% 90% at 50% 30%,#FFFFFF 0,#EEF4FB 60%,#DFE9F5 100%)' },
+  { n: '바이브코딩 중', f: vibe, pos: [0.1, 2.3, 7.4], look: [0.1, 1.24, 0.4], bg: 'linear-gradient(#FBF8F2 0,#FBF8F2 64%,#EFE6D6 64%,#EFE6D6 100%)' },
   { n: '강의하는 중', f: lecture, pos: [-0.2, 1.95, 9.0], look: [-0.2, 1.35, 0], bg: 'linear-gradient(#EEF4FB,#F8FAFD 62%)' },
   { n: '배지 자랑 중', f: badges, pos: [0, 2.0, 8.6], look: [0, 1.65, 0], bg: 'radial-gradient(110% 85% at 50% 35%,#FFFFFF 0,#F6F3EE 70%,#ECE6DC 100%)' },
 ];
