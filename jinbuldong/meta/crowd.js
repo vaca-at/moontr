@@ -1,0 +1,89 @@
+// 🧑‍🏫 진불동 표지 · 관리자 미리 보기: 블록 캐릭터 선생님들이 차례로 손 흔들고 다 같이 합장 인사 (2026-12-03 문쌤)
+// 캐릭터 코드는 큰법당 템플스테이(templestay.site)의 avatar.js · blocky.js · data.js 를 그대로 복사해 썼어요 (저장소 vaca-at/templestay, 2026-12-03)
+// 선생님 설정(이름 · 머리 · 옷 · 남녀 · 피부 · 체형)은 관리자 화면에서 고르고, 사진 목록(jinbuldong/album.json)의 team 에 저장해요
+import * as THREE from 'three';
+import { Avatar } from './avatar.js';
+import { SKIN_TONES, CHAR_TYPES, OUTFITS, BODIES, hairName } from './data.js';
+
+/* 관리자 화면에서 고르는 목록 (종교 옷 · 마법사 옷은 빼요) */
+export const HAIRS = CHAR_TYPES.map((t) => ({ id: t.id, f: hairName(t, 'f'), m: hairName(t, 'm') }));
+export const CLOTHES = ['wear_moral', 'wear_appteacher', 'wear_beige', 'wear_planner', 'wear_knitdev', 'wear_tycoon', 'wear_hoodie', 'wear_trainee', 'hanbok', 'saehanbok', 'durumagi', 'puffer', 'overalls', 'track', 'hiking']
+  .map((id) => OUTFITS.find((o) => o.id === id)).filter(Boolean).map((o) => ({ id: o.id, name: o.name }));
+export const SKINS = SKIN_TONES;
+export const BODY_LIST = BODIES.slice(0, 4).map((b) => ({ id: b.id, name: b.label }));
+export const MAX = 10;
+
+const T8 = ['moral', 'appteacher', 'beige', 'planner', 'knitdev', 'tycoon', 'hoodie', 'trainee'];
+const G8 = ['f', 'm', 'f', 'f', 'm', 'f', 'f', 'm'];
+export const DEFAULT_TEAM = T8.map((type, i) => ({ name: '', hair: type, wear: 'wear_' + type, gender: G8[i], skin: [0, 1, 0, 2, 1, 0, 1, 2][i], body: 'base' }));
+
+const lookOf = (p) => ({ body: p.body || 'base', type: p.hair || 'moral', gender: p.gender === 'm' ? 'm' : 'f', pet: 'none', skin: SKIN_TONES[p.skin | 0] || SKIN_TONES[0], outfit: p.wear || 'wear_moral', acc: 'none' });
+const DEFS = [{ id: 'wave', dur: 2 }, { id: 'banbae', dur: 2.6 }, { id: 'hapjang', dur: 2.4 }];
+
+/* canvas 에 무대를 띄워요. opts.w · h = 그림 크기, opts.say(text) = 다 같이 인사할 때 부를 함수, opts.view = 'cover' | 'mini'
+   돌려주는 것: setTeam(team) · wave(i) · pause(bool) · destroy() */
+export function mount(canvas, opts = {}) {
+  const W = opts.w || 1600, H = opts.h || 900;
+  const R = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, preserveDrawingBuffer: true });
+  R.setPixelRatio(Math.min(2, devicePixelRatio || 1)); R.setSize(W, H, false);
+  R.shadowMap.enabled = true; R.shadowMap.type = THREE.PCFSoftShadowMap; R.outputColorSpace = THREE.SRGBColorSpace;
+  const scene = new THREE.Scene();
+  const cam = new THREE.PerspectiveCamera(24, W / H, 0.1, 100);
+  scene.add(new THREE.HemisphereLight('#fffaf0', '#d8cbb6', 1.5));
+  const sun = new THREE.DirectionalLight('#fff4e0', 2.2); sun.position.set(-4, 9, 7); sun.castShadow = true;
+  sun.shadow.mapSize.set(2048, 1024); Object.assign(sun.shadow.camera, { left: -10, right: 10, top: 5, bottom: -3 }); scene.add(sun);
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(40, 20), new THREE.ShadowMaterial({ opacity: 0.18 }));
+  ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
+
+  let team = [], cycleT = 0, fired = new Set(), paused = false, dead = false, n = 0;
+  const gap = () => (n > 8 ? 1.3 : 1.5);
+  function place() {
+    // 사람 수에 맞춰 카메라를 물려서 모두 화면에 들어오게
+    const span = Math.max(1, n - 1) * gap() + 1.6;
+    const mini = opts.view === 'mini';
+    const dist = Math.max(mini ? 9 : 17, span / (2 * Math.tan((24 / 2) * Math.PI / 180) * (W / H)) * (mini ? 1.08 : 1.25));
+    cam.position.set(0, mini ? 1.6 : 1.3, dist); cam.lookAt(0, mini ? 1.05 : 2.05 * dist / 17, 0);
+  }
+  function setTeam(list) {
+    team.forEach((a) => scene.remove(a.group));
+    const L = (list && list.length ? list : DEFAULT_TEAM).slice(0, MAX); n = L.length;
+    team = L.map((p, i) => {
+      let av; try { av = new Avatar(lookOf(p), p.name || '', {}); } catch (e) { av = new Avatar({ ...lookOf(p), outfit: 'wear_moral' }, p.name || '', {}); }
+      if (av.tag) av.tag.visible = !!(p.name && p.name.trim());
+      av.group.position.set((i - (n - 1) / 2) * gap(), 0, 0);
+      av.group.rotation.y = (i - (n - 1) / 2) * -0.035;
+      av.group.traverse((o) => { if (o.isMesh && o.material && o.material.transparent) o.castShadow = false; });
+      scene.add(av.group); return av;
+    });
+    place(); fired = new Set(); cycleT = 0;
+  }
+  /* 차례: 0.5초 간격으로 한 명씩 손 흔들기 → 다 같이 합장하고 고개 숙여 인사 → 쉬고 되풀이 */
+  const cycle = () => 0.4 + n * 0.5 + 2.2 + 3 + 5;
+  function cue(t) {
+    const c = Math.floor(t / cycle()), u = t % cycle();
+    team.forEach((av, i) => { const k = `${c}w${i}`; if (u >= 0.4 + i * 0.5 && !fired.has(k)) { fired.add(k); av.action = null; av.play('wave'); } });
+    const k = `${c}b`; if (u >= 0.4 + n * 0.5 + 2.2 && !fired.has(k)) { fired.add(k); team.forEach((av) => { av.action = null; av.play('banbae'); }); opts.say && opts.say('반갑습니다'); }
+  }
+  function wave(i) { const av = team[i]; if (av) { av.action = null; av.play(Math.random() < 0.5 ? 'wave' : 'hapjang'); } }
+  /* 누르면 그 선생님만 인사 */
+  const ray = new THREE.Raycaster();
+  function pick(e) {
+    const r = canvas.getBoundingClientRect(), p = new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+    ray.setFromCamera(p, cam);
+    const hit = ray.intersectObjects(team.map((a) => a.group), true)[0]; if (!hit) return -1;
+    return team.findIndex((a) => { let o = hit.object; while (o) { if (o === a.group) return true; o = o.parent; } return false; });
+  }
+  canvas.addEventListener('pointerdown', (e) => { const i = pick(e); if (i >= 0) { e.stopPropagation(); wave(i); } });
+  let last = performance.now();
+  function loop(now) {
+    if (dead) return;
+    const dt = Math.min(0.05, (now - last) / 1000); last = now;
+    if (!paused) { cycleT += dt; cue(cycleT); team.forEach((av) => av.update(dt, DEFS)); R.render(scene, cam); }
+    requestAnimationFrame(loop);
+  }
+  setTeam(opts.team);
+  if (opts.at != null) { let t = 0; while (t < opts.at) { cue(t); team.forEach((av) => av.update(1 / 30, DEFS)); t += 1 / 30; } cycleT = t; }
+  R.render(scene, cam);
+  requestAnimationFrame(loop);
+  return { setTeam, wave, pause: (v) => { paused = !!v; if (!v) last = performance.now(); }, destroy() { dead = true; R.dispose(); R.forceContextLoss(); }, restart() { cycleT = 0; fired = new Set(); } };
+}
