@@ -825,6 +825,10 @@ function renderIosApps(){
     return last ? { ser, last, d1: ser[last], w7: sumK(ser, dayKeys(7)), total: tot ?? sum } : null; };
   const why = (a, kind) => kind === 'play' ? (a.iosOnly ? '아이폰 전용' : a.playWait ? a.playWait.tag : !iiStats ? '불러오는 중...' : '숫자 모으기 전')
     : (iiStats?.error ? '아직 볼 수 없어요' : !iiStats ? '불러오는 중...' : '애플 보고서 기다리는 중');
+  // 흐린 칸 풀이 (2026-12-04): 통계 함수가 왜 못 모았는지 마우스를 올리면 보여요
+  const pWarn = a => (iiStats?.run?.playWarn || []).find(w => w.startsWith(a.pkg + ':'));
+  const playTip = a => a.playWait?.note || (pWarn(a) ? `플레이 보고서를 읽지 못했어요 (${pWarn(a)}) · Play Console 사용자 및 권한에서 통계 계정에 이 앱 보기 권한이 있는지 확인해요` : '통계 함수(firebase/iinote-pulse)가 이 앱 패키지도 모아야 나와요 · 2026-12-04 코드 고침, 함수를 다시 올리고 [지금 다시 모으기]');
+  const iosTip = a => S && Object.values(S).some(x => x.ios?.apps && !(a.id in x.ios.apps)) ? '통계 함수에 이 앱 번호가 들어간 뒤 다시 올려야 모여요 · 올린 뒤 [지금 다시 모으기]를 누르면 40일 치를 채워요' : '애플 판매 보고서는 다음 날 나와요';
   const td3 = (D, msg, tip) => D ? `<td class="n bl" title="${mdw(D.last)} 기준">${n(D.d1)}<small>${mdw(D.last)}</small></td><td class="n">${n(D.w7)}</td><td class="n">${n(D.total)}</td>`
     : `<td class="x bl" colspan="3"${tip ? ` title="${esc(tip)}"` : ''}>${esc(msg)}</td>`;
   // 앱 안 이용 세 숫자 (앱마다 세는 곳이 달라요)
@@ -839,8 +843,8 @@ function renderIosApps(){
   const rows = IOS_APPS.map(a => { const D = dl(a.id), P = pdl(a), U = use3(a), iu = iosUrl(a);
     return `<tr>
     <td class="app"><div class="ap"><img src="${esc(a.icon)}" alt=""><div><b>${esc(a.name)}</b><small>${a.date.slice(5).replace('-', '월 ')}일 출시 · ${days(a.date) ? `${days(a.date)}일째` : '오늘 출시 🎉'} · ${esc(a.genre)}</small><small class="ln">${esc(a.line)}</small></div></div></td>
-    ${td3(P, why(a, 'play'), a.playWait?.note)}
-    ${td3(D && D.last ? D : null, why(a, 'ios'))}
+    ${td3(P, why(a, 'play'), a.iosOnly ? '' : playTip(a))}
+    ${td3(D && D.last ? D : null, why(a, 'ios'), iosTip(a))}
     ${U.v ? U.v.map(([v, t], i) => `<td class="n${i ? '' : ' bl'}">${n(v)}<small>${esc(t)}</small></td>`).join('') : `<td class="x bl" colspan="3"${U.tip ? ` title="${esc(U.tip)}"` : ''}>${esc(U.msg)}</td>`}
     <td class="g bl">${P ? spark(P.ser, 30, '#1FA463') : '<span class="x">–</span>'}</td>
     <td class="g">${D && D.last ? spark(D.ser, 30, '#0A84FF') : '<span class="x">–</span>'}</td>

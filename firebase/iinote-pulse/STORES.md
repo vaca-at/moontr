@@ -160,3 +160,9 @@ firebase deploy --only functions:pulse
 | `functions/index.js` | `storeDaily`(매일 모으기) · `iinoteStats`(관리자 허브용, 관리자 로그인 확인) |
 | Firestore(iinote) | `ops_store/{날짜}`(play · ios 숫자) · `ops_use/{날짜}`(가족 · 일기 수) · `ops_store/_last`(마지막으로 모은 결과). 서버만 써요 |
 | `admin/index.html` (moontr) | '📱 아이아이노트 앱 이용 현황' 세 칸 · [지금 다시 모으기] |
+
+## 고침 (2026-12-04)
+
+- 플레이스토어: 아이아이노트 하나만 모으던 것을 `PLAY_APPS`(아이아이노트 · 교무실 타이쿤 · 먼저 플래너) 모두 모아 `store[날짜].play.apps[패키지]` 에 둬요. 다른 앱 보고서를 못 읽으면 `_last.playWarn` 에 까닭이 남고, 허브 흐린 칸에 마우스를 올리면 보여요.
+- 앱스토어: 기록 없는 날도 앱마다 0 을 넣고, [지금 다시 모으기]는 40일 치를 다시 모아요 (새로 넣은 앱의 출시 날부터 채우기).
+- 고친 뒤 이 폴더에서 `firebase deploy --only functions:pulse` 를 해야 적용돼요.

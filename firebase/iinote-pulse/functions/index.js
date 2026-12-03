@@ -60,6 +60,9 @@ const zlib = require("zlib");
 // functions/.env 에 적어요 (비밀 아님). 비어 있으면 그 스토어는 건너뛰어요
 const PLAY_BUCKET = defineString("PLAY_BUCKET", { default: "" });          // 예: pubsite_prod_rev_01234567890123456789
 const PLAY_PACKAGE = defineString("PLAY_PACKAGE", { default: "kr.co.iinote.app" });
+// 같은 플레이 개발자 계정의 다른 앱도 함께 세요 (moontr 관리자 허브 '스토어 앱' 표가 store[날짜].play.apps[패키지] 를 읽어요)
+// 2026-12-04: 교무실 타이쿤이 '숫자 모으기 전'으로만 보이던 까닭 = 여기서 아이아이노트 하나만 모았기 때문
+const PLAY_APPS = ["kr.co.iinote.app", "site.moontr.tycoon", "site.moontr.first"];
 const ASC_ISSUER = defineString("ASC_ISSUER", { default: "" });            // App Store Connect API 발급자 ID
 const ASC_KEY_ID = defineString("ASC_KEY_ID", { default: "" });            // 키 ID (10글자)
 const ASC_VENDOR = defineString("ASC_VENDOR", { default: "" });            // 공급업체 번호 (판매 및 추세 화면 왼쪽 위)
@@ -79,15 +82,30 @@ async function isOperator(req) {
 
 /* ---------- 플레이스토어: Play Console '대량 보고서'(Cloud Storage) 설치 통계 CSV ---------- */
 // stats/installs/installs_<패키지>_<YYYYMM>_overview.csv (UTF-16 글자). 하루 이틀 늦게 채워져요
-async function playStats() {
+async function playStats(warn = []) {
   const bucket = PLAY_BUCKET.value(); if (!bucket) return { skipped: "PLAY_BUCKET 없음" };
+  const main = PLAY_PACKAGE.value(), pkgs = [...new Set([main, ...PLAY_APPS])], byPkg = {};
+  for (const pkg of pkgs) {
+    try { byPkg[pkg] = await playOne(bucket, pkg); }
+    catch (e) { if (pkg === main) throw e; warn.push(`${pkg}: ${e.code || e.message || e}`); }   // 다른 앱이 막혀도 아이아이노트는 그대로
+  }
+  // 날짜마다 { 아이아이노트 숫자(예전 모양 그대로), apps: { 패키지: 숫자 } }
+  const out = {};
+  Object.entries(byPkg).forEach(([pkg, days]) => Object.entries(days).forEach(([day, v]) => {
+    const o = out[day] = out[day] || { apps: {} };
+    o.apps[pkg] = v; if (pkg === main) Object.assign(o, v);
+  }));
+  return out;
+}
+// 한 앱의 설치 통계: stats/installs/installs_<패키지>_<YYYYMM>_overview.csv (지난달 + 이번 달)
+async function playOne(bucket, pkg) {
   const out = {}, now = new Date();
-  for (const back of [1, 0]) {   // 지난달 + 이번 달
+  for (const back of [1, 0]) {
     const d = new Date(now.getFullYear(), now.getMonth() - back, 1), ym = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, "0")}`;
-    const path = `stats/installs/installs_${PLAY_PACKAGE.value()}_${ym}_overview.csv`;
+    const path = `stats/installs/installs_${pkg}_${ym}_overview.csv`;
     let buf;
     try { [buf] = await admin.storage().bucket(bucket).file(path).download(); } catch (e) { if (e.code === 404) continue; throw e; }
-    const text = (buf[0] === 0xff && buf[1] === 0xfe ? buf.toString("utf16le") : buf.toString("utf8")).replace(/^﻿/, "");
+    const text = (buf[0] === 0xff && buf[1] === 0xfe ? buf.toString("utf16le") : buf.toString("utf8")).replace(/^\uFEFF/, "");
     const rows = text.split(/\r?\n/).filter(Boolean).map(l => l.split(",").map(c => c.replace(/^"|"$/g, "").trim()));
     const head = rows.shift() || [], col = name => head.findIndex(h => h.toLowerCase() === name.toLowerCase());
     const c = { date: col("Date"), inst: col("Daily Device Installs"), uninst: col("Daily Device Uninstalls"), users: col("Total User Installs"),
@@ -116,7 +134,9 @@ async function iosStats(days = 10) {
     const day = kday(Date.now() - i * 864e5);
     const q = new URLSearchParams({ "filter[frequency]": "DAILY", "filter[reportDate]": day, "filter[reportSubType]": "SUMMARY", "filter[reportType]": "SALES", "filter[vendorNumber]": ASC_VENDOR.value(), "filter[version]": "1_1" });
     const r = await fetch(`https://api.appstoreconnect.apple.com/v1/salesReports?${q}`, { headers: { Authorization: `Bearer ${token}`, Accept: "application/a-gzip" } });
-    if (r.status === 404) { out[day] = { downloads: 0, redownloads: 0, updates: 0, countries: {}, apps: {} }; continue; }   // 그날 기록 없음
+    // 그날 기록 없음 = 다운로드 0. 앱마다 0 을 넣어 둬야 허브가 '기다리는 중' 대신 0 을 보여 줘요 (2026-12-04)
+    if (r.status === 404) { const apps = {}; Object.keys(IOS_APPS).forEach(id => { apps[id] = { downloads: 0, redownloads: 0, updates: 0, countries: {} }; });
+      out[day] = { downloads: 0, redownloads: 0, updates: 0, countries: {}, apps }; continue; }
     if (!r.ok) { out[day] = { error: `${r.status}` }; continue; }
     const tsv = zlib.gunzipSync(Buffer.from(await r.arrayBuffer())).toString("utf8").split(/\r?\n/).filter(Boolean).map(l => l.split("\t"));
     const head = tsv.shift() || [], col = n => head.indexOf(n);
@@ -155,8 +175,9 @@ async function useStats() {
   return o;
 }
 
-async function collectAll() {
-  const res = { at: Date.now() };
+// days = 앱스토어를 며칠 거슬러 모을까 (매일은 10일, [지금 다시 모으기]는 40일: 새로 넣은 앱의 출시 날부터 채워요)
+async function collectAll(days = 10) {
+  const res = { at: Date.now() }, playWarn = [];
   const save = async (name, fn) => {
     try {
       const data = await fn(); res[name] = data.skipped ? data.skipped : "ok";
@@ -166,8 +187,9 @@ async function collectAll() {
       await b.commit();
     } catch (e) { console.error(name, e); res[name] = "오류: " + (e.message || e); }
   };
-  await save("play", playStats);
-  await save("ios", iosStats);
+  await save("play", () => playStats(playWarn));
+  if (playWarn.length) res.playWarn = playWarn;   // 다른 앱 보고서를 못 읽은 까닭 (Play Console 권한 등)
+  await save("ios", () => iosStats(days));
   try { await db.collection("ops_use").doc(kday()).set({ ...(await useStats()), at: Date.now() }); res.use = "ok"; }
   catch (e) { console.error("use", e); res.use = "오류: " + (e.message || e); }
   await db.collection("ops_store").doc("_last").set(res);
@@ -179,7 +201,7 @@ exports.storeDaily = onSchedule({ schedule: "30 9 * * *", timeZone: "Asia/Seoul"
 exports.iinoteStats = onRequest({ region: "asia-northeast3", cors: ["https://moontr.site"], invoker: "public", maxInstances: 2, secrets: [ASC_P8], timeoutSeconds: 300 }, async (req, res) => {
   if (!(await isOperator(req))) { res.status(403).json({ error: "관리자만 볼 수 있어요" }); return; }
   const last = (await db.collection("ops_store").doc("_last").get()).data() || null;
-  const run = req.query.refresh === "1" || !last ? await collectAll() : last;
+  const run = req.query.refresh === "1" || !last ? await collectAll(req.query.refresh === "1" ? 40 : 10) : last;
   const from = kday(Date.now() - 90 * 864e5);
   const store = {}, use = {};
   (await db.collection("ops_store").where(admin.firestore.FieldPath.documentId(), ">=", from).get()).forEach(d => { if (d.id !== "_last") store[d.id] = d.data(); });
