@@ -46,6 +46,16 @@ a{color:var(--teal)}
 .topic .tp{display:flex;align-items:flex-end;justify-content:space-between;margin-top:auto}.topic .tp b{font-family:var(--num);font-size:44px;line-height:1}
 .card.peach .prog{background:rgba(122,59,37,.15)}.card.peach .prog i{background:var(--coral)}.card.teal .prog i{background:#fff}
 .dday{display:inline-flex;align-items:center;gap:10px;background:var(--coral);color:#fff;border-radius:22px;padding:6px 16px 6px 8px;margin-bottom:12px;font-size:14px;font-weight:700;flex-wrap:wrap}.dday b{font-family:'SBAggro',Pretendard,sans-serif;background:#fff;color:var(--coral-d);border-radius:16px;padding:3px 12px;font-size:17px}
+.pcols{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:16px;align-items:start}
+.pages{display:grid;gap:12px}.pages img{width:100%;display:block;border-radius:14px;background:#fff;cursor:zoom-in}
+.omr{background:var(--card);border-radius:26px;padding:18px 18px 20px;position:sticky;top:16px;max-height:calc(100vh - 32px);overflow:auto}
+.ohead{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:10px}.ohead b{font-family:'SBAggro',Pretendard,sans-serif;font-size:18px}.ohead small{color:var(--ink2);font-size:13px}
+.orows{display:grid;gap:4px}.orow{display:grid;grid-template-columns:34px repeat(5,1fr);gap:5px;align-items:center;padding:3px 4px;border-radius:12px}
+.orow .on{font-family:var(--num);font-weight:700;font-size:14px;color:var(--ink2);text-align:center}
+.ob{height:34px;border-radius:17px;background:var(--soft);font-family:Pretendard,sans-serif;line-height:1;font-weight:700;font-size:14px;color:var(--ink2);border:2px solid transparent}
+.ob.me{background:var(--ink);color:#fff}.ob.ans{border-color:var(--ok)}.orow.no{background:var(--no-s)}.orow.no .ob.me{background:var(--no)}.orow.ok .ob.me{background:var(--ok)}
+.score{display:flex;align-items:baseline;gap:6px;margin-bottom:6px}.score b{font-family:'SBAggro',Pretendard,sans-serif;font-size:48px;color:var(--teal)}.score span{color:var(--ink2);font-weight:700}
+@media (max-width:1000px){.pcols{grid-template-columns:1fr}.omr{position:static;max-height:none}}
 .more{display:grid;gap:8px}.more button{display:flex;justify-content:space-between;align-items:center;background:var(--soft);border-radius:16px;padding:12px 16px;font-size:14px;font-weight:700;text-align:left}.more button small{font-weight:500;color:var(--ink2);font-size:12.5px;white-space:nowrap;margin-left:8px}
 .units.u3{grid-template-columns:repeat(3,minmax(0,1fr))}@media (max-width:1100px){.units.u3{grid-template-columns:minmax(0,1fr)}}
 .exgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:14px}
@@ -240,8 +250,8 @@ const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;
 // 학번 + 닉네임 (화면에서만 확인, 기록은 이 기기에 사람별로)
 let ME = null; try { ME = JSON.parse(localStorage.getItem('ethics1-me') || 'null'); } catch {}
 const KEY = () => 'ethics1-v1:' + (ME ? ME.id + '-' + ME.nick : 'guest');
-let S = { res:{}, wrong:{}, last:null, days:{}, fs:1 };
-function loadS(){ S = { res:{}, wrong:{}, last:null, days:{}, fs:1 }; try { Object.assign(S, JSON.parse(localStorage.getItem(KEY()) || '{}')); } catch {} }
+let S = { res:{}, wrong:{}, last:null, days:{}, fs:1, full:{} };
+function loadS(){ S = { res:{}, wrong:{}, last:null, days:{}, fs:1, full:{} }; try { Object.assign(S, JSON.parse(localStorage.getItem(KEY()) || '{}')); } catch {} }
 loadS();
 const save = () => { try { localStorage.setItem(KEY(), JSON.stringify(S)); } catch {} pushLater(); };
 document.getElementById('gateForm').addEventListener('submit', e => {
@@ -267,7 +277,7 @@ async function pushNow(){
   if (!ME) return;
   try {
     const key = await sha('tongsa|' + ME.id + '|' + ME.nick);
-    const body = { fields: { studentId:enc(ME.id), nickname:enc(ME.nick), res:enc(S.res), wrong:enc(S.wrong), days:enc(S.days), last:enc(S.last||''), solved:enc(Object.keys(S.res).length), correct:enc(Object.values(S.res).filter(r=>r.ok).length), at:enc(Date.now()) } };
+    const body = { fields: { studentId:enc(ME.id), nickname:enc(ME.nick), res:enc(S.res), wrong:enc(S.wrong), days:enc(S.days), last:enc(S.last||''), full:enc(S.full||{}), solved:enc(Object.keys(S.res).length), correct:enc(Object.values(S.res).filter(r=>r.ok).length), at:enc(Date.now()) } };
     await fetch(DOCS + 'tongsa_learners/' + key + '?key=' + FKEY, { method:'PATCH', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body) });
   } catch (e) { console.warn('기록 저장 실패', e); }
 }
@@ -279,6 +289,7 @@ async function pullMine(){
     const j = await r.json(), o = {}; for (const k in (j.fields||{})) o[k] = val(j.fields[k]);
     for (const k in (o.res||{})) if (!S.res[k] || (o.res[k].at||0) > (S.res[k].at||0)) S.res[k] = o.res[k];
     Object.assign(S.wrong, o.wrong||{}); for (const d in (o.days||{})) S.days[d] = Math.max(S.days[d]||0, o.days[d]);
+    for (const k in (o.full||{})) if (!S.full[k] || (o.full[k].at||0) > (S.full[k].at||0)) S.full[k] = o.full[k];
     if (!S.last && o.last) S.last = o.last; save(); render();
   } catch (e) {}
 }
@@ -297,7 +308,7 @@ async function serverEdits(){
 }
 
 // ───────── 문제 모으기 ─────────
-let Q = [];            // 통합사회 기출 (그림 문항)
+let Q = [], EX = [];   // EX: 회별(통사 전체) 시험 — exam/exams.json            // 통합사회 기출 (그림 문항)
 let L = { sy:[], ys:[] }; // 생윤 · 윤사 연계 (글 문항)
 const FB = 'https://firestore.googleapis.com/v1/projects/moon-d528d/databases/(default)/documents/';
 function val(v){ if(!v) return null; if('stringValue' in v) return v.stringValue; if('integerValue' in v) return +v.integerValue; if('doubleValue' in v) return v.doubleValue; if('booleanValue' in v) return v.booleanValue;
@@ -329,11 +340,11 @@ function go(v){ view = v; render(); window.scrollTo(0,0); }
 function counts(uid){ return { q:unitList(uid,'q').length, sy:unitList(uid,'sy').length, ys:unitList(uid,'ys').length }; }
 function doneRate(uid){ const all=['q','sy','ys'].flatMap(t=>unitList(uid,t)); if(!all.length) return 0; return Math.round(all.filter(x=>S.res[x.key]).length/all.length*100); }
 // 지금 화면이 어느 메뉴에 속하나 (문제 풀이 중이면 들어온 곳)
-function here(){ const v = view.name === 'solve' ? (view.back || {}) : view; return v.name === 'unit' ? (TOPICS.some(t => t.id === v.unit) ? v.unit : 'all') : v.name === 'exams' ? 'exams' + v.g : v.name; }
+function here(){ const v = view.name === 'solve' ? (view.back || {}) : view; return v.name === 'unit' ? (TOPICS.some(t => t.id === v.unit) ? v.unit : 'all') : v.name === 'exams' ? 'ethx' : (v.name === 'full' || v.name === 'paper') ? 'full' + v.g : v.name; }
 function navHTML(){
   const w = Object.keys(S.wrong).length, h = here();
   const big = [['home','홈','home'], ...TOPICS.map(t => [t.id, t.menu, t.id])];
-  const small = [['exams1','고1 통합사회 모의고사 회별 풀기'],['exams2','고2 통합사회 모의고사 회별 풀기'],['all','통합사회 윤리파트 전범위 풀기']];
+  const small = [['full1','고1 회별 (통사 전체)'],['full2','고2 회별 (통사 전체)'],['all','통사 윤리파트 단원별'],['ethx','통사 윤리파트 회별']];
   const tail = [['wrong','오답노트'],['stats','내 기록']];
   return big.map(([k,t,i]) => `<button class="nav ${h===k?'on':''}" data-nav="${k}">${ic(i)}${t}</button>`).join('')
    + `<div class="smenu"><span>더 풀기</span>${small.map(([k,t]) => `<button class="${h===k?'on':''}" data-nav="${k}">${t}</button>`).join('')}</div>`
@@ -383,10 +394,32 @@ function renderHome(){
    <div class="card"><h3>기말 범위 정답률</h3><div class="ring"><svg viewBox="0 0 120 120" width="132" height="132" aria-hidden="true"><circle cx="60" cy="60" r="50" fill="none" stroke="#eef1f3" stroke-width="12"/>${rate?`<circle cx="60" cy="60" r="50" fill="none" stroke="#1f6f8b" stroke-width="12" stroke-linecap="round" stroke-dasharray="${C*rate/100} ${C}" transform="rotate(-90 60 60)"/>`:''}</svg><div><b>${rate}%</b><span>${Rd.length} / ${R.length}문제</span></div></div><div style="display:flex;justify-content:space-between;font-size:14px;margin-top:auto"><span style="color:var(--ink2)">연속 공부</span><b>${streak()}일</b></div></div>
    ${dq?`<button class="card span2" data-daily="${esc(dq.key)}"><div style="display:flex;justify-content:space-between;align-items:center"><h3>${lastT?'오늘의 한 문제 · 이어서 '+lastT.t:'오늘의 한 문제'}</h3><span class="chip ${dq.kind==='q'?'c1':'cx'}">${dq.kind==='q'?'쉬운 문제':'어려운 문제'} · ${grp(dq.unit).t}</span></div><b style="font-size:19px;line-height:1.5">${esc(dq.kind==='q'?(dq.q.intent||'').replace(/\.$/,''):title3(dq))}</b><div style="font-size:13px;color:var(--ink2)">${esc(dq.kind==='q'?dq.q.label+' · '+dq.q.n+'번':srcLabel(dq.q,dq.kind))}</div><span class="pill k" style="margin-top:auto;align-self:flex-start">바로 풀기 ›</span></button>`:'<div class="card span2"></div>'}
    <button class="card peach" data-nav="wrong"><h3>오답노트</h3><b class="big" style="font-size:64px">${w}</b><div class="mini"><div><b>${td}</b><span>오늘</span></div><div><b>${okAll}</b><span>맞힘</span></div><div><b>${tot-okAll}</b><span>틀림</span></div></div></button>
-   <div class="card"><h3>더 풀어 보기</h3><div class="more"><button data-nav="exams1">고1 모의고사 회별<small>${g1.length}회</small></button><button data-nav="exams2">고2 모의고사 회별<small>${g2.length}회</small></button><button data-nav="all">윤리파트 전범위<small>${Q.length}문제</small></button></div></div>
+   <div class="card"><h3>더 풀어 보기</h3><div class="more"><button data-nav="full1">고1 회별 (통사 전체)<small>${EX.filter(e=>e.grade===1).length}회</small></button><button data-nav="full2">고2 회별 (통사 전체)<small>${EX.filter(e=>e.grade===2).length}회</small></button><button data-nav="all">윤리파트 단원별<small>${Q.length}문제</small></button><button data-nav="ethx">윤리파트 회별<small>${g1.length+g2.length}회</small></button></div></div>
   </div>
   <div class="sec"><b>범위별 핵심 사상가</b><small>문제 풀기 전에 한 번 훑어봐요</small></div>
   <div class="units u3">${TOPICS.map(t => `<div class="box"><b style="font-size:17px">${t.t}</b><div class="kgrid" style="grid-template-columns:1fr 1fr">${t.key.map(([a,b]) => `<div><b>${a}</b>${b}</div>`).join('')}</div></div>`).join('')}</div>`;
+}
+// ───────── 회별 (통사 전체): 시험지 쪽 그림 + 답안지(OMR) ─────────
+function renderFull(){
+  const g = view.g, ex = EX.filter(e => e.grade === g);
+  return `<div class="top"><button class="back" data-nav="home">‹</button><h2>고${g} 회별 풀기 (통합사회 전체)</h2></div>
+  <p class="hint">시험지를 보며 오른쪽 답안지에 번호를 찍고 채점해요 · 문제지 · 해설 PDF 도 내려받을 수 있어요</p>
+  <div class="exgrid">${ex.map(e => { const f = S.full[e.id], cnt = f ? Object.values(f.p||{}).filter(Boolean).length : 0, [y, m] = e.label.replace(/ 고[12]$/,'').split(' ');
+    return `<button class="exc" data-full="${e.id}"><small>${y}년</small><b>${m} 학력평가</b><div style="display:flex;gap:6px;flex-wrap:wrap"><span class="chip c1">${e.n}문항</span>${f&&f.done?`<span class="chip ${f.ok/e.n>=.8?'c1':'cx'}">${f.ok} / ${e.n} 맞음</span>`:cnt?`<span class="chip cx">${cnt}문항 푸는 중</span>`:''}</div><small>${f&&f.done?'채점했어요 · 다시 볼 수 있어요':'시험지 · 답안지'}</small><div class="bar"><i style="width:${f?(f.done?f.ok:cnt)/e.n*100:0}%"></i></div></button>`; }).join('')}</div>`;
+}
+function renderPaper(){
+  const e = EX.find(x => x.id === view.ex), f = S.full[e.id] || {p:{}}, P = f.p || {}, done = !!f.done;
+  const pages = Array.from({length:e.pages}, (_,i) => `<img src="exam/${e.id}/p${i+1}.jpg" alt="${esc(e.label)} 시험지 ${i+1}쪽" loading="${i<2?'eager':'lazy'}" data-zoom>`).join('');
+  const rows = e.ans.map((a,i) => { const n = i+1, my = P[n] || 0, st = done ? (my === a ? 'ok' : 'no') : '';
+    return `<div class="orow ${st}"><span class="on">${n}</span>${[1,2,3,4,5].map(k => `<button class="ob ${my===k?'me':''} ${done&&k===a?'ans':''}" data-omr="${n}:${k}" ${done?'disabled':''} aria-label="${n}번 ${k}">${k}</button>`).join('')}</div>`; }).join('');
+  const wrong = done ? e.ans.map((a,i) => P[i+1] === a ? null : i+1).filter(Boolean) : [];
+  return `<div class="top"><button class="back" data-back aria-label="돌아가기">‹</button><h2>${esc(e.label)} 통합사회</h2><div class="acts"><a class="pill w" href="exam/${e.id}/q.pdf" download="${esc(e.label)} 통합사회 문제지.pdf" target="_blank">문제지 PDF</a>${done?`<a class="pill w" href="exam/${e.id}/a.pdf" download="${esc(e.label)} 통합사회 해설.pdf" target="_blank">해설 PDF</a>`:''}</div></div>
+  <div class="pcols"><div class="pages">${pages}</div>
+   <div class="omr"><div class="ohead"><b>답안지</b><small>${done?'채점 결과':Object.values(P).filter(Boolean).length+' / '+e.n+' 골랐어요'}</small></div>
+    ${done?`<div class="score"><b>${f.ok}</b><span>/ ${e.n} 맞음</span></div>${wrong.length?`<p class="hint" style="margin:0 0 8px">틀린 문제: ${wrong.join(', ')}번 · 초록 테두리가 정답이에요</p>`:'<p class="hint">모두 맞았어요!</p>'}`:''}
+    <div class="orows">${rows}</div>
+    <div class="btns">${done?`<button class="b1" data-regrade>다시 풀기</button><a class="b2" href="exam/${e.id}/a.pdf" target="_blank" style="display:grid;place-items:center;text-decoration:none">해설 보기 ›</a>`:`<button class="b2" data-grade>채점하기</button>`}</div>
+   </div></div>`;
 }
 function renderAll(){
   const urate = UNITS.map(u => { const it=['q','sy','ys'].flatMap(t=>unitList(u.id,t)).filter(x=>S.res[x.key]); const r=it.length?Math.round(it.filter(x=>S.res[x.key].ok).length/it.length*100):null; return [u, r]; });
@@ -397,11 +430,12 @@ function renderAll(){
   <div class="box"><div class="urate">${urate.map(([u,r])=>`<div><span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${u.t.replace(/\s*\(.*\)/,'')}</span><div class="bx"><s style="width:${r??0}%;background:${r==null?'transparent':r>=80?'var(--ok)':r>=50?'var(--teal)':'var(--coral)'}"></s></div><small style="color:var(--ink2);text-align:right">${r==null?'-':r+'%'}</small></div>`).join('')}</div></div>`;
 }
 function renderExams(){
-  const g = view.g, ex = examsOf(g);
-  return `<div class="top"><button class="back" data-nav="home">‹</button><h2>고${g} 통합사회 모의고사 회별 풀기</h2></div>
-  <p class="hint">전국연합학력평가 한 회의 윤리 문항을 번호 순서대로 풀어요</p>
-  <div class="exgrid">${ex.map((e,i) => { const d = e.list.filter(x => S.res[x.key]), ok = d.filter(x => S.res[x.key].ok);
-    return `<button class="exc" data-exam="${i}"><small>${e.label.replace(/ 고[12]$/,'').split(' ')[0]}년</small><b>${e.label.replace(/ 고[12]$/,'').split(' ')[1]} 학력평가</b><div class="tc" style="display:flex;gap:6px;flex-wrap:wrap"><span class="chip c1">윤리 ${e.list.length}문제</span></div><small>${d.length}문제 풀었어요${d.length?' · 정답 '+Math.round(ok.length/d.length*100)+'%':''}</small><div class="bar"><i style="width:${d.length/e.list.length*100}%"></i></div></button>`; }).join('')}</div>`;
+  return `<div class="top"><button class="back" data-nav="home">‹</button><h2>통사 윤리파트 회별 풀기</h2></div>
+  <p class="hint">전국연합학력평가 한 회의 윤리 문항만 글로 크게 읽으며 번호 순서대로 풀어요</p>` + [1,2].map(g => `<div class="sec"><b>고${g}</b><small>${examsOf(g).length}회</small></div>` + exGrid(g)).join('');
+}
+function exGrid(g){ const ex = examsOf(g);
+  return `<div class="exgrid">${ex.map((e,i) => { const d = e.list.filter(x => S.res[x.key]), ok = d.filter(x => S.res[x.key].ok);
+    return `<button class="exc" data-exam="${i}" data-g="${g}"><small>${e.label.replace(/ 고[12]$/,'').split(' ')[0]}년</small><b>${e.label.replace(/ 고[12]$/,'').split(' ')[1]} 학력평가</b><div class="tc" style="display:flex;gap:6px;flex-wrap:wrap"><span class="chip c1">윤리 ${e.list.length}문제</span></div><small>${d.length}문제 풀었어요${d.length?' · 정답 '+Math.round(ok.length/d.length*100)+'%':''}</small><div class="bar"><i style="width:${d.length/e.list.length*100}%"></i></div></button>`; }).join('')}</div>`;
 }
 // 고3 문제 제목 (해설의 출제 의도로 정리) — 없으면 사상가 · 단원으로
 const TITLE3 = {"sy:2303-10": "홉스와 로크의 사회 계약설 비교", "sy:2303-4": "칸트 · 베카리아 · 루소의 형벌관 비교", "sy:2306-6": "홉스의 사회 계약설", "sy:2306-9": "칸트 · 루소 · 베카리아의 형벌관 비교", "sy:2307-10": "마르크스 · 노직 · 롤스의 분배 정의 비교", "sy:2307-15": "벤담 · 베카리아 · 칸트의 형벌관 비교", "sy:2307-18": "아리스토텔레스와 홉스의 국가관 비교", "sy:2309-13": "로크의 사회 계약설", "sy:2309-9": "베카리아와 칸트의 사형 제도 논쟁", "sy:2310-2": "홉스와 로크의 사회 계약설 비교", "sy:2403-13": "루소와 로크의 사회 계약 비교", "sy:2403-17": "베카리아와 칸트의 교정적 정의 비교", "sy:2405-13": "홉스와 로크의 국가관 비교", "sy:2406-19": "칸트 · 루소 · 베카리아의 교정적 정의 비교", "sy:2409-9": "홉스와 로크의 국가관 비교", "sy:2410-11": "베카리아와 칸트의 교정적 정의 비교", "sy:2410-19": "홉스와 로크의 사회 계약 비교", "sy:2411-16": "칸트 · 루소 · 베카리아의 교정적 정의 비교", "sy:2505-17": "홉스와 로크의 국가관 비교", "sy:2506-14": "루소 · 베카리아 · 칸트의 사형 제도 논쟁", "sy:2506-8": "홉스와 로크가 본 국가의 역할과 의무", "sy:2507-17": "칸트 · 루소 · 베카리아의 형벌관 비교", "sy:2507-2": "홉스와 로크의 자연 상태와 저항권 비교", "sy:2509-19": "홉스와 루소의 사회 계약 비교", "sy:2509-5": "칸트와 베카리아의 형벌관 비교", "sy:2511-11": "칸트와 베카리아의 사형 제도 논쟁", "sy:2511-13": "루소와 로크의 주권과 정부 교체 비교", "sy:2603-20": "홉스와 루소의 사회 계약 비교", "sy:2605-14": "루소와 베카리아의 사형 제도 논쟁", "sy:2605-8": "홉스와 루소의 국가 수립 비교", "sy:2606-9": "루소와 베카리아의 사형 제도 논쟁", "sy:2607-4": "베카리아 · 칸트 · 루소의 형벌관 비교", "sy:2609-14": "홉스가 본 소유권과 국가", "sy:2609-7": "베카리아와 칸트의 교정적 정의 비교", "ys:2303-5": "민주 사회주의 · 수정 자본주의 · 신자유주의 비교", "ys:2306-19": "홉스 · 루소 · 로크의 사회 계약 사상 비교", "ys:2307-10": "홉스 · 로크 · 루소의 국가 권력 비교", "ys:2309-2": "홉스와 로크의 사회 계약 사상", "ys:2404-15": "마르크스와 루소의 국가와 불평등 비교", "ys:2406-19": "홉스와 로크의 자연 상태 비교", "ys:2407-12": "홉스와 로크의 국가관 비교", "ys:2505-7": "스미스와 마르크스의 자본주의관 비교", "ys:2507-7": "홉스와 루소의 사회 계약 비교", "ys:2605-18": "루소와 홉스의 국가관 비교", "ys:2606-10": "루소의 일반 의지와 사회 계약", "ys:2607-15": "로크와 홉스의 국가 권력 비교", "ys:2609-12": "루소와 로크의 국가와 공동선", "ys:2610-4": "로크와 홉스의 입법권과 주권 비교"};
@@ -489,7 +523,7 @@ function render(){
   document.documentElement.style.setProperty('--fs', S.fs || 1);
   renderSide();
   const m = $('main');
-  m.innerHTML = (view.name==='home' ? renderHome() : view.name==='unit' ? renderUnit() : view.name==='solve' ? renderSolve() : view.name==='wrong' ? renderWrong() : view.name==='stats' ? renderStats() : view.name==='all' ? renderAll() : view.name==='exams' ? renderExams() : renderHome()) + FOOT;
+  m.innerHTML = (view.name==='home' ? renderHome() : view.name==='unit' ? renderUnit() : view.name==='solve' ? renderSolve() : view.name==='wrong' ? renderWrong() : view.name==='stats' ? renderStats() : view.name==='all' ? renderAll() : view.name==='exams' ? renderExams() : view.name==='full' ? renderFull() : view.name==='paper' ? renderPaper() : renderHome()) + FOOT;
 }
 // ───────── 누르기 ─────────
 document.addEventListener('click', e => {
@@ -497,13 +531,17 @@ document.addEventListener('click', e => {
   if (e.target.closest('[data-refresh]')) { const b = e.target.closest('[data-refresh]'); b.classList.add('spin'); (async () => { try { Q = await (await fetch('questions.json?t=' + Date.now())).json(); await serverEdits(); const [sy, ys] = await Promise.all([loadCol('saengyun_questions'), loadCol('yunsa_questions')]); L = { sy:fixNames('sy', sy), ys:fixNames('ys', ys) }; await pullMine(); } catch (e) {} render(); toast('새로 불러왔어요'); })(); return; }
   if (e.target.closest('[data-login]')) { document.getElementById('gate').style.display = 'grid'; return; }
   if (e.target.closest('[data-closegate]') || e.target.id === 'gate') { document.getElementById('gate').style.display = 'none'; return; }
-  const t = e.target.closest('[data-daily],[data-nav],[data-unit],[data-tab],[data-solve],[data-start],[data-pick],[data-next],[data-wnote],[data-fs],[data-zoom],[data-reset],[data-back],[data-exam]');
+  const t = e.target.closest('[data-daily],[data-nav],[data-unit],[data-tab],[data-solve],[data-start],[data-pick],[data-next],[data-wnote],[data-fs],[data-zoom],[data-reset],[data-back],[data-exam],[data-full],[data-omr],[data-grade],[data-regrade]');
   if (!t) { if (e.target.closest('#zoom')) $('zoom').style.display = 'none'; return; }
   const d = t.dataset;
   if (t.hasAttribute('data-back')) go(view.back || {name:'home'});
-  else if (d.nav) { if (TOPICS.some(x => x.id === d.nav)) { S.last = d.nav; save(); go({name:'unit', unit:d.nav, tab:firstTab(d.nav)}); } else if (/^exams[12]$/.test(d.nav)) go({name:'exams', g:+d.nav.slice(-1)}); else go({name:d.nav}); }
+  else if (d.nav) { if (TOPICS.some(x => x.id === d.nav)) { S.last = d.nav; save(); go({name:'unit', unit:d.nav, tab:firstTab(d.nav)}); } else if (/^full[12]$/.test(d.nav)) go({name:'full', g:+d.nav.slice(-1)}); else if (d.nav === 'ethx') go({name:'exams'}); else go({name:d.nav}); }
   else if (d.daily) { const x = rangeItems().find(y => y.key === d.daily); if (!x) return; const list = unitList(x.unit, x.tab); go({name:'solve', unit:x.unit, tab:x.tab, set:list, i:list.findIndex(y => y.key === x.key), answered:0, back:{name:'home'}}); }
-  else if (d.exam !== undefined) { const e = examsOf(view.g)[+d.exam]; go({name:'solve', set:e.list, i:0, answered:0, back:{name:'exams', g:view.g}}); }
+  else if (d.exam !== undefined) { const e = examsOf(+d.g)[+d.exam]; go({name:'solve', set:e.list, i:0, answered:0, back:{name:'exams'}}); }
+  else if (d.full) { const g = EX.find(e => e.id === d.full).grade; go({name:'paper', ex:d.full, g, back:{name:'full', g}}); }
+  else if (d.omr) { const [n,k] = d.omr.split(':').map(Number), f = S.full[view.ex] = S.full[view.ex] || {p:{}}; if (f.done) return; f.p[n] = f.p[n] === k ? 0 : k; f.at = Date.now(); save(); render(); }
+  else if (d.grade !== undefined) { const e = EX.find(x => x.id === view.ex), f = S.full[e.id] = S.full[e.id] || {p:{}}; const left = e.ans.filter((a,i) => !f.p[i+1]).length; if (left && !confirm(left + '문제를 안 골랐어요. 이대로 채점할까요?')) return; f.done = true; f.ok = e.ans.filter((a,i) => f.p[i+1] === a).length; f.at = Date.now(); S.days[today()] = (S.days[today()]||0) + e.n; save(); render(); window.scrollTo(0,0); toast(f.ok + ' / ' + e.n + ' 맞았어요'); }
+  else if (d.regrade !== undefined) { if (confirm('답을 지우고 다시 풀까요?')) { S.full[view.ex] = {p:{}, at:Date.now()}; save(); render(); } }
   else if (d.unit) { S.last = d.unit; save(); go({name:'unit', unit:d.unit, tab:firstTab(d.unit)}); }
   else if (d.tab) go({name:'unit', unit:view.unit, tab:d.tab});
   else if (d.solve !== undefined) {
@@ -526,14 +564,15 @@ document.addEventListener('click', e => {
   else if (d.wnote) { if (S.wrong[d.wnote]) delete S.wrong[d.wnote]; else S.wrong[d.wnote] = 1; save(); render(); toast(S.wrong[d.wnote] ? '오답노트에 담았어요' : '오답노트에서 뺐어요'); }
   else if (d.fs) { S.fs = +d.fs; save(); render(); }
   else if (d.zoom !== undefined) { $('zoom').querySelector('img').src = t.src; $('zoom').style.display = 'flex'; }
-  else if (d.reset !== undefined) { if (confirm('이 기기의 풀이 기록을 모두 지울까요?')) { S = { res:{}, wrong:{}, last:null, days:{}, fs:S.fs }; save(); render(); } }
+  else if (d.reset !== undefined) { if (confirm('이 기기의 풀이 기록을 모두 지울까요?')) { S = { res:{}, wrong:{}, last:null, days:{}, fs:S.fs, full:{} }; save(); render(); } }
 });
 function toast(m){ const t = $('toast'); t.textContent = m; t.classList.add('on'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('on'), 1600); }
 
 // ───────── 시작 ─────────
 (async () => {
-  Q = await (await fetch('questions.json', {cache:'no-cache'})).json();
-  const h0 = location.hash.slice(1); if (TOPICS.some(x => x.id === h0)) view = {name:'unit', unit:h0}; else if (/^exams[12]$/.test(h0)) view = {name:'exams', g:+h0.slice(-1)}; else if (h0 === 'all') view = {name:'all'};
+  [Q, EX] = await Promise.all([fetch('questions.json', {cache:'no-cache'}).then(r => r.json()), fetch('exam/exams.json', {cache:'no-cache'}).then(r => r.json()).catch(() => [])]);
+  const h0 = location.hash.slice(1); if (TOPICS.some(x => x.id === h0)) view = {name:'unit', unit:h0}; else if (/^(exams|full)[12]$/.test(h0)) view = {name:'full', g:+h0.slice(-1)}; else if (h0 === 'ethx') view = {name:'exams'}; else if (h0 === 'all') view = {name:'all'};
+  { const e = EX.find(x => x.id === h0); if (e) view = {name:'paper', ex:e.id, g:e.grade, back:{name:'full', g:e.grade}}; }
   render(); visit();
   await serverEdits(); render(); pullMine();
   try { const [sy, ys] = await Promise.all([loadCol('saengyun_questions'), loadCol('yunsa_questions')]); L = { sy:fixNames('sy', sy), ys:fixNames('ys', ys) }; render(); } catch (e) { console.warn('연계 문제를 못 불러왔어요', e); }
