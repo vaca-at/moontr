@@ -254,7 +254,11 @@ a.row{text-decoration:none;color:inherit}a.row:hover{border-color:var(--o)}
 .cwbv{flex:1;border-radius:14px;overflow:hidden;background:#fff}.cwbv iframe{width:100%;height:100%;border:0}
 @media (max-width:900px){.cwl{flex-direction:column}.cwf{width:auto}.cwf textarea{min-height:140px}}
 .scr-list{display:flex;flex-direction:column;gap:10px}.scu{margin:10px 0 0;font:700 15px/1 SBAggro,Pretendard;color:var(--o)}
-.scr-row{display:flex;flex-direction:column;gap:5px}.scr-h{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.scr-h b{font-weight:800}.scr-h span{font-weight:600}.scr-h em{font-style:normal;font-size:12px;color:var(--mute)}
+.scr-row{display:flex;gap:14px;align-items:stretch}.scr-r{flex:1;min-width:0;display:flex;flex-direction:column;gap:5px}.scr-r .scr{flex:1;min-height:150px}
+.spv{flex:none;width:288px;height:162px;border-radius:10px;overflow:hidden;border:2px solid var(--line);cursor:pointer;position:relative;background:#fff;break-after:auto;page-break-after:auto}
+.spv .pbox{position:absolute;left:0;top:0;width:1280px;height:720px;transform:scale(.225);transform-origin:0 0;pointer-events:none;zoom:1!important;overflow:hidden}
+.spv:hover{border-color:var(--b)}
+@media (max-width:760px){.scr-row{flex-direction:column}.spv{width:100%;height:auto;aspect-ratio:16/9}}.scr-h{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.scr-h b{font-weight:800}.scr-h span{font-weight:600}.scr-h em{font-style:normal;font-size:12px;color:var(--mute)}
 .scr-h .btn{margin-left:auto}.scr-st{font-size:12px;color:var(--g);min-width:56px;text-align:right}
 .scr{width:100%;box-sizing:border-box;font:500 15px/1.6 Pretendard;border:2px solid var(--line);border-radius:12px;padding:9px 12px;resize:vertical;background:#fff;color:var(--ink)}.scr:focus{outline:none;border-color:var(--b)}
 .psc td{font-size:12px;line-height:1.55;color:#333;background:#FAFAF7}.psc b{color:var(--o);margin-right:6px}
@@ -2457,21 +2461,38 @@ function scriptSec() {
   const n = SLIDES.filter((x) => (S.scripts[x.id] || "").trim()).length;
   let last = -1;
   const rows = SLIDES.map((x, i) => { const h = x.u !== last ? ((last = x.u), `<h4 class="scu">${esc(uName(x.u))}</h4>`) : "";
-    return `${h}<div class="scr-row"><div class="scr-h"><b>${i + 1}쪽</b><span>${esc(slideTitle(x))}</span>${x.time ? `<em>${x.time}분</em>` : ""}<button class="btn w sm" data-act="scrgo" data-v="${i}">이 쪽 보기</button><small class="scr-st" id="scst-${esc(x.id)}"></small></div>
-      <textarea class="scr" data-id="${esc(x.id)}" rows="${Math.min(14, Math.max(2, String(S.scripts[x.id] || "").split("\n").length + 1))}" placeholder="이 쪽에서 할 말">${esc(S.scripts[x.id] || "")}</textarea></div>`; }).join("");
-  return `<section class="asec" id="as5">${secHead(5, "쪽별 대본", `${SLIDES.length}쪽 중 ${n}쪽 썼어요 · 쓰면 1초 뒤 저장 · 강사만 봐요 · [발표자용 요약] 출력에도 들어가요`)}<div class="scr-list">${rows}</div></section>`;
+    return `${h}<div class="scr-row"><div class="spv pp" data-act="scrgo" data-v="${i}" title="이 쪽 보기"><div class="pbox">${slideHTML(x, i)}</div></div><div class="scr-r"><div class="scr-h"><b>${i + 1}쪽</b><span>${esc(slideTitle(x))}</span>${x.time ? `<em>${x.time}분</em>` : ""}<button class="btn w sm" data-act="scrgo" data-v="${i}">이 쪽 보기</button><small class="scr-st" id="scst-${esc(x.id)}"></small></div>
+      <textarea class="scr" data-id="${esc(x.id)}" rows="${Math.min(14, Math.max(2, String(S.scripts[x.id] || "").split("\n").length + 1))}" placeholder="이 쪽에서 할 말">${esc(S.scripts[x.id] || "")}</textarea></div></div>`; }).join("");
+  return `<section class="asec" id="as5">${secHead(5, "쪽별 대본", `${SLIDES.length}쪽 중 ${n}쪽 썼어요 · 쓰는 동안 이 기기에 바로 · 서버에는 3초 쉬면(계속 쓰면 20초마다) 저장 · 미리보기를 누르면 그 쪽으로 · 강사만 봐요 · [발표자용 요약] 출력에도 들어가요`)}<div class="scr-list">${rows}</div></section>`;
 }
-async function scriptLoad() { if (!db || !S.admin) return; try { const q = await db.collection(SCOL).get(); q.docs.forEach((d) => { S.scripts[d.id] = d.data().text || ""; }); } catch (e) { toast("대본을 불러오지 못했어요 (" + (e.code || e.message) + ")"); } }
+/* 임시 저장 (2026-12-04): 이 기기(localStorage)는 글자마다, 서버는 3초 멈추면 · 계속 쓰면 20초마다 · 칸을 벗어나면 바로 (바뀐 것만 → 서버 쓰기 수를 아껴요) */
+const SCR_LS = "ai2027-scr-", scrSent = {}, scrLastSrv = {};
+const scrLocal = (id, text) => { try { localStorage.setItem(SCR_LS + id, JSON.stringify({ text, at: Date.now() })); } catch (e) {} };
+async function scriptLoad() {
+  if (!db || !S.admin) return;
+  const srvAt = {};
+  try { const q = await db.collection(SCOL).get(); q.docs.forEach((d) => { S.scripts[d.id] = d.data().text || ""; srvAt[d.id] = d.data().at || 0; scrSent[d.id] = S.scripts[d.id]; }); } catch (e) { toast("대본을 불러오지 못했어요 (" + (e.code || e.message) + ")"); }
+  /* 서버에 못 올라간 이 기기 임시 저장이 더 새것이면 그걸 쓰고 다시 올려요 */
+  SLIDES.forEach((x) => { try { const l = JSON.parse(localStorage.getItem(SCR_LS + x.id) || "null"); if (l && l.at > (srvAt[x.id] || 0) && l.text !== (S.scripts[x.id] || "")) { S.scripts[x.id] = l.text; scriptPush(x.id); } } catch (e) {} });
+}
+async function scriptPush(id) {
+  clearTimeout(scrT[id]); scrT[id] = 0;
+  const text = S.scripts[id] || "", st = document.getElementById("scst-" + id);
+  if (text === (scrSent[id] ?? "")) { if (st) st.textContent = "저장됨 ✓"; return; }
+  try { if (text.trim()) await db.collection(SCOL).doc(id).set({ text: text.slice(0, 20000), at: Date.now() }); else await db.collection(SCOL).doc(id).delete();
+    scrSent[id] = text; scrLastSrv[id] = Date.now(); const s2 = document.getElementById("scst-" + id); if (s2) s2.textContent = "저장됨 ✓ " + new Date().toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit" }); }
+  catch (e) { const s2 = document.getElementById("scst-" + id); if (s2) s2.textContent = "이 기기에만 저장됨"; }
+}
 function scriptSave(id, text) {
-  clearTimeout(scrT[id]); const st = () => document.getElementById("scst-" + id);
-  if (st()) st().textContent = "쓰는 중…";
-  scrT[id] = setTimeout(async () => {
-    try { if (text.trim()) await db.collection(SCOL).doc(id).set({ text: text.slice(0, 20000), at: Date.now() }); else await db.collection(SCOL).doc(id).delete(); if (st()) st().textContent = "저장됨 ✓"; }
-    catch (e) { if (st()) st().textContent = "저장 못 함"; toast("대본을 저장하지 못했어요 (" + (e.code || e.message) + ")"); }
-  }, 1000);
+  scrLocal(id, text);
+  const st = document.getElementById("scst-" + id); if (st) st.textContent = "임시 저장 (이 기기)";
+  clearTimeout(scrT[id]);
+  if (Date.now() - (scrLastSrv[id] || 0) > 20000 && scrLastSrv[id]) { scriptPush(id); return; }
+  if (!scrLastSrv[id]) scrLastSrv[id] = Date.now();   /* 처음 쓰기 시작한 때부터 20초를 세요 */
+  scrT[id] = setTimeout(() => scriptPush(id), 3000);
 }
 document.addEventListener("input", (e) => { const t = e.target; if (!t.classList || !t.classList.contains("scr")) return; S.scripts[t.dataset.id] = t.value; t.rows = Math.min(14, Math.max(2, t.value.split("\n").length + 1)); scriptSave(t.dataset.id, t.value); });
-document.addEventListener("focusout", (e) => { if (e.target.classList && e.target.classList.contains("scr") && scrDirty) { setTimeout(() => { if (!(document.activeElement && document.activeElement.classList.contains("scr"))) { scrDirty = false; adminPaint(); } }, 50); } });
+document.addEventListener("focusout", (e) => { if (e.target.classList && e.target.classList.contains("scr") && scrT[e.target.dataset.id]) scriptPush(e.target.dataset.id); if (e.target.classList && e.target.classList.contains("scr") && scrDirty) { setTimeout(() => { if (!(document.activeElement && document.activeElement.classList.contains("scr"))) { scrDirty = false; adminPaint(); } }, 50); } });
 function adminPaint() {
   if (location.hash !== "#admin") return;
   if (document.activeElement && document.activeElement.classList.contains("scr")) { scrDirty = true; return; }
