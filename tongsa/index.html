@@ -302,6 +302,9 @@ const FB = 'https://firestore.googleapis.com/v1/projects/moon-d528d/databases/(d
 function val(v){ if(!v) return null; if('stringValue' in v) return v.stringValue; if('integerValue' in v) return +v.integerValue; if('doubleValue' in v) return v.doubleValue; if('booleanValue' in v) return v.booleanValue;
   if('arrayValue' in v) return (v.arrayValue.values||[]).map(val); if('mapValue' in v){ const o={}; for(const k in (v.mapValue.fields||{})) o[k]=val(v.mapValue.fields[k]); return o; } return null; }
 async function loadCol(col){ let out=[], tok=''; for(let i=0;i<10;i++){ const r=await fetch(FB+col+'?pageSize=300'+(tok?'&pageToken='+tok:'')); const j=await r.json(); (j.documents||[]).forEach(d=>{ const o={}; for(const k in d.fields) o[k]=val(d.fields[k]); o.id=d.name.split('/').pop(); out.push(o); }); tok=j.nextPageToken; if(!tok) break; } return out; }
+// 원본 자료의 사상가 이름이 잘못된 고3 문항 (원본을 고치면 저절로 그대로)
+const NAMEFIX = { sy:{ '2411-16':['칸트','루소','베카리아'] } };
+function fixNames(kind, list){ const f = NAMEFIX[kind] || {}; list.forEach(q => { if (f[q.id]) (q.thinkers||[]).forEach((t,i) => { if (f[q.id][i]) t.name = f[q.id][i]; }); }); return list; }
 function linkOf(u, list, rule){
   return list.filter(q => (rule.units||[]).includes(q.unit) || (q.thinkers||[]).some(t => (rule.names||[]).some(n => String(t.name||'').includes(n))));
 }
@@ -482,7 +485,7 @@ function render(){
 // ───────── 누르기 ─────────
 document.addEventListener('click', e => {
   if (e.target.closest('[data-logout]')) return logout();
-  if (e.target.closest('[data-refresh]')) { const b = e.target.closest('[data-refresh]'); b.classList.add('spin'); (async () => { try { Q = await (await fetch('questions.json?t=' + Date.now())).json(); await serverEdits(); const [sy, ys] = await Promise.all([loadCol('saengyun_questions'), loadCol('yunsa_questions')]); L = { sy, ys }; await pullMine(); } catch (e) {} render(); toast('새로 불러왔어요'); })(); return; }
+  if (e.target.closest('[data-refresh]')) { const b = e.target.closest('[data-refresh]'); b.classList.add('spin'); (async () => { try { Q = await (await fetch('questions.json?t=' + Date.now())).json(); await serverEdits(); const [sy, ys] = await Promise.all([loadCol('saengyun_questions'), loadCol('yunsa_questions')]); L = { sy:fixNames('sy', sy), ys:fixNames('ys', ys) }; await pullMine(); } catch (e) {} render(); toast('새로 불러왔어요'); })(); return; }
   if (e.target.closest('[data-login]')) { document.getElementById('gate').style.display = 'grid'; return; }
   if (e.target.closest('[data-closegate]') || e.target.id === 'gate') { document.getElementById('gate').style.display = 'none'; return; }
   const t = e.target.closest('[data-daily],[data-nav],[data-unit],[data-tab],[data-solve],[data-start],[data-pick],[data-next],[data-wnote],[data-fs],[data-zoom],[data-reset],[data-back],[data-exam]');
@@ -524,7 +527,7 @@ function toast(m){ const t = $('toast'); t.textContent = m; t.classList.add('on'
   const h0 = location.hash.slice(1); if (TOPICS.some(x => x.id === h0)) view = {name:'unit', unit:h0}; else if (/^exams[12]$/.test(h0)) view = {name:'exams', g:+h0.slice(-1)}; else if (h0 === 'all') view = {name:'all'};
   render(); visit();
   await serverEdits(); render(); pullMine();
-  try { const [sy, ys] = await Promise.all([loadCol('saengyun_questions'), loadCol('yunsa_questions')]); L = { sy, ys }; render(); } catch (e) { console.warn('연계 문제를 못 불러왔어요', e); }
+  try { const [sy, ys] = await Promise.all([loadCol('saengyun_questions'), loadCol('yunsa_questions')]); L = { sy:fixNames('sy', sy), ys:fixNames('ys', ys) }; render(); } catch (e) { console.warn('연계 문제를 못 불러왔어요', e); }
 })();
 </script>
 </body>
