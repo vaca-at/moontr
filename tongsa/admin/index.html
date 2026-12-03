@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>관리자 | 고1 윤리 문제 풀이</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;700&family=Outfit:wght@500;700&family=Jua&display=swap">
+<style>
+:root{--ink:#12181c;--ink2:#5f6b73;--line:#eef1f3;--bg:#e9edf0;--soft:#f3f6f7;--teal:#1f6f8b;--teal-s:#e3f0f4;--coral:#e8603c;--peach:#f6e3da;--num:'Outfit','IBM Plex Sans KR',sans-serif}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font-family:'IBM Plex Sans KR',-apple-system,sans-serif;word-break:keep-all}
+button,input,select,textarea{font:inherit;color:inherit}button{border:0;background:none;cursor:pointer}
+.wrap{max-width:1280px;margin:0 auto;padding:28px 24px 60px}
+.brand{font-family:'Jua',sans-serif;color:var(--teal);font-size:18px}
+header{display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap;margin-bottom:18px}header h1{margin:2px 0 0;font-size:32px;flex:1}
+.pill{height:42px;padding:0 18px;border-radius:21px;font-weight:700;font-size:14px;background:#fff}.pill.k{background:var(--ink);color:#fff}.pill.t{background:var(--teal);color:#fff}
+.tabs{display:flex;gap:6px;margin-bottom:14px}.tabs button{height:42px;padding:0 18px;border-radius:21px;font-weight:700;background:#fff;color:var(--ink2)}.tabs button.on{background:var(--ink);color:#fff}
+.card{background:#fff;border-radius:26px;padding:20px 22px}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:14px}.stats .card b{display:block;font-family:var(--num);font-size:40px;line-height:1}.stats .card small{color:var(--ink2)}
+table{width:100%;border-collapse:collapse;font-size:14px}th,td{padding:10px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}th{color:var(--ink2);font-weight:500;font-size:13px;cursor:pointer}
+td.n{font-family:var(--num);font-weight:700}
+.bar{height:8px;border-radius:4px;background:var(--soft);overflow:hidden;min-width:80px}.bar i{display:block;height:100%;background:var(--teal)}
+.gate{min-height:70vh;display:grid;place-items:center}.gate .card{text-align:center;max-width:420px;display:grid;gap:12px}
+.err{color:#c94b2b}
+.qrow{display:grid;grid-template-columns:110px 1fr auto;gap:10px;align-items:center;padding:10px 4px;border-bottom:1px solid var(--line);cursor:pointer}.qrow:hover{background:var(--soft)}
+.qrow small{color:var(--ink2)}.tag{font-size:12px;border-radius:10px;padding:2px 8px;background:var(--teal-s);color:#15536a}.tag.e{background:var(--peach);color:#a3401f}
+.ed{display:grid;gap:10px}.ed label{display:grid;gap:4px;font-size:13px;color:var(--ink2);font-weight:700}
+.ed input,.ed textarea,.ed select{border:0;background:var(--soft);border-radius:14px;padding:10px 12px;font-size:15px;color:var(--ink);font-weight:400}.ed textarea{min-height:80px;line-height:1.6;resize:vertical}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:start}
+.row2{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px}
+.filters{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}.filters select,.filters input{height:40px;border:0;background:#fff;border-radius:20px;padding:0 14px}
+.vb{display:flex;align-items:flex-end;gap:6px;height:160px;padding-top:10px}.vb div{flex:1;background:var(--teal);border-radius:6px 6px 3px 3px;position:relative;min-height:3px}.vb span{position:absolute;bottom:-20px;left:50%;transform:translateX(-50%);font-size:11px;color:var(--ink2);white-space:nowrap}
+.toast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%);background:var(--ink);color:#fff;border-radius:22px;padding:11px 20px;font-size:14px;font-weight:700;opacity:0;transition:.25s}.toast.on{opacity:1}
+@media(max-width:860px){.stats{grid-template-columns:1fr 1fr}.cols{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="wrap">
+ <header><div style="flex:1"><div class="brand">고1 윤리 문제 풀이</div><h1>관리자</h1></div><span id="who" style="color:var(--ink2);font-size:14px"></span><button class="pill" id="out" style="display:none">로그아웃</button><a class="pill" href="../" style="display:inline-flex;align-items:center;text-decoration:none;color:var(--ink)">학생 화면</a></header>
+ <div id="app"><div class="gate"><div class="card"><b style="font-size:20px">선생님만 들어와요</b><p style="margin:0;color:var(--ink2)">관리자 구글 계정으로 로그인해 주세요.</p><button class="pill k" id="login">구글로 로그인</button><div class="err" id="err"></div></div></div></div>
+</div>
+<div class="toast" id="toast"></div>
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import { getFirestore, collection, getDocs, doc, setDoc, deleteDoc } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { getAuth, GoogleAuthProvider, signInWithPopup, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+const firebaseConfig = {
+  apiKey: "AIzaSyA3CxawUPIfGeBWyffsNbCSM3ymjKHLH6o",
+  authDomain: "moon-d528d.firebaseapp.com",
+  projectId: "moon-d528d",
+  storageBucket: "moon-d528d.firebasestorage.app",
+  messagingSenderId: "126636401536",
+  appId: "1:126636401536:web:25b8a8296ec42b86f99765",
+  measurementId: "G-57BJWS6C9J"
+};
+const ADMINS = ['anstjsdud@sen.go.kr', 'bellachord@gmail.com'];
+const app = initializeApp(firebaseConfig), db = getFirestore(app), auth = getAuth(app);
+const $ = id => document.getElementById(id), esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const toast = m => { const t = $('toast'); t.textContent = m; t.classList.add('on'); setTimeout(() => t.classList.remove('on'), 1600); };
+const UNITS = {happy:'행복의 기준', nature:'자연관', culture:'문화 윤리 · 다문화', tech:'과학 기술과 윤리', rights:'인권 · 사회 계약설', justice:'다양한 정의관', capital:'자본주의', peace:'세계화와 평화'};
+let tab = 'learners', LEARN = [], VIS = [], BASE = [], EDITS = {}, sel = null, sortK = 'at', fU = '', fT = '';
+$('login').onclick = () => signInWithPopup(auth, new GoogleAuthProvider()).catch(e => $('err').textContent = '로그인하지 못했어요: ' + e.code);
+$('out').onclick = () => signOut(auth);
+onAuthStateChanged(auth, async u => {
+  if (!u) return;
+  if (!ADMINS.includes(u.email)) { $('err').textContent = u.email + ' 은 관리자 계정이 아니에요.'; await signOut(auth); return; }
+  $('who').textContent = u.email; $('out').style.display = '';
+  $('app').innerHTML = '<div class="card">불러오는 중…</div>';
+  try {
+    BASE = await (await fetch('../questions.json', {cache:'no-cache'})).json();
+    const [a, b, c] = await Promise.all([getDocs(collection(db, 'tongsa_learners')), getDocs(collection(db, 'tongsa_visits')), getDocs(collection(db, 'tongsa_questions'))]);
+    LEARN = a.docs.map(d => ({ key:d.id, ...d.data() })); VIS = b.docs.map(d => d.data()); c.docs.forEach(d => EDITS[d.id] = d.data());
+  } catch (e) { $('app').innerHTML = `<div class="card err">불러오지 못했어요 (${esc(e.code||e.message)}). Firebase 콘솔에 보안 규칙(tongsa_ 세 모음)을 게시했는지 확인해 주세요.</div>`; return; }
+  draw();
+});
+const Qs = () => BASE.map(q => EDITS[q.id] ? Object.assign({}, q, EDITS[q.id]) : q).concat(Object.values(EDITS).filter(e => e.added && !BASE.some(q => q.id === e.id)));
+function draw(){
+  const T = ['learners','학생 기록'], V = ['visits','방문'], E = ['edit','문항 고치기'];
+  $('app').innerHTML = `<div class="tabs">${[T,E,V].map(([k,t]) => `<button class="${tab===k?'on':''}" data-tab="${k}">${t}</button>`).join('')}</div>` + (tab==='learners' ? learners() : tab==='visits' ? visits() : editor());
+}
+function learners(){
+  const d = new Date().toISOString().slice(0,10), act = LEARN.filter(l => (l.days||{})[d]).length;
+  const tot = LEARN.reduce((a,l) => a + (l.solved||0), 0), cor = LEARN.reduce((a,l) => a + (l.correct||0), 0);
+  const rows = [...LEARN].sort((a,b) => sortK==='id' ? String(a.studentId).localeCompare(b.studentId) : sortK==='solved' ? (b.solved||0)-(a.solved||0) : sortK==='rate' ? ((b.correct||0)/(b.solved||1))-((a.correct||0)/(a.solved||1)) : (b.at||0)-(a.at||0));
+  // 문항별 오답률 (많이 틀린 문항)
+  const per = {}; LEARN.forEach(l => Object.entries(l.res||{}).forEach(([k,r]) => { per[k] = per[k] || {n:0,w:0}; per[k].n++; if (!r.ok) per[k].w++; }));
+  const hard = Object.entries(per).filter(([,v]) => v.n >= 3).sort((a,b) => b[1].w/b[1].n - a[1].w/a[1].n).slice(0,8);
+  const name = k => { const q = Qs().find(x => x.id === k); return q ? `${q.label} ${q.n}번 · ${(q.intent||'').slice(0,26)}` : k.replace(/^(sy|ys):/, (m,a) => a==='sy'?'생윤 ':'윤사 '); };
+  return `<div class="stats"><div class="card"><small>로그인한 학생</small><b>${LEARN.length}</b></div><div class="card"><small>오늘 푼 학생</small><b>${act}</b></div><div class="card"><small>푼 문제 (모두)</small><b>${tot}</b></div><div class="card"><small>평균 정답률</small><b>${tot?Math.round(cor/tot*100):0}%</b></div></div>
+   <div class="cols"><div class="card"><table><tr><th data-sort="id">학번</th><th>닉네임</th><th data-sort="solved">푼 문제</th><th data-sort="rate">정답률</th><th data-sort="at">마지막</th><th></th></tr>
+   ${rows.map(l => { const r = l.solved ? Math.round((l.correct||0)/l.solved*100) : 0; return `<tr><td class="n">${esc(l.studentId)}</td><td>${esc(l.nickname)}</td><td class="n">${l.solved||0}</td><td><div style="display:flex;gap:8px;align-items:center"><div class="bar"><i style="width:${r}%"></i></div>${r}%</div></td><td style="color:var(--ink2);font-size:13px">${l.at?new Date(l.at).toLocaleString('ko-KR',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'}):''}</td><td><button style="color:#c94b2b;font-size:12.5px" data-del="${l.key}">지우기</button></td></tr>`; }).join('') || '<tr><td colspan="6" style="color:var(--ink2)">아직 로그인한 학생이 없어요</td></tr>'}</table></div>
+   <div class="card"><b>많이 틀린 문항</b> <small style="color:var(--ink2)">(3명 이상 푼 문항)</small><table style="margin-top:8px">${hard.map(([k,v]) => `<tr><td>${esc(name(k))}</td><td class="n" style="white-space:nowrap">${Math.round(v.w/v.n*100)}% <small style="color:var(--ink2)">${v.w}/${v.n}</small></td></tr>`).join('') || '<tr><td style="color:var(--ink2)">아직 자료가 적어요</td></tr>'}</table></div></div>`;
+}
+function visits(){
+  const by = {}; VIS.forEach(v => by[v.d] = (by[v.d]||0) + 1);
+  const days = [...Array(14)].map((_,i) => new Date(Date.now() - (13-i)*864e5).toISOString().slice(0,10)), mx = Math.max(1, ...days.map(d => by[d]||0));
+  const dev = {}; VIS.forEach(v => dev[v.dev] = (dev[v.dev]||0) + 1);
+  const today = by[days[13]] || 0, wk = days.slice(7).reduce((a,d) => a + (by[d]||0), 0);
+  return `<div class="stats"><div class="card"><small>오늘 방문</small><b>${today}</b></div><div class="card"><small>최근 7일</small><b>${wk}</b></div><div class="card"><small>모든 방문</small><b>${VIS.length}</b></div><div class="card"><small>기기</small><div style="margin-top:6px;font-size:14px">${Object.entries(dev).map(([k,v]) => `${esc(k)} ${v}`).join(' · ') || '-'}</div></div></div>
+   <div class="card"><b>최근 14일 방문 (기기 하루 한 번)</b><div class="vb" style="margin-bottom:22px">${days.map(d => `<div style="height:${(by[d]||0)/mx*100}%" title="${d} ${by[d]||0}"><span>${+d.slice(5,7)}/${+d.slice(8)}</span></div>`).join('')}</div></div>`;
+}
+function editor(){
+  const list = Qs().filter(q => (!fU || q.unit === fU) && (!fT || JSON.stringify(q).includes(fT)));
+  const q = sel && Qs().find(x => x.id === sel);
+  return `<div class="filters"><select id="fU"><option value="">모든 단원</option>${Object.entries(UNITS).map(([k,t]) => `<option value="${k}" ${fU===k?'selected':''}>${t}</option>`).join('')}</select><input id="fT" placeholder="낱말로 찾기" value="${esc(fT)}"><span style="align-self:center;color:var(--ink2);font-size:13px">${list.length}문항 · 고친 문항 ${Object.keys(EDITS).length}</span></div>
+   <div class="cols"><div class="card" style="max-height:78vh;overflow:auto">${list.map(x => `<div class="qrow" data-sel="${esc(x.id)}"><span class="tag ${EDITS[x.id]?'e':''}">${esc(x.label)} ${x.n}번</span><div>${esc((x.stem||'').slice(0,60))}<br><small>${UNITS[x.unit]||''}${EDITS[x.id]?' · 고침':''}${x.hidden?' · 숨김':''}</small></div><small>›</small></div>`).join('')}</div>
+   <div class="card">${q ? form(q) : '<p style="color:var(--ink2)">왼쪽에서 문항을 고르면 여기서 고쳐요. 고친 내용은 학생 화면에 바로 반영돼요.</p>'}</div></div>`;
+}
+function form(q){
+  const th = q.thinkers || [], ch = q.choices || [];
+  return `<div class="ed"><b>${esc(q.label)} ${q.n}번</b>
+   <div class="row2"><label>단원<select id="e_unit">${Object.entries(UNITS).map(([k,t]) => `<option value="${k}" ${q.unit===k?'selected':''}>${t}</option>`).join('')}</select></label><label>정답<select id="e_ans">${[1,2,3,4,5].map(n => `<option ${q.answer===n?'selected':''}>${n}</option>`).join('')}</select></label><label>학생 화면<select id="e_hide"><option value="">보이기</option><option value="1" ${q.hidden?'selected':''}>숨기기</option></select></label></div>
+   <label>발문<textarea id="e_stem">${esc(q.stem)}</textarea></label>
+   ${th.map((t,i) => `<div class="row2"><label>이름표<input id="e_tl${i}" value="${esc(t.label)}"></label><label>사상가<input id="e_tn${i}" value="${esc(t.name)}"></label><span></span></div><label>제시문 ${i+1}<textarea id="e_tp${i}">${esc(t.passage)}</textarea></label>`).join('')}
+   <label>그림 · 표 풀어 쓰기<textarea id="e_legend">${esc(q.legend)}</textarea></label>
+   <label>&lt;보기&gt;<textarea id="e_bogi">${esc(q.bogi)}</textarea></label>
+   ${ch.map((c,i) => `<label>선지 ${i+1}<input id="e_c${i}" value="${esc(c)}"></label>`).join('')}
+   <label>출제의도<input id="e_intent" value="${esc(q.intent)}"></label>
+   <label>해설<textarea id="e_explain" style="min-height:140px">${esc(q.explain)}</textarea></label>
+   <div style="display:flex;gap:8px"><button class="pill t" data-save="${esc(q.id)}">저장</button>${EDITS[q.id]?`<button class="pill" data-revert="${esc(q.id)}">처음 내용으로</button>`:''}</div></div>`;
+}
+document.addEventListener('click', async e => {
+  const t = e.target.closest('[data-tab],[data-sort],[data-sel],[data-save],[data-revert],[data-del]'); if (!t) return; const d = t.dataset;
+  if (d.tab) { tab = d.tab; draw(); }
+  else if (d.sort) { sortK = d.sort; draw(); }
+  else if (d.sel) { sel = d.sel; draw(); }
+  else if (d.save) {
+    const q = Qs().find(x => x.id === d.save), v = id => document.getElementById(id)?.value ?? '';
+    const o = { unit:v('e_unit'), answer:+v('e_ans'), hidden:v('e_hide')==='1', stem:v('e_stem'), legend:v('e_legend'), bogi:v('e_bogi'), intent:v('e_intent'), explain:v('e_explain'),
+      thinkers:(q.thinkers||[]).map((_,i) => ({ label:v('e_tl'+i), name:v('e_tn'+i), passage:v('e_tp'+i) })), choices:(q.choices||[]).map((_,i) => v('e_c'+i)), at:Date.now() };
+    try { await setDoc(doc(db, 'tongsa_questions', q.id), o); EDITS[q.id] = o; toast('저장했어요 · 학생 화면에 바로 반영'); draw(); } catch (err) { toast('저장하지 못했어요: ' + err.code); }
+  }
+  else if (d.revert) { if (!confirm('고친 내용을 지우고 처음 내용으로 돌릴까요?')) return; await deleteDoc(doc(db, 'tongsa_questions', d.revert)); delete EDITS[d.revert]; draw(); }
+  else if (d.del) { if (!confirm('이 학생 기록을 지울까요?')) return; await deleteDoc(doc(db, 'tongsa_learners', d.del)); LEARN = LEARN.filter(l => l.key !== d.del); draw(); }
+});
+document.addEventListener('change', e => { if (e.target.id === 'fU') { fU = e.target.value; draw(); } });
+document.addEventListener('input', e => { if (e.target.id === 'fT') { fT = e.target.value; clearTimeout(window._ft); window._ft = setTimeout(() => { draw(); const i = $('fT'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }, 400); } });
+</script>
+</body>
+</html>
