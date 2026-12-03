@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>진불동 표지 시안 · 메타버스 선생님들</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@400;700&family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap">
+<!-- 표지 시안 (2026-12-03 문쌤 "1페이지를 내 메타버스처럼, 선생님 8명이 인사하고 합장하는 동작")
+     캐릭터는 큰법당 템플스테이(templestay.site)의 블록 캐릭터를 그대로 가져왔어요: meta/avatar.js · blocky.js · data.js (저장소 vaca-at/templestay 에서 복사, 2026-12-03)
+     움직임: 왼쪽부터 차례로 손 흔들기(wave) → 다 같이 합장하고 반배(banbae) → 잠깐 쉬고 되풀이. 캐릭터를 누르면 그 선생님만 손을 흔들어요 -->
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+} }
+</script>
+<style>
+*{box-sizing:border-box;margin:0}
+html,body{height:100%;background:#F4F2EE;overflow:hidden}
+#stage{position:absolute;left:50%;top:50%;width:1600px;height:900px;transform-origin:0 0;background:#F4F2EE;overflow:hidden;font-family:'IBM Plex Sans KR',system-ui,sans-serif;color:#111}
+#c3{position:absolute;inset:0;width:100%;height:100%}
+.top{position:absolute;left:100px;top:84px;right:100px;pointer-events:none}
+.kick{font-size:22px;font-weight:600}
+h1{font-size:120px;line-height:1.02;font-weight:700;letter-spacing:-.05em;margin-top:14px}
+.rule{height:6px;background:#111;width:640px;margin:26px 0 20px}
+.tag{font-size:26px;font-weight:500}
+.date{position:absolute;right:100px;bottom:56px;font-size:18px;color:#555}
+.floor{position:absolute;left:0;right:0;bottom:0;height:196px;background:linear-gradient(#E7E1D6,#DED6C8)}
+.hint{position:absolute;left:100px;bottom:56px;font-size:17px;color:#555}
+.say{position:absolute;transform:translate(-50%,-100%);background:#fff;border:3px solid #111;border-radius:16px;padding:6px 14px;font:700 20px 'Gowun Batang',serif;white-space:nowrap;opacity:0;transition:opacity .25s}
+.say.on{opacity:1}
+</style>
+</head>
+<body>
+<div id="stage">
+  <div class="floor"></div>
+  <canvas id="c3"></canvas>
+  <div class="top">
+    <div class="kick">2026 교원학습공동체 발표회</div>
+    <h1>진선 불교연구회</h1>
+    <div class="rule"></div>
+    <div class="tag">동료 교사이자 도반으로 함께 걸은 첫해</div>
+  </div>
+  <div class="hint">선생님을 누르면 인사해요</div>
+  <div class="date">2026. 12. 16.(수) · moontr.site/jinbuldong</div>
+  <div class="say" id="say">반갑습니다</div>
+</div>
+<script type="module">
+import * as THREE from 'three';
+import { Avatar } from './meta/avatar.js';
+import { SKIN_TONES } from './meta/data.js';
+
+const st = document.getElementById('stage');
+const fit = () => { const k = Math.min(innerWidth / 1600, innerHeight / 900); st.style.transform = `translate(-50%,-50%) scale(${k})`; st.style.transformOrigin = 'center'; st.style.left = '50%'; st.style.top = '50%'; };
+st.style.transform = ''; fit(); addEventListener('resize', fit);
+
+const cv = document.getElementById('c3');
+const R = new THREE.WebGLRenderer({ canvas: cv, antialias: true, alpha: true, preserveDrawingBuffer: true });
+R.setPixelRatio(Math.min(2, devicePixelRatio)); R.setSize(1600, 900, false);
+R.shadowMap.enabled = true; R.shadowMap.type = THREE.PCFSoftShadowMap; R.outputColorSpace = THREE.SRGBColorSpace;
+const scene = new THREE.Scene();
+const cam = new THREE.PerspectiveCamera(30, 1600 / 900, 0.1, 100);
+cam.fov = 24; cam.updateProjectionMatrix(); cam.position.set(0, 1.3, 17); cam.lookAt(0, 2.05, 0);   // 발이 아래 바닥 띠에 닿게
+scene.add(new THREE.HemisphereLight('#fffaf0', '#d8cbb6', 1.5));
+const sun = new THREE.DirectionalLight('#fff4e0', 2.2); sun.position.set(-4, 9, 7); sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 1024); Object.assign(sun.shadow.camera, { left: -9, right: 9, top: 5, bottom: -3 }); scene.add(sun);
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(40, 20), new THREE.ShadowMaterial({ opacity: .18 }));
+ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
+
+/* 선생님 8명: 블록 캐릭터 여덟 가지 차림 · 남녀 · 피부색을 섞어요 (이름은 동의 받은 뒤에 넣어요) */
+const TYPES = ['moral', 'appteacher', 'beige', 'planner', 'knitdev', 'tycoon', 'hoodie', 'trainee'];
+const GEN = ['f', 'm', 'f', 'f', 'm', 'f', 'f', 'm'];
+const team = TYPES.map((type, i) => {
+  const look = { body: 'base', type, gender: GEN[i], pet: 'none', skin: SKIN_TONES[[0, 1, 0, 2, 1, 0, 1, 2][i]], outfit: 'wear_' + type, acc: 'none' };
+  let av; try { av = new Avatar(look, '', {}); } catch (e) { console.warn(e); av = new Avatar({ ...look, outfit: 'own' }, '', {}); }
+  if (av.tag) av.tag.visible = false;
+  av.group.position.set(-5.25 + i * 1.5, 0, 0);
+  av.group.traverse(o => { if (o.isMesh && o.material && o.material.transparent) o.castShadow = false; });   // 안 보이는 빛 고리 그림자는 빼요
+  av.group.rotation.y = (i - 3.5) * -0.035;
+  scene.add(av.group); return av;
+});
+const DEFS = [{ id: 'wave', dur: 2 }, { id: 'banbae', dur: 2.6 }, { id: 'hapjang', dur: 2.4 }];
+
+/* 차례: 0.5초 간격으로 손 흔들기 → 3초 쉬고 다 같이 합장 반배 → 5초 쉬고 되풀이 */
+let t0 = performance.now();
+const CYCLE = 0.5 * 8 + 2 + 3 + 6;
+const fired = new Set();
+const say = document.getElementById('say');
+function cue(t) {
+  const c = Math.floor(t / CYCLE), u = t % CYCLE;
+  team.forEach((av, i) => { const k = `${c}w${i}`; if (u >= 0.4 + i * 0.5 && !fired.has(k)) { fired.add(k); av.action = null; av.play('wave'); } });
+  const kb = `${c}b`; const tb = 0.4 + 8 * 0.5 + 2.2;
+  if (u >= tb && !fired.has(kb)) { fired.add(kb); team.forEach(av => { av.action = null; av.play('banbae'); }); say.textContent = '반갑습니다'; say.style.left = '800px'; say.style.top = '470px'; say.classList.add('on'); setTimeout(() => say.classList.remove('on'), 2400); }
+}
+
+/* 누르면 그 선생님만 인사 */
+const ray = new THREE.Raycaster();
+st.addEventListener('pointerdown', e => {
+  const r = cv.getBoundingClientRect(), p = new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+  ray.setFromCamera(p, cam);
+  const hit = ray.intersectObjects(team.map(a => a.group), true)[0]; if (!hit) return;
+  const av = team.find(a => { let o = hit.object; while (o) { if (o === a.group) return true; o = o.parent; } return false; });
+  if (av) { av.action = null; av.play(Math.random() < .5 ? 'wave' : 'hapjang'); }
+});
+
+let last = performance.now();
+const qs = new URLSearchParams(location.search), freeze = qs.get('t');   // ?t=초 = 그 순간 그림 (시안 사진 찍기용)
+function loop(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  const t = (now - t0) / 1000;
+  cue(t); team.forEach(av => av.update(dt, DEFS));
+  R.render(scene, cam);
+  requestAnimationFrame(loop);
+}
+if (freeze) { let t = 0; while (t < +freeze) { cue(t); team.forEach(av => av.update(1 / 30, DEFS)); t += 1 / 30; } R.render(scene, cam); window.__done = true; }
+else requestAnimationFrame(loop);
+</script>
+</body>
+</html>
