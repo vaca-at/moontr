@@ -136,6 +136,13 @@ const AW_CERT_SYSTEM = `도덕 · 윤리 선생님 자격연수의 시상 상장
 - review: AI 심사평 한두 문장. 45~70자. 존댓말 ~요체. 따옴표 · 이모지 없이.
 닉네임은 문장에 넣지 마 ('위 선생님은'으로).`;
 const AW_CERT_SCHEMA = { type: 'object', additionalProperties: false, required: ['certs'], properties: { certs: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['body', 'review'], properties: { body: { type: 'string' }, review: { type: 'string' } } } } } };
+const AW_MM_SYSTEM = `도덕 · 윤리 선생님들이 '내 교실 · 학교의 불편한 점'을 낱말로 올렸어. 이 낱말들을 마인드맵으로 묶어 줘.
+- center: 가운데 주제 (14자 안, 예: '내 교실의 불편').
+- branches: 4~6개의 큰 가지. name 은 6자 안의 주제 이름(예: 수업 준비, 학생 참여, 평가 · 기록, 학급 운영, 소통).
+- items: 가지마다 올라온 낱말 2~4개를 그대로 (많이 나온 것 먼저, 10자 안). 낱말을 지어내지 마.
+- idea: 그 불편을 풀 수업용 웹앱 아이디어 한 줄 (20자 안, 예: '랜덤 발표 뽑기 웹앱').
+학생 이름 같은 개인정보가 보이면 빼.`;
+const AW_MM_SCHEMA = { type: 'object', additionalProperties: false, required: ['center', 'branches'], properties: { center: { type: 'string' }, branches: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['name', 'items', 'idea'], properties: { name: { type: 'string' }, items: { type: 'array', items: { type: 'string' } }, idea: { type: 'string' } } } } } };
 async function awardMode(req, env, json, body) {
   const tok = String(body.idToken || '');
   if (!tok || tok.length > 4000) return json(req, { error: '강사 로그인이 필요해요' }, 401);
@@ -171,6 +178,13 @@ async function awardMode(req, env, json, body) {
       if (!items.length) return json(req, { certs: [] });
       const o = await ask(AW_CERT_SYSTEM, AW_CERT_SCHEMA, `[상장 ${items.length}장]\n${items.join('\n')}\n\n순서대로 ${items.length}개의 상장 문구 JSON 을 써 줘.`, 4000);
       return json(req, { certs: (o.certs || []).slice(0, items.length).map((c) => ({ body: clean(c.body, 200), review: clean(c.review, 120) })) });
+    }
+    if (body.task === 'mindmap') {   /* 🧠 13쪽 AI 마인드맵 (2026-12-05 문쌤): 선생님들 불편 낱말 → 주제 가지 · 웹앱 아이디어 */
+      const words = (Array.isArray(body.words) ? body.words : []).slice(0, 200).map((x) => `${clean(x && x.w, 20)} (${Math.max(1, Math.min(99, (x && x.n) | 0))}명)`).filter((x) => !x.startsWith(' ('));
+      if (words.length < 3) return json(req, { error: '낱말이 조금 더 모여야 해요' }, 400);
+      const o = await ask(AW_MM_SYSTEM, AW_MM_SCHEMA, `[선생님들이 올린 불편 낱말]\n${words.join('\n')}\n\n마인드맵 JSON 을 써 줘.`, 3000);
+      const br = (Array.isArray(o.branches) ? o.branches : []).slice(0, 6).map((b) => ({ name: clean(b.name, 12), items: (Array.isArray(b.items) ? b.items : []).slice(0, 4).map((x) => clean(x, 10)).filter(Boolean), idea: clean(b.idea, 30) })).filter((b) => b.name);
+      return json(req, { mindmap: { center: clean(o.center, 14) || '내 교실의 불편', branches: br } });
     }
     return json(req, { error: '없는 일이에요' }, 400);
   } catch (e) {
