@@ -1977,8 +1977,10 @@ function recordPageHTML(d) {
 }
 
 /* ---------- 저장 ---------- */
-function loadLocal() { try { const v = JSON.parse(localStorage.getItem(LS) || "null"); if (v && v.me) { S.me = v.me; S.rec = v.rec || {}; S.cur = 0; } } catch (e) {} }   /* 들어오면 · 새로 고침하면 늘 1쪽 (주소 끝 #쪽이름이 있으면 그 쪽) */
-function saveLocal() { try { localStorage.setItem(LS, JSON.stringify({ me: S.me, rec: S.rec, cur: S.cur })); } catch (e) {} }
+function loadLocal() { try { const v = JSON.parse(localStorage.getItem(LS) || "null"); if (v && v.me) { S.me = v.me; S.rec = v.rec || {}; S.cur = 0; } } catch (e) {}
+  if (!S.me && new URLSearchParams(location.search).has("see")) S.me = { nick: "발표", guest: true, tmp: true };   /* 대본에서 연 '보기 전용' 탭: 이 기기에 남기지 않아요 */
+}   /* 들어오면 · 새로 고침하면 늘 1쪽 (주소 끝 #쪽이름이 있으면 그 쪽) */
+function saveLocal() { try { localStorage.setItem(LS, JSON.stringify({ me: S.me && S.me.tmp ? null : S.me, rec: S.rec, cur: S.cur })); } catch (e) {} }
 let saveT = 0, saveErr = false, lastPush = 0;
 /* 접속 표시: 화면을 보고 있으면 2분마다 한 번 updatedAt 을 새로 올려요 (강사 화면 '지금 접속 중' = 3분 안) */
 setInterval(() => { if (S.me && !S.me.guest && location.hash !== "#admin" && document.visibilityState === "visible" && Date.now() - lastPush > 110e3) pushNow(); }, 20e3);
@@ -2655,7 +2657,7 @@ document.addEventListener("click", async (e) => {
   else if (a === "policy") openDlg("이용약관 · 개인정보 처리방침", POLICY_HTML);
   else if (a === "tonick") { S.me = null; saveLocal(); render(); setTimeout(() => $("lnick")?.focus(), 50); }
   else if (a === "toscript") document.getElementById("as5")?.scrollIntoView({ behavior: "smooth", block: "start" });
-  else if (a === "scrgo") { const i = +b.dataset.v; location.hash = slideKey(i) || SLIDES[i].id; S.cur = i; save(); render(); }
+  else if (a === "scrgo") { const i = +b.dataset.v; const w = window.open(`./?see=1#${encodeURIComponent(slideKey(i) || SLIDES[i].id)}`, "ai2027see"); w && w.focus(); }   /* 대본 화면은 그대로, 슬라이드는 새 탭 하나에서 */
   else if (a === "cwopen") cwOpen(b.dataset.v);
   else if (a === "aprint") { if (!S.members.length) return toast("기록이 없어요"); doPrint("all"); }
   else if (a === "arec") { const m = S.members.find((x) => x.id === b.dataset.v); if (m) openDlg(`${m.nick} 선생님 기록`, recordPageHTML(m).replace('class="pp prec"', 'class="prec"')); }
