@@ -108,10 +108,84 @@ async function keyword(req, env, json, body) {
   }
 }
 
+
+// 🏆 AI 수상 후보 뽑기 (mode: 'award', 2026-12-05 문쌤) — 강사(관리자 구글 계정)만. 연수 웹앱 'AI가 고른 오늘의 상' 쪽에서 불러요
+//  task 'app'  : { code }            → { score:{use,flow,ui,safe,idea 1~5}, line }  웹앱 한 개 채점
+//  task 'cheer': { comments:[글] }   → { specific:[번호] }                          구체적으로 짚은 칭찬 댓글 고르기
+//  task 'cert' : { items:[{award,nick,facts}] } → { certs:[{body,review}] }         상장 문구 · AI 심사평
+//  ⚠️ 받은 코드 · 댓글은 채점에만 쓰고 저장하지 않아요
+const AW_KEY = 'AIzaSyDEZIz_7wQcWQWO6v_1C5vhoYzAryqo59k';   // 연수용 Firebase(sonagi-1cc00) 웹 키 — 로그인 표 확인용 (공개돼도 되는 값)
+const AW_ADMINS = ['bellachord@gmail.com', 'anstjsdud@sen.go.kr'];
+const AW_DAILY = 400;
+const AW_CODE = 60000;
+const AW_APP_SYSTEM = `너는 도덕 · 윤리 선생님들의 자격연수에서, 선생님이 생성형 AI로 만든 수업용 웹앱(index.html 한 파일)을 채점하는 공정한 심사위원이야.
+코드를 읽고 다섯 영역을 1~5점 정수로 매겨.
+- use: 도덕 · 윤리 수업에서 실제로 쓸모가 있는가
+- flow: 학생이 처음 열어도 처음부터 끝까지 막힘없이 쓸 수 있는가 (빠진 기능 · 깨진 흐름이 없나)
+- ui: 화면이 깔끔하고 휴대폰 · 전자칠판에서 읽기 좋은가
+- safe: 학생 개인정보(이름 · 학번)를 받지 않고, 비밀번호 · API 키가 코드에 없는가
+- idea: 새로운 생각 · 재미가 있는가
+코드가 길다고 높게 주지 마. 비었거나 웹앱이 아니면 모두 1점.
+line: 이 웹앱의 가장 좋은 점 한 줄 (존댓말 ~요, 60자 안, 따옴표 없이).`;
+const AW_APP_SCHEMA = { type: 'object', additionalProperties: false, required: ['use', 'flow', 'ui', 'safe', 'idea', 'line'], properties: { use: { type: 'integer' }, flow: { type: 'integer' }, ui: { type: 'integer' }, safe: { type: 'integer' }, idea: { type: 'integer' }, line: { type: 'string' } } };
+const AW_CHEER_SYSTEM = `연수 갤러리에서 선생님들이 서로의 웹앱에 단 댓글 목록이야. 웹앱의 무엇이 좋은지 구체적으로 짚은 칭찬 · 응원 댓글의 번호만 골라.
+'좋아요', '멋져요'처럼 짧은 말만 있는 댓글은 고르지 마.`;
+const AW_CHEER_SCHEMA = { type: 'object', additionalProperties: false, required: ['specific'], properties: { specific: { type: 'array', items: { type: 'integer' } } } };
+const AW_CERT_SYSTEM = `도덕 · 윤리 선생님 자격연수의 시상 상장 문구를 써. 항목마다 순서대로 하나씩.
+- body: '위 선생님은 …하여, …기에 이 상장을 수여합니다.' 한 문장. 90~120자. facts 에 있는 사실 · 숫자만 쓰고 지어내지 마. 과장하지 마.
+- review: AI 심사평 한두 문장. 45~70자. 존댓말 ~요체. 따옴표 · 이모지 없이.
+닉네임은 문장에 넣지 마 ('위 선생님은'으로).`;
+const AW_CERT_SCHEMA = { type: 'object', additionalProperties: false, required: ['certs'], properties: { certs: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['body', 'review'], properties: { body: { type: 'string' }, review: { type: 'string' } } } } } };
+async function awardMode(req, env, json, body) {
+  const tok = String(body.idToken || '');
+  if (!tok || tok.length > 4000) return json(req, { error: '강사 로그인이 필요해요' }, 401);
+  const lr = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${AW_KEY}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ idToken: tok }) });
+  const lj = await lr.json().catch(() => ({})), u = (lj.users || [])[0];
+  if (!lr.ok || !u || !AW_ADMINS.includes(String(u.email || '').toLowerCase())) return json(req, { error: '강사 계정만 쓸 수 있어요' }, 403);
+  if (!env.ANTHROPIC_API_KEY) return json(req, { error: '준비 중이에요', off: true }, 503);
+  const q = env.QUOTA.get(env.QUOTA.idFromName('ai2027aw'));
+  const all = await q.fetch(`https://q/use?who=all&k=awdaily&max=${AW_DAILY}`).then((r) => r.json());
+  if (!all.ok) return json(req, { error: '오늘 AI 채점을 모두 썼어요', limit: true }, 429);
+  const client = new Anthropic({ apiKey: env.ANTHROPIC_API_KEY });
+  const ask = async (system, schema, content, max = 2000) => {
+    const res = await client.messages.create({ model: MODEL, max_tokens: max, output_config: { effort: 'low', format: { type: 'json_schema', schema } }, system, messages: [{ role: 'user', content }] });
+    if (res.stop_reason === 'refusal') throw new Error('refusal');
+    return JSON.parse(res.content.filter((b) => b.type === 'text').map((b) => b.text).join(''));
+  };
+  const n15 = (x) => Math.max(1, Math.min(5, x | 0));
+  try {
+    if (body.task === 'app') {
+      const code = String(body.code || '').slice(0, AW_CODE);
+      if (code.replace(/\s/g, '').length < 30) return json(req, { score: { use: 1, flow: 1, ui: 1, safe: 1, idea: 1 }, line: '' });
+      const o = await ask(AW_APP_SYSTEM, AW_APP_SCHEMA, `[웹앱 코드 index.html]\n${code}\n\n채점 JSON 을 써 줘.`, 1500);
+      return json(req, { score: { use: n15(o.use), flow: n15(o.flow), ui: n15(o.ui), safe: n15(o.safe), idea: n15(o.idea) }, line: clean(o.line, 80) });
+    }
+    if (body.task === 'cheer') {
+      const list = (Array.isArray(body.comments) ? body.comments : []).slice(0, 400).map((t, i) => `${i}. ${clean(t, 120).replace(/\s+/g, ' ')}`);
+      if (!list.length) return json(req, { specific: [] });
+      const o = await ask(AW_CHEER_SYSTEM, AW_CHEER_SCHEMA, `[댓글]\n${list.join('\n')}\n\n구체적인 칭찬 댓글 번호 JSON 을 써 줘.`, 3000);
+      return json(req, { specific: [...new Set((o.specific || []).map((x) => x | 0).filter((x) => x >= 0 && x < list.length))] });
+    }
+    if (body.task === 'cert') {
+      const items = (Array.isArray(body.items) ? body.items : []).slice(0, 9).map((x, i) => `${i + 1}. 상: ${clean(x.award, 20)} / 사실: ${clean(x.facts, 300)}`);
+      if (!items.length) return json(req, { certs: [] });
+      const o = await ask(AW_CERT_SYSTEM, AW_CERT_SCHEMA, `[상장 ${items.length}장]\n${items.join('\n')}\n\n순서대로 ${items.length}개의 상장 문구 JSON 을 써 줘.`, 4000);
+      return json(req, { certs: (o.certs || []).slice(0, items.length).map((c) => ({ body: clean(c.body, 200), review: clean(c.review, 120) })) });
+    }
+    return json(req, { error: '없는 일이에요' }, 400);
+  } catch (e) {
+    if (e instanceof Anthropic.RateLimitError) return json(req, { error: 'AI가 바빠요. 잠시 뒤에 다시 해 주세요' }, 429);
+    if (e instanceof Anthropic.APIError) { console.log('ai2027 award Claude 오류', e.status); return json(req, { error: 'AI 서버 오류' }, 502); }
+    console.log('ai2027 award 오류', String(e && e.message).slice(0, 120));
+    return json(req, { error: '채점하지 못했어요. 다시 해 주세요' }, 500);
+  }
+}
+
 /** POST /ai2027 { text } → { text } (총평) · { mode:'report', text, cohort } → { report } (54쪽 보고서) · { mode:'keyword', text } → { words } */
 export async function ai2027(req, env, json) {
   const body = await req.json().catch(() => ({}));
   if (body && body.mode === 'keyword') return keyword(req, env, json, body);
+  if (body && body.mode === 'award') return awardMode(req, env, json, body);
   const text = clean(body.text, MAX_IN);
   const isReport = body && body.mode === 'report', cohort = isReport ? clean(body.cohort, 2000) : '';
   if (text.replace(/\s/g, '').length < 40) return json(req, { error: '기록이 조금 더 있어야 총평을 받을 수 있어요' }, 400);
