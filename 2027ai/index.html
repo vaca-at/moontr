@@ -1760,6 +1760,7 @@ svg.meta{width:100%;height:100%;display:block}
 .ed4{border:3px solid #E3E7EC;border-radius:18px;padding:12px 16px;display:grid;grid-template-columns:1fr 1fr;gap:10px 22px}
 .ed4>div{display:flex;gap:10px;align-items:flex-start}.ed4 i{flex:none;font-style:normal;width:26px;height:26px;border-radius:50%;background:#232A35;color:#fff;display:grid;place-items:center;font:800 13px Pretendard;margin-top:1px}
 .ed4 span>b{display:block;font:700 17px/1.3 SBAggro,Pretendard}.ed4 small{display:block;font-size:14px;font-weight:600;color:#4a5260;line-height:1.5;margin-top:2px}.ed4 small b{color:#D9472B}
+.wcloud.smp{position:relative}.wcloud.smp::before{content:"샘플";position:absolute;right:6px;top:4px;z-index:2;background:#FF6B2C;color:#fff;border-radius:999px;padding:3px 11px;font:800 12px Pretendard}
 </style>
 </head>
 <body>
@@ -3020,6 +3021,9 @@ async function aiReview() {
 /* ---------- 갤러리 · 댓글 ---------- */
 /* 워드 클라우드 (2026-12-01 문쌤): 불편을 한 낱말로, 고른 색으로. ai2027_words { w, c, by, at } — 같은 낱말이 많을수록 크게 */
 const WCOL = "ai2027_words";
+/* 12쪽 샘플 낱말 (2026-12-05 문쌤: 교안 만드는 동안만, 아직 아무도 안 올렸을 때 보여요. 서버에는 올리지 않아요) — 연수 때는 WC_SAMPLE_ON 을 false 로 */
+const WC_SAMPLE_ON = true;
+const WC_SAMPLE = [["출결 확인", 5, 0], ["모둠 구성", 4, 1], ["발표 쏠림", 4, 2], ["수행평가 채점", 3, 3], ["학습지 인쇄", 3, 4], ["자리 배치", 3, 5], ["과세특", 2, 0], ["설문 취합", 2, 1], ["가정통신문", 2, 2], ["자료 찾기", 2, 3], ["피드백 시간", 1, 4], ["집중 시간", 1, 5]].flatMap(([w, n, c]) => Array.from({ length: n }, () => ({ w, c })));
 const WC_COL = ["#FF6B2C", "#3A86F0", "#1FB271", "#F0A800", "#8A5CE6", "#F0478E"];
 let wcStop = null;
 /* el = 그릴 칸 (슬라이드 #wcloud · 강사 화면 #awcloud), big = 글자 크기 배율 */
@@ -3040,8 +3044,9 @@ function wcPaint(list, el = $("wcloud"), big = 1) {
 function wcLoad() {
   if (wcStop) { wcStop(); wcStop = null; }
   if (!$("wcloud")) return;
+  if (WC_SAMPLE_ON) { $("wcloud").classList.add("smp"); wcPaint(WC_SAMPLE); }
   if (!db) { $("wcloud").innerHTML = `<p class="muted">서버에 연결하지 못했어요.</p>`; return; }
-  wcStop = db.collection(WCOL).onSnapshot((q) => wcPaint(q.docs.map((d) => d.data())), (e) => { console.warn(e); const el = $("wcloud"); if (el) el.innerHTML = `<p class="muted">낱말을 불러오지 못했어요 (${esc(e.code || e.message)}).</p>`; });
+  wcStop = db.collection(WCOL).onSnapshot((q) => { const L = q.docs.map((d) => d.data()), el = $("wcloud"), sm = !L.length && WC_SAMPLE_ON; if (el) el.classList.toggle("smp", sm); wcPaint(sm ? WC_SAMPLE : L); }, (e) => { console.warn(e); const el = $("wcloud"); if (el) el.innerHTML = `<p class="muted">낱말을 불러오지 못했어요 (${esc(e.code || e.message)}).</p>`; });
 }
 /* 문장으로 써도 핵심 낱말만 (2026-12-01 문쌤): 8글자 안 한 낱말은 그대로, 아니면 서버 AI(POST /ai2027 mode keyword)가 1~2 낱말로.
    서버가 안 되면 이 기기에서 조사 · 어미를 떼고 앞쪽 명사 덩어리를 골라요. 처음 쓴 문장은 이 기기 기록(S.rec.mywt)에만 남겨요 */
