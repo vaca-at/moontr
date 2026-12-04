@@ -35,6 +35,43 @@ const SYSTEM = `너는 고등학교 도덕 · 윤리 1급 정교사 자격연수
 - 개인정보 · 심의 판정이 있으면 학생 정보를 받지 않는 쪽으로 한 번 짚어 줘. 법률 판단을 단정하지 말고 '학교 담당자와 확인'을 권해.
 - 사람 이름 · 연락처가 보여도 되풀이하지 마.`;
 
+// 📊 54쪽 '오늘의 연수 보고서' (mode: 'report', 2026-12-05) — 내 기록 + 이름 없이 모은 전체 숫자 → JSON 보고서
+//  총평과 같은 횟수(review)로 세요. 숫자 · 기록에 없는 것은 지어내지 않게
+const REPORT_SYSTEM = `너는 도덕 · 윤리 1급 정교사 자격연수 '디지털 도구로 확장하는 도덕 · 윤리과 수업'(3교시)의 다정한 연수 강사야.
+연수생은 도덕 · 윤리 선생님이고, 오늘 생성형 AI(Claude)로 수업용 웹앱을 만들어 깃허브로 올리고, 파이어스토어 · 규칙 · 배포 전 체크 · 개인정보 · 학운위 심의를 다뤘어.
+두 가지 자료가 와: [전체 숫자] = 참여 선생님 모두의 기록을 이름 없이 센 숫자, [내 기록] = 이 선생님 한 분의 기록.
+'연수 결과 보고서'에 들어갈 글을 JSON 으로 써 줘.
+- cohort: 전체 총평. [전체 숫자]만 보고 3~5문장(300자 안팎). 숫자를 한두 개 정확히 짚고, 잘된 흐름과 남은 일(학생 앞에 서기 전 할 일)을 함께.
+- good: 잘한 점 2문단(문단마다 2~3문장). [내 기록]에서 구체적으로 짚어서.
+- next: 다음 한 걸음 3개. 작고 바로 할 수 있는 일, 한 항목 1~2문장.
+- apply: 수업에 이렇게 써 보세요. 도덕 · 윤리 수업 장면으로 3~4문장.
+- word: AI 한마디. 따뜻한 한 문장(40자 안팎).
+- stars: 영역 여섯 개 별점. area 는 꼭 이 순서와 이름으로: 문제 찾기, 만들기, 올리기, 기록 모으기, 안전 · 윤리, 함께하기. n = 1~5, lv = 완성(4~5) · 성장(2~3) · 도전(1).
+지켜야 할 것
+- 한국어 존댓말(~해요 · ~습니다), 이모지 · 마크다운 기호 없이. 가운데점은 앞뒤를 띄어 ' · ' 로.
+- 기록에 없는 것을 지어내지 마. 빈 칸은 '아직 못 한 것'으로 부드럽게 권하고 꾸짖지 마.
+- 개인정보 · 심의는 학생 정보를 받지 않는 쪽으로 권하고, 법률 판단은 단정하지 말고 학교 담당자와 확인을 권해.
+- 사람 이름 · 연락처가 보여도 되풀이하지 마.`;
+const REPORT_SCHEMA = {
+  type: 'object', additionalProperties: false,
+  required: ['cohort', 'good', 'next', 'apply', 'word', 'stars'],
+  properties: {
+    cohort: { type: 'string' }, apply: { type: 'string' }, word: { type: 'string' },
+    good: { type: 'array', items: { type: 'string' } },
+    next: { type: 'array', items: { type: 'string' } },
+    stars: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['area', 'n', 'lv'], properties: { area: { type: 'string' }, n: { type: 'integer' }, lv: { type: 'string', enum: ['완성', '성장', '도전'] } } } }
+  }
+};
+function tidyReport(o) {
+  const t = (x, n) => clean(x, n);
+  return {
+    cohort: t(o.cohort, 700), apply: t(o.apply, 600), word: t(o.word, 120),
+    good: (Array.isArray(o.good) ? o.good : []).map((x) => t(x, 500)).filter(Boolean).slice(0, 3),
+    next: (Array.isArray(o.next) ? o.next : []).map((x) => t(x, 300)).filter(Boolean).slice(0, 4),
+    stars: (Array.isArray(o.stars) ? o.stars : []).slice(0, 6).map((x) => ({ area: t(x.area, 12), n: Math.max(1, Math.min(5, x.n | 0)), lv: ['완성', '성장', '도전'].includes(x.lv) ? x.lv : '성장' }))
+  };
+}
+
 async function ipKey(req) {
   const ip = req.headers.get('CF-Connecting-IP') || req.headers.get('X-Forwarded-For') || 'unknown';
   const h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('ai2027|' + ip));
@@ -71,11 +108,12 @@ async function keyword(req, env, json, body) {
   }
 }
 
-/** POST /ai2027 { text } → { text } (총평) · { mode:'keyword', text } → { words } */
+/** POST /ai2027 { text } → { text } (총평) · { mode:'report', text, cohort } → { report } (54쪽 보고서) · { mode:'keyword', text } → { words } */
 export async function ai2027(req, env, json) {
   const body = await req.json().catch(() => ({}));
   if (body && body.mode === 'keyword') return keyword(req, env, json, body);
   const text = clean(body.text, MAX_IN);
+  const isReport = body && body.mode === 'report', cohort = isReport ? clean(body.cohort, 2000) : '';
   if (text.replace(/\s/g, '').length < 40) return json(req, { error: '기록이 조금 더 있어야 총평을 받을 수 있어요' }, 400);
   if (!env.ANTHROPIC_API_KEY) return json(req, { error: 'AI 총평을 준비 중이에요', off: true }, 503);
   const q = env.QUOTA.get(env.QUOTA.idFromName('ai2027'));
@@ -85,6 +123,17 @@ export async function ai2027(req, env, json) {
   if (!all.ok) return json(req, { error: '오늘 AI 총평을 모두 썼어요. 내일 다시 받아 주세요', limit: true }, 429);
   try {
     const client = new Anthropic({ apiKey: env.ANTHROPIC_API_KEY });
+    if (isReport) {
+      const res = await client.messages.create({
+        model: MODEL, max_tokens: 8000, output_config: { effort: 'low', format: { type: 'json_schema', schema: REPORT_SCHEMA } },
+        system: REPORT_SYSTEM,
+        messages: [{ role: 'user', content: `[전체 숫자]\n${cohort || '아직 모인 숫자가 없어요'}\n\n[내 기록]\n${text}\n\n보고서 JSON 을 써 줘.` }]
+      });
+      if (res.stop_reason === 'refusal') return json(req, { error: '보고서를 만들지 못했어요' }, 502);
+      let o = null;
+      try { o = JSON.parse(res.content.filter((b) => b.type === 'text').map((b) => b.text).join('')); } catch (e) { o = null; }
+      return o ? json(req, { report: tidyReport(o) }) : json(req, { error: '보고서를 만들지 못했어요' }, 502);
+    }
     const res = await client.messages.create({
       model: MODEL, max_tokens: 1500, output_config: { effort: 'low' },
       system: SYSTEM,
