@@ -2773,6 +2773,8 @@ async function postComment(form) {
 /* 쪽마다 따로: 타이머는 그 쪽에만 보이고, 다른 쪽으로 가면 숨어요(다시 오면 그 쪽 타이머가 그대로) */
 const TS = {};   // 쪽 번호 → { end, pause }
 const T = { id: 0, get end() { return (TS[S.cur] || {}).end || 0; }, get pause() { return (TS[S.cur] || {}).pause || 0; }, label: "" };
+/* 타이머 · 분 표시 모두 숨김 (2026-12-04 문쌤: 시간은 아직 정하지 않았어요). 다시 보이려면 true */
+const SHOW_TIME = false;
 const isPractice = (s) => !!s.time && !/^강의/.test(s.tl || s.form || "");
 function startTimer(min) { acWake(); TS[S.cur] = { end: Date.now() + min * 60000, pause: 0, total: min * 60000 }; clearInterval(T.id); T.id = setInterval(tick, 500); tick(); }
 function stopTimer() { delete TS[S.cur]; renderBottom(); }
@@ -3050,7 +3052,7 @@ function renderBottom() {
   const el = $("bot"); if (!el) return;
   const s = SLIDES[S.cur], n = SLIDES.length;
   /* tstep 쪽(14쪽 코드 갤러리): 5분으로 시작해 [+5분]을 누를 때마다 늘려요 (2026-12-04 문쌤: 상황 봐서 15분 · 20분) */
-  const tm = T.end ? `<button class="clock" id="clock" data-act="tpause" title="누르면 멈춤 · 다시 누르면 이어서"><b id="clockT"></b><em><i id="clockBar"></i></em></button>${s.tstep ? `<button class="btn w sm tplus" data-act="tplus">+${s.tstep}분</button>` : ""}`
+  const tm = !SHOW_TIME ? "" : T.end ? `<button class="clock" id="clock" data-act="tpause" title="누르면 멈춤 · 다시 누르면 이어서"><b id="clockT"></b><em><i id="clockBar"></i></em></button>${s.tstep ? `<button class="btn w sm tplus" data-act="tplus">+${s.tstep}분</button>` : ""}`
     : s.tstep ? `<button class="btn w sm" data-act="tstep">타이머 ${s.tstep}분</button>` : isPractice(s) ? `<button class="btn w sm" data-act="tstart">타이머 ${s.time}분</button>` : "";
   el.innerHTML = `<div class="pg"><button class="pgn" data-act="pgjump" title="눌러서 쪽 번호로 이동">${S.cur + 1}</button><span class="pgt">/ ${n}</span></div><input type="range" class="prog" min="1" max="${n}" value="${S.cur + 1}" style="--p:${n > 1 ? (S.cur / (n - 1)) * 100 : 100}%" aria-label="쪽 이동 막대"><div class="tm">${tm}</div>
     <div class="nav"><button class="btn w" data-act="prev" ${S.cur === 0 ? "disabled" : ""}>이전</button><button class="btn b" data-act="next" ${S.cur === n - 1 ? "disabled" : ""}>다음</button></div>
@@ -3137,7 +3139,7 @@ function deckHTML() {
   const n = SLIDES.length;
   return SLIDES.map((s, i) => {
     const tag = uName(s.u);
-    return `<section class="pp"><div class="ph"><span>2026 중등 도덕 · 윤리과 1급 정교사 자격연수 · 디지털 도구로 확장하는 도덕 · 윤리과 수업 · ${esc(tag)}</span><span>${s.time ? s.time + "분 · " : ""}${i + 1} / ${n}</span></div>
+    return `<section class="pp"><div class="ph"><span>2026 중등 도덕 · 윤리과 1급 정교사 자격연수 · 디지털 도구로 확장하는 도덕 · 윤리과 수업 · ${esc(tag)}</span><span>${SHOW_TIME && s.time ? s.time + "분 · " : ""}${i + 1} / ${n}</span></div>
       <div class="pbox">${slideHTML(s, i)}</div></section>`;
   }).join("");
 }
@@ -3146,12 +3148,12 @@ function sumHTML() {
   SLIDES.forEach((s, i) => {
     if (s.u !== last) { last = s.u; const m = UNITS[s.u].min; rows += `<tr class="pu"><td colspan="5">${esc(uName(s.u))}${m ? ` (${m}분)` : ""}</td></tr>`; }
     total += s.time || 0;
-    rows += `<tr><td class="n">${i + 1}</td><td>${esc(slideTitle(s))}</td><td class="tm">${s.time ? s.time + "분" : ""}</td><td>${esc(stripTags(s.tl || s.kick || ""))}</td><td>${esc(stripTags(s.lead || ""))}</td></tr>`;
+    rows += `<tr><td class="n">${i + 1}</td><td>${esc(slideTitle(s))}</td>${SHOW_TIME ? `<td class="tm">${s.time ? s.time + "분" : ""}</td>` : ""}<td>${esc(stripTags(s.tl || s.kick || ""))}</td><td>${esc(stripTags(s.lead || ""))}</td></tr>`;
     const sc = ((S.scripts || {})[s.id] || "").trim(); if (sc) rows += `<tr class="psc"><td></td><td colspan="4"><b>대본</b> ${esc(sc).replace(/\n/g, "<br>")}</td></tr>`;
   });
   return `<section class="psum"><h1>디지털 도구로 확장하는 도덕 · 윤리과 수업 · 발표자용 요약</h1><p class="sub">2026 중등 도덕 · 윤리과 1급 정교사 자격연수 · moontr.site/2027ai · ${SLIDES.length}쪽 · 출력한 날 ${new Date().toLocaleDateString("ko-KR")}</p>
-    <table><tr><th>쪽</th><th>제목</th><th>시간</th><th>활동 · 진행</th><th>핵심 (화면 첫 줄)</th></tr>${rows}</table>
-    <p class="tot">${[1, 2, 3].map((u) => `${u}교시 ${SLIDES.filter((s) => s.u === u).reduce((a, s) => a + (s.time || 0), 0)}분`).join(" · ")} · 모두 ${total}분</p></section>`;
+    <table><tr><th>쪽</th><th>제목</th>${SHOW_TIME ? "<th>시간</th>" : ""}<th>활동 · 진행</th><th>핵심 (화면 첫 줄)</th></tr>${rows}</table>
+    ${SHOW_TIME ? "" : "<!--"}<p class="tot">${[1, 2, 3].map((u) => `${u}교시 ${SLIDES.filter((s) => s.u === u).reduce((a, s) => a + (s.time || 0), 0)}분`).join(" · ")} · 모두 ${total}분</p>${SHOW_TIME ? "" : "-->"}</section>`;
 }
 /* kind: deck 교안 전체(A4 가로) · sum 발표자용 요약 · me 내 연수 기록 · all 강사: 모든 연수생 기록 (A4 세로) */
 function doPrint(kind, id) {
