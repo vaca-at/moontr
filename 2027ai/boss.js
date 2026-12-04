@@ -593,6 +593,7 @@ export function mountActor(box, who) {
     if (w || !st.walk) { A.armL.rotation.set(...aL); A.armR.rotation.set(...aR); }
     else { aL = [A.armL.rotation.x, 0, 0]; aR = [A.armR.rotation.x, 0, 0]; }
     if (st.arms === 'up' && !boss) A.lift.position.y = Math.max(0, Math.sin(t * 9)) * 0.1;
+    if (st.arms === 'wave') { const s = Math.sin(t * 7); if (boss) { A.armR.rotation.set(0, 0, 1.95 + s * 0.45); A.armL.rotation.set(0, 0, -1.95 + s * 0.45); } else { A.armL.rotation.set(0, 0, -1.9 + s * 0.5); A.armR.rotation.set(0, 0, 1.9 + s * 0.5); A.lift.position.y = Math.max(0, Math.sin(t * 7)) * 0.05; } }   /* 손 흔들기 (2026-12-05 59쪽) */
     if (boss) face(A, st.face, t); else { const f = st.face || 'normal'; if (FACE.get(A) !== f) { FACE.set(A, f); A.setFace(f); } }
     try { r.render(scene, cam); } catch (e) { console.warn(e); }
     raf = requestAnimationFrame(loop);
