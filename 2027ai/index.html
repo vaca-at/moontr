@@ -66,7 +66,17 @@ button{cursor:pointer}
 .prog::-moz-range-thumb{width:16px;height:16px;border-radius:50%;background:#fff;border:3px solid var(--b)}
 .tm{margin:0 auto;display:flex;align-items:center;gap:12px}
 .tm .tplus{margin-left:8px}
-@media (min-width:761px) and (min-height:501px){.bar.bot .tm{position:absolute;left:50%;top:4px;transform:translateX(-50%);display:flex;align-items:center}}
+.tm .clock em{display:none}
+@media (min-width:761px) and (min-height:501px){
+  .bar.bot .tm{position:fixed;left:50%;top:6px;transform:translateX(-50%);display:flex;align-items:center;gap:12px;z-index:7}
+  .bar.bot .tm .clock{display:flex;flex-direction:column;align-items:center;gap:4px;background:#fff;border:4px solid #2F6FD6!important;border-radius:18px;padding:6px 22px 8px!important;box-shadow:0 6px 18px rgba(0,0,0,.16);color:#2F6FD6;font:900 44px/1 Pretendard;letter-spacing:.02em}
+  .bar.bot .tm .clock b{font:inherit;color:inherit}
+  .bar.bot .tm .clock em{display:block;width:180px;height:6px;border-radius:3px;background:#EEF1F5;overflow:hidden}.bar.bot .tm .clock em i{display:block;height:100%;width:100%;background:#2F6FD6;transition:width .5s linear}
+  .bar.bot .tm .clock.last,.bar.bot .tm .clock.over{background:#E5383B;border-color:#B81E22!important;color:#fff}.bar.bot .tm .clock.last em,.bar.bot .tm .clock.over em{background:rgba(255,255,255,.3)}.bar.bot .tm .clock.last em i,.bar.bot .tm .clock.over em i{background:#fff}
+  .bar.bot .tm .clock.last b{animation:tblink 1s steps(2,start) infinite}
+  .bar.bot .tm .btn{background:#fff;color:#2F6FD6;border:2.5px solid #2F6FD6;font-weight:800}
+  .bar.bot .tm .tplus{margin-left:0}
+}
 .tm .clock{font:900 20px/1 Pretendard;padding:3px 10px!important;border-width:2px!important;color:var(--ink);font-variant-numeric:tabular-nums;background:#fff;border:3px solid var(--ink);border-radius:14px;padding:5px 14px}
 .tm .clock.over{color:var(--o);border-color:var(--o)}
 .tm .lab{font-size:14px;color:var(--ink);font-weight:700}
@@ -2175,7 +2185,7 @@ async function postComment(form) {
 const TS = {};   // 쪽 번호 → { end, pause }
 const T = { id: 0, get end() { return (TS[S.cur] || {}).end || 0; }, get pause() { return (TS[S.cur] || {}).pause || 0; }, label: "" };
 const isPractice = (s) => !!s.time && !/^강의/.test(s.tl || s.form || "");
-function startTimer(min) { acWake(); TS[S.cur] = { end: Date.now() + min * 60000, pause: 0 }; clearInterval(T.id); T.id = setInterval(tick, 500); tick(); }
+function startTimer(min) { acWake(); TS[S.cur] = { end: Date.now() + min * 60000, pause: 0, total: min * 60000 }; clearInterval(T.id); T.id = setInterval(tick, 500); tick(); }
 function stopTimer() { delete TS[S.cur]; renderBottom(); }
 function toggleTimer() {
   const t = TS[S.cur]; if (!t) return;
@@ -2188,7 +2198,10 @@ function tick() {
   const ms = T.pause ? T.pause : T.end - Date.now();
   const left = Math.round(ms / 1000), a = Math.abs(left);
   el.classList.toggle("paused", !!T.pause);
-  el.textContent = (left < 0 ? "-" : "") + String(Math.floor(a / 60)).padStart(2, "0") + ":" + String(a % 60).padStart(2, "0");
+  const txt = (left < 0 ? "-" : "") + String(Math.floor(a / 60)).padStart(2, "0") + ":" + String(a % 60).padStart(2, "0"), tt = $("clockT");
+  if (tt) tt.textContent = txt; else el.textContent = txt;
+  const t0 = TS[S.cur], bar = $("clockBar"); if (bar && t0) bar.style.width = Math.max(0, Math.min(100, (ms / (t0.total || ms || 1)) * 100)) + "%";
+  el.classList.toggle("last", left > 0 && left <= 60);
   el.classList.toggle("over", left <= 0);
   const t = TS[S.cur]; if (t && left <= 0 && !t.rang && !T.pause) { t.rang = true; timeUp(); }
 }
@@ -2320,7 +2333,7 @@ function renderBottom() {
   const el = $("bot"); if (!el) return;
   const s = SLIDES[S.cur], n = SLIDES.length;
   /* tstep 쪽(14쪽 코드 갤러리): 5분으로 시작해 [+5분]을 누를 때마다 늘려요 (2026-12-04 문쌤: 상황 봐서 15분 · 20분) */
-  const tm = T.end ? `<button class="clock" id="clock" data-act="tpause" title="누르면 멈춤 · 다시 누르면 이어서"></button>${s.tstep ? `<button class="btn w sm tplus" data-act="tplus">+${s.tstep}분</button>` : ""}`
+  const tm = T.end ? `<button class="clock" id="clock" data-act="tpause" title="누르면 멈춤 · 다시 누르면 이어서"><b id="clockT"></b><em><i id="clockBar"></i></em></button>${s.tstep ? `<button class="btn w sm tplus" data-act="tplus">+${s.tstep}분</button>` : ""}`
     : s.tstep ? `<button class="btn w sm" data-act="tstep">타이머 ${s.tstep}분</button>` : isPractice(s) ? `<button class="btn w sm" data-act="tstart">타이머 ${s.time}분</button>` : "";
   el.innerHTML = `<div class="pg"><button class="pgn" data-act="pgjump" title="눌러서 쪽 번호로 이동">${S.cur + 1}</button><span class="pgt">/ ${n}</span></div><input type="range" class="prog" min="1" max="${n}" value="${S.cur + 1}" style="--p:${n > 1 ? (S.cur / (n - 1)) * 100 : 100}%" aria-label="쪽 이동 막대"><div class="tm">${tm}</div>
     <div class="nav"><button class="btn w" data-act="prev" ${S.cur === 0 ? "disabled" : ""}>이전</button><button class="btn b" data-act="next" ${S.cur === n - 1 ? "disabled" : ""}>다음</button></div>
@@ -2684,7 +2697,7 @@ document.addEventListener("click", async (e) => {
   else if (a === "tstart") { const s = SLIDES[S.cur]; startTimer(s.time, s.tl || ""); renderBottom(); }
   else if (a === "tstop") stopTimer();
   else if (a === "tstep") { startTimer(SLIDES[S.cur].tstep || 5); renderBottom(); }
-  else if (a === "tplus") { const t = TS[S.cur], add = (SLIDES[S.cur].tstep || 5) * 60000; if (!t) startTimer(add / 60000); else if (t.pause) t.pause += add; else t.end = Math.max(t.end, Date.now()) + add; t.rang = false; acWake(); tick(); toast(`${add / 60000}분 늘렸어요`); }
+  else if (a === "tplus") { const t = TS[S.cur], add = (SLIDES[S.cur].tstep || 5) * 60000; if (!t) startTimer(add / 60000); else if (t.pause) t.pause += add; else t.end = Math.max(t.end, Date.now()) + add; t.total = Math.max(t.end - Date.now(), t.pause || 0); t.rang = false; acWake(); tick(); toast(`${add / 60000}분 늘렸어요`); }
   else if (a === "tpause") toggleTimer();
   else if (a === "greload") loadGallery();
   else if (a === "wreload") wcLoad();
