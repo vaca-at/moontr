@@ -1247,7 +1247,7 @@ const PRIN = [["인간중심성", "학생이 먼저 생각하고 AI 결과를 �
 const BRK_GH = [["g1", "github.com → 오른쪽 위 [Sign up] → [Continue with Google]", "깃허브도 구글 로그인이 가장 편해요"], ["g2", "아이디(Username) 정하기", "아이디가 내 주소가 돼요 → 아이디.github.io · 영문 별명보다 교사용 웹앱 성격이 드러나는 단어가 좋아요 예) ethics-class, moral-lab"], ["g3", "로그인되어 첫 화면(Dashboard)이 보이면 끝", ""]];
 const BRK_FB = [["f1", "console.firebase.google.com 에 구글 계정으로 로그인", "학교 계정이 막히면 개인 구글 계정"], ["f2", "[프로젝트 만들기] → 이름 정하기", "프로젝트 이름은 주소에 보이지 않아요 · 편하게 정하시면 돼요 · 애널리틱스는 꺼도 됩니다"]];
 /* 파이어스토어 만들기는 '내 주소 올리기' 뒤 쪽(firedb)에서 (2026-12-04 문쌤: 가입 쪽에서는 가입만) */
-const BRK_DB = [["d1", "console.firebase.google.com → 가입 때 만든 내 프로젝트 열기", ""], ["d2", "왼쪽 메뉴 데이터베이스 및 스토리지 → [Firestore] → [데이터베이스 만들기]", ""], ["d3", "위치: asia-northeast3 (서울)", "한 번 정하면 바꿀 수 없습니다"], ["d4", "테스트 모드에서 시작 → 만들기", "30일 동안 누구나 읽고 쓸 수 있어요 · 규칙은 뒤에서 Claude에게 받아 게시합니다"]];
+const BRK_DB = [["d1", "console.firebase.google.com → [프로젝트 만들기] → 이름 정하기", "가입 때 만들었다면 그 프로젝트를 열어요 · 이름은 주소에 보이지 않아요"], ["d2", "왼쪽 메뉴 데이터베이스 및 스토리지 → [Firestore] → [데이터베이스 만들기]", ""], ["d3", "위치: asia-northeast3 (서울)", "한 번 정하면 바꿀 수 없습니다"], ["d4", "테스트 모드에서 시작 → 만들기", "30일 동안 누구나 읽고 쓸 수 있어요 · 규칙은 뒤에서 Claude에게 받아 게시합니다"]];
 const BRK = [...BRK_GH, ...BRK_FB];
 const brkDone = () => BRK.filter(([k]) => S.rec["br_" + k]).length;
 function stepCk(k, t, sub) { const on = !!S.rec["br_" + k]; return `<label class="${on ? "done" : ""}"><i>${k.slice(1)}</i><span>${t}${sub ? `<small>${sub}</small>` : ""}</span><input type="checkbox" data-c="br_${k}" ${on ? "checked" : ""}></label>`; }
@@ -1350,14 +1350,17 @@ function fbScreen(i) {
   return `<div class="gh-win">${top}<div class="gh-body">${body}</div></div>`;
 }
 // 단계 상자: 왼쪽 = 단계 목록 전체(누르면 오른쪽 화면이 바뀜, 2026-12-02 문쌤) · 도움말, 오른쪽 = 화면 그림. 지금 단계는 STEP_AT 에 두어 다시 그려도 그대로예요
-const STEPPERS = { gha: [GHA_STEPS, ghaScreen], ghb: [GHB_STEPS, ghbScreen], ghc: [GHC_STEPS, pgScreen], fb: [FB_STEPS, fbScreen] };
-const STEP_AT = { gha: 0, ghb: 0, ghc: 0, fb: 0 };
+/* 파이어베이스를 ① 프로젝트 ② 웹앱 등록 ③ 설정값 ④ 연결로 나눴어요 (2026-12-04 문쌤) — 그림은 FB_STEPS 의 2 · 3번, 4 · 5번 화면 */
+const FBW_STEPS = [FB_STEPS[2], FB_STEPS[3]], FBC_STEPS = [FB_STEPS[4], FB_STEPS[5]];
+const STEPPERS = { gha: [GHA_STEPS, ghaScreen], ghb: [GHB_STEPS, ghbScreen], ghc: [GHC_STEPS, pgScreen], fb: [FB_STEPS, fbScreen], fbw: [FBW_STEPS, (i) => fbScreen(i + 2)], fbc: [FBC_STEPS, (i) => fbScreen(i + 4)] };
+const STEP_AT = { gha: 0, ghb: 0, ghc: 0, fb: 0, fbw: 0, fbc: 0 };
 const STEP_TIP = {
   gha: `<b>저장소 이름</b>웹앱의 성격을 드러내는 <b>간단한 영어 소문자</b>로 지어요. 누구나 보니 실명은 넣지 않아요.<span>주소 = 아이디.github.io/저장소이름</span>`,
   ghb: `<b>파일 하나만</b>폴더째가 아니라 <b>index.html 파일 하나</b>만 놓아요.<span>이름이 꼭 index.html이어야 Pages가 찾아요</span>`,
   /* '내 주소 올리기' 쪽을 합쳤어요 (2026-12-04 문쌤) — 입력 칸이라 그릴 때마다 만들어요 */
   ghc: () => `<b>내 주소 올리기</b>휴대폰으로 열리는 주소 하나만 올려요.${line("url", "내 웹앱 주소", "https://아이디.github.io/저장소이름/")}<div id="repoHint" class="muted rh2">${repoHint(R("url"))}</div><span>안 열리면 Branch가 main인지, 파일 이름이 index.html인지, 1~2분 지났는지 봐요</span>`,
-  fb: `<b>firebaseConfig</b>공개돼도 되는 주소표입니다. 기록을 지키는 것은 <b>규칙</b>입니다.`
+  fbw: `<b>호스팅은 빼요</b>Firebase 호스팅은 체크하지 않아요.<span>내 주소는 깃허브 Pages로 이미 만들었어요</span>`,
+  fbc: `<b>firebaseConfig</b>공개돼도 되는 주소표입니다. 기록을 지키는 것은 <b>규칙</b>입니다.`
 };
 function stepInner(k) {
   const [L, scr] = STEPPERS[k], i = STEP_AT[k], [t, s] = L[i];
@@ -1365,7 +1368,7 @@ function stepInner(k) {
     <div class="vs-tip">${typeof STEP_TIP[k] === "function" ? STEP_TIP[k]() : STEP_TIP[k]}</div></div>
     <div class="vs-r">${scr(i)}</div>`;
 }
-const STEP_H = { gha: 360, ghb: 390, ghc: 292, fb: 394 };   /* 화면 그림 높이 = 가장 긴 단계에 맞춤 (단계를 넘겨도 쪽 크기가 그대로) */
+const STEP_H = { gha: 360, ghb: 390, ghc: 292, fb: 394, fbw: 394, fbc: 394 };   /* 화면 그림 높이 = 가장 긴 단계에 맞춤 (단계를 넘겨도 쪽 크기가 그대로) */
 const stepper = (k, c, bd = "") => `<div class="vs-step grow" style="--c:${c};--gbh:${STEP_H[k]}px">${bd ? `<div class="vs-bd">${bd}</div>` : ""}<div class="vs-in" id="st_${k}">${stepInner(k)}</div></div>`;
 /* 목록 줄의 색 네모 아이콘 (흰 선) */
 const IC = {
@@ -1853,12 +1856,13 @@ const SLIDES = [
   { id: "github", u: 2, hl: "저장소 만들기", kick: "실습 · 올리기", t: "깃허브 ① 저장소 만들기", lead: "저장소 이름은 웹앱의 성격을 드러내는 간단한 영어 소문자로 지어 주세요!", time: 4, tl: "실습 · 올리기", html: () => `${stepper("gha", "var(--b)", badge("개별", 4, ""))}` },
   { id: "github2", u: 2, hl: "index.html 올리기", kick: "실습 · 올리기", t: "깃허브 ② index.html 올리기", lead: "Claude에서 받은 index.html 파일 하나를 저장소에 끌어다 놓습니다.", time: 3, tl: "실습 · 올리기", html: () => `${stepper("ghb", "var(--g)", badge("개별", 3, ""))}` },
   { id: "github3", u: 2, hl: "내 주소", kick: "실습 · 올리기", t: "깃허브 ③ Pages로 내 주소 켜기", lead: "내 웹앱 주소는 아이디.github.io/저장소이름 입니다. 켜고 1~2분 기다리면 휴대폰에서도 열립니다.", time: 3, tl: "실습 · 올리기", html: () => `${stepper("ghc", "var(--o)", badge("개별", 3, ""))}` },
-  { id: "firedb", u: 2, hl: "파이어스토어", kick: "실습 · 기록 모으기", t: "파이어베이스 준비: 파이어스토어 만들기", lead: "가입 때 만든 프로젝트에 기록을 모을 데이터베이스를 만들어요!", tl: "실습 · 따라 하기", ckLive: true, html: () => `<div class="grow fdb">
-    <div class="gb bl"><div class="gh"><img class="hbr" src="img/ico-firebase.svg" alt="" style="background:#fff;border-radius:50%;padding:2px">파이어스토어 만들기 · ${BRK_DB.filter(([k]) => S.rec["br_" + k]).length} / ${BRK_DB.length}</div><div class="stp">${BRK_DB.map(([k, t, s]) => stepCk(k, t, s)).join("")}</div></div>
-    <p class="muted" style="margin-top:10px">다 만들면 다음 쪽에서 내 웹앱을 이 데이터베이스에 이어요.</p></div>` },
-  { id: "fireweb", u: 2, hl: "설정값", kick: "실습 · 기록 모으기", t: "파이어베이스 ① 웹앱 등록하고 설정값 받기", lead: "앞에서 만든 Firestore에 내 웹앱을 이어 줄 준비입니다. 화면 · 메뉴 이름은 버전에 따라 조금 다를 수 있습니다.", time: 3, tl: "실습 · 따라 하기", html: () => `${stepper("fb", "#F0A800", badge("개별", 3, ""))}` },
-  { id: "fire", u: 2, hl: "파이어스토어", kick: "실습 · 기록 모으기", t: "파이어베이스 ② 파이어스토어 연동하기", lead: "앞 쪽에서 복사한 설정값으로 반 전체 기록을 모읍니다. 규칙은 코드보다 말로 먼저 정합니다.", time: 3, tl: "실습 · 규칙 정하기", live: true, html: () => `${badge("개별", 3, "네 칸")}<div class="cols c2" style="grid-template-columns:1fr 1.1fr">
-    <div>${steps(["앞 쪽에서 복사한 <b>firebaseConfig</b> 준비", "누가 읽고 · 쓰고 · 지우는지 <b>말로</b> 아래 칸에", "오른쪽 프롬프트를 Claude에게 보내기", "받은 규칙은 Firestore [규칙] 탭에 붙여 넣고 [게시] (앞 쪽 7단계), index.html 은 깃허브에 다시 올리기", "시험: 시크릿 창 · 휴대폰에서 쓰고, 남의 기록이 열리지 않는지"], "sm")}
+  { id: "firedb", u: 2, hl: "프로젝트 만들기", kick: "실습 · 기록 모으기", t: "파이어베이스 ① 프로젝트 만들기", lead: "프로젝트를 만들고, 그 안에 기록을 모을 파이어스토어 데이터베이스까지 만들어요!", tl: "실습 · 따라 하기", ckLive: true, html: () => `<div class="grow fdb">
+    <div class="gb bl"><div class="gh"><img class="hbr" src="img/ico-firebase.svg" alt="" style="background:#fff;border-radius:50%;padding:2px">프로젝트 · 파이어스토어 만들기 · ${BRK_DB.filter(([k]) => S.rec["br_" + k]).length} / ${BRK_DB.length}</div><div class="stp">${BRK_DB.map(([k, t, s]) => stepCk(k, t, s)).join("")}</div></div>
+    <p class="muted" style="margin-top:10px">다 만들면 다음 쪽에서 이 프로젝트에 내 웹앱을 등록해요.</p></div>` },
+  { id: "fireweb", u: 2, hl: "웹앱 등록하기", kick: "실습 · 기록 모으기", t: "파이어베이스 ② 웹앱 등록하기", lead: "만든 프로젝트에 내 웹앱을 등록해요! 화면 · 메뉴 이름은 버전에 따라 조금 다를 수 있어요.", time: 2, tl: "실습 · 따라 하기", html: () => `${stepper("fbw", "#F0A800", badge("개별", 2, ""))}` },
+  { id: "fireconf", u: 2, hl: "설정값 받기", kick: "실습 · 기록 모으기", t: "파이어베이스 ③ 설정값 받기", lead: "내 웹앱을 파이어스토어에 이어 줄 설정값(firebaseConfig)을 복사해요!", time: 1, tl: "실습 · 따라 하기", html: () => `${stepper("fbc", "#F0A800", badge("개별", 1, ""))}` },
+  { id: "fire", u: 2, hl: "파이어스토어", kick: "실습 · 기록 모으기", t: "파이어베이스 ④ 내 웹앱에 파이어스토어 연결하기", lead: "앞 쪽에서 복사한 설정값으로 반 전체 기록을 모읍니다. 규칙은 코드보다 말로 먼저 정합니다.", time: 3, tl: "실습 · 규칙 정하기", live: true, html: () => `${badge("개별", 3, "네 칸")}<div class="cols c2" style="grid-template-columns:1fr 1.1fr">
+    <div>${steps(["앞 쪽에서 복사한 <b>firebaseConfig</b> 준비", "누가 읽고 · 쓰고 · 지우는지 <b>말로</b> 아래 칸에", "오른쪽 프롬프트를 Claude에게 보내기", "받은 규칙은 Firestore [규칙] 탭의 원래 글을 지우고 붙여 넣은 뒤 [게시], index.html 은 깃허브에 다시 올리기", "시험: 시크릿 창 · 휴대폰에서 쓰고, 남의 기록이 열리지 않는지"], "sm")}
       <div class="cols c2" style="gap:0 12px;margin-top:10px">${POLICY6.filter(([k]) => ["read", "write", "del", "pi"].includes(k)).map(([k, q]) => line("r_" + k, q, "")).join("")}</div></div>
     <div>${P(`내 웹앱에 Firestore 저장을 붙여 줘.\n[내 firebaseConfig] 여기에 붙여 넣기\n[규칙을 말로]\n${POLICY6.filter(([k]) => ["read", "write", "del", "pi"].includes(k)).map(([k, q]) => `- ${q} ${R("r_" + k) || "[ ]"}`).join("\n")}\n[조건] compat CDN으로, 학생 이름 · 학번은 저장하지 마. 'allow read, write: if true'는 쓰지 마.\n보안 규칙도 함께 주고, 허용 · 거부돼야 할 요청을 시험하는 방법을 알려 줘. 고친 index.html 전체를 다시 줘.`, "연결 프롬프트")}
       <p class="muted" style="margin-top:8px">firebaseConfig는 공개돼도 되는 주소표입니다. 단추를 숨겨도 기록은 열립니다. 막는 것은 규칙입니다. 돈이 나가는 AI 키는 서버에만 둡니다.</p></div></div>` },
