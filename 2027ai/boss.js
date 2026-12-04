@@ -556,3 +556,49 @@ export function mount(box, opt = {}) {
   show(opt.start ?? IDX); raf = requestAnimationFrame(loop);
   return { step: (d) => show(IDX + d), go: show, destroy, get idx() { return IDX; } };
 }
+
+// ───────── 2027ai '깃허브는 내 웹앱 도화지' 쪽 배우 (2026-12-04 문쌤: 사장님은 2쪽과 똑같이 · 왼쪽 보기, 클로드도 매끈한 3D) ─────────
+// box 안에 투명 캔버스 하나, 캐릭터 하나. set({ walk, yaw, arms: null|'up'|'give'|'paste', face }) 로 자세만 바꿔요
+export function mountActor(box, who) {
+  const cv = document.createElement('canvas'); cv.className = 'gp-cv'; box.append(cv);
+  const r = new THREE.WebGLRenderer({ canvas: cv, antialias: true, alpha: true });
+  r.setPixelRatio(Math.min(2, devicePixelRatio || 1));
+  const scene = newScene(), boss = who === 'boss';
+  const A = boss ? CREW.makeBoss({ work: 1, pj: 1 }) : CREW.makeClaude(); scene.add(A.root);
+  const sh = blob(boss ? 0.5 : 0.62, 0.1); scene.add(sh);
+  const H = A.height * (boss ? 1.22 : 1.7), cam = new THREE.PerspectiveCamera(26, 1, 0.1, 60);
+  const st = { walk: false, yaw: boss ? -0.55 : 0.45, arms: null, face: null };
+  let raf = 0, alive = true, last = 0, ph = 0, yaw = st.yaw, aL = [0, 0, 0], aR = [0, 0, 0];
+  const size = () => {
+    const w = cv.clientWidth, h = cv.clientHeight; if (!w || !h) return; r.setSize(w, h, false);
+    cam.aspect = w / h; const d = (H / 2) / Math.tan((26 / 2) * Math.PI / 180);
+    const cx = 0; cam.position.set(cx, H * 0.52, d); cam.lookAt(cx, H * 0.46, 0); cam.updateProjectionMatrix();
+  };
+  const want = () => {
+    if (st.arms === 'up') return boss ? [[-3.0, 0, 0.3], [-3.0, 0, -0.3]] : [[0, 0, -2.5], [0, 0, 2.5]];
+    if (st.arms === 'give') return boss ? [[-1.35, 0, 0.25], [-1.35, 0, -0.25]] : [[-1.2, 0, 0], [-1.2, 0, 0]];
+    if (st.arms === 'paste') return boss ? [[-2.75, 0, 0.15], [-2.75, 0, -0.15]] : [[-1.2, 0, 0], [-1.2, 0, 0]];
+    return null;
+  };
+  function loop(now) {
+    if (!alive) return;
+    if (!box.isConnected) { destroy(); return; }
+    const t = now / 1000, dt = Math.min(0.05, Math.max(0, t - (last || t))); last = t;
+    yaw += (st.yaw - yaw) * Math.min(1, dt * 6); A.root.rotation.y = yaw;
+    if (st.walk) { ph += dt * (boss ? 9 : 14); walkPose(A, ph); if (!boss) { A.legL2.rotation.x = -A.legL.rotation.x; A.legR2.rotation.x = -A.legR.rotation.x; } }
+    else { walkPose(A, ph, 0); if (!boss) { A.legL2.rotation.x = 0; A.legR2.rotation.x = 0; } A.lift.position.y = Math.sin(t * 2) * 0.012; }
+    const w = want();
+    if (w) { const k = Math.min(1, dt * 9); aL = aL.map((v, i) => lerp(v, w[0][i], k)); aR = aR.map((v, i) => lerp(v, w[1][i], k)); }
+    else if (!st.walk) { const k = Math.min(1, dt * 9); aL = aL.map((v) => lerp(v, 0, k)); aR = aR.map((v) => lerp(v, 0, k)); }
+    if (w || !st.walk) { A.armL.rotation.set(...aL); A.armR.rotation.set(...aR); }
+    else { aL = [A.armL.rotation.x, 0, 0]; aR = [A.armR.rotation.x, 0, 0]; }
+    if (st.arms === 'up' && !boss) A.lift.position.y = Math.max(0, Math.sin(t * 9)) * 0.1;
+    if (boss) face(A, st.face, t); else { const f = st.face || 'normal'; if (FACE.get(A) !== f) { FACE.set(A, f); A.setFace(f); } }
+    try { r.render(scene, cam); } catch (e) { console.warn(e); }
+    raf = requestAnimationFrame(loop);
+  }
+  const ro = new ResizeObserver(size); ro.observe(cv);
+  function destroy() { alive = false; cancelAnimationFrame(raf); ro.disconnect(); try { r.dispose(); r.forceContextLoss(); } catch {} cv.remove(); }
+  size(); raf = requestAnimationFrame(loop);
+  return { set(o) { Object.assign(st, o); }, destroy };
+}
