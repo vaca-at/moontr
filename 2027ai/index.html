@@ -248,8 +248,13 @@ a.row{text-decoration:none;color:inherit}a.row:hover{border-color:var(--o)}
 .cwc{all:unset;cursor:pointer;display:flex;flex-direction:column;border:2.5px solid var(--line);border-radius:14px;background:#fff;overflow:hidden;transition:transform .15s}
 .cwc:hover{transform:translateY(-2px);border-color:var(--b)}.cwc.me{border-color:var(--o)}
 .cwv{position:relative;aspect-ratio:4/3;overflow:hidden;background:#F4F6F9;pointer-events:none}
-.cwv iframe{position:absolute;left:0;top:0;width:1024px;height:768px;border:0;transform:scale(var(--k,.25));transform-origin:0 0;background:#fff}
+.cwv iframe{position:absolute;left:0;top:0;width:1024px;height:768px;border:0;transform:scale(var(--k,.2));transform-origin:0 0;background:#fff}
 .cwt{padding:7px 10px 8px;border-top:2px solid var(--line)}.cwt b{display:block;font:700 13.5px/1.3 Pretendard;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.cwt span{font-size:11.5px;color:var(--mute)}
+.cwv .cwx{position:absolute;right:8px;bottom:8px;font:700 12px/1 Pretendard;font-style:normal;background:#232A35;color:#fff;border-radius:999px;padding:5px 9px}
+.cwc.smp{border-style:dashed}
+.cwc.slot{cursor:default;border-style:dashed;background:transparent}.cwc.slot:hover{transform:none;border-color:var(--line)}
+.cwc.slot .cwv{display:grid;place-items:center;background:repeating-linear-gradient(45deg,#F6F8FB 0 10px,#EEF2F7 10px 20px)}.cwc.slot .cwv span{font-size:12.5px;font-weight:700;color:#97A1AE;text-align:center;padding:0 12px}
+.cwc.slot .cwt{border-top-style:dashed}
 .cwbig{position:fixed;inset:0;z-index:120;background:rgba(20,24,30,.55);display:flex;flex-direction:column;padding:18px;gap:10px;box-sizing:border-box}
 .cwbh{display:flex;align-items:center;gap:12px;background:#fff;border-radius:14px;padding:10px 12px 10px 18px}.cwbh b{font:700 20px/1 SBAggro,Pretendard}.cwbh span{color:var(--mute);font-weight:600}
 .cwbh button{all:unset;cursor:pointer;margin-left:auto;width:38px;height:38px;border-radius:50%;background:#1a1a1a;color:#fff;display:grid;place-items:center;font-weight:800}
@@ -1785,7 +1790,7 @@ const SLIDES = [
       <div class="tstep"><i>2</i><b>고쳐 보기</b></div>${P(f)}</div>`).join("")}</div>` },
   { id: "codewall", u: 1, hl: "코드 갤러리", t: "지금 만든 웹앱, 코드로 올려 함께 보기", lead: "Claude가 준 코드를 통째로 붙여 넣으면, 갤러리 카드 안에서 그 웹앱이 바로 열립니다.", tl: "올리기 · 둘러보기", html: () => `<div class="grow cwl${S.me && S.me.guest ? " guest" : ""}">
     ${S.me && !S.me.guest ? `<div class="cwf"><input id="cwTitle" maxlength="40" placeholder="만든 것 (예: 롤스 정의론 퀴즈)" value="${esc(CW.title)}"><textarea id="cwCode" spellcheck="false" placeholder="Claude 아티팩트 오른쪽 위 [코드]를 누르고, 코드를 모두 복사해(⌘/Ctrl + A → C) 여기에 붙여 넣어요">${esc(CW.code)}</textarea><div class="cwb"><button class="btn b" data-act="cwsend">갤러리에 올리기</button><small>고쳐서 다시 올리면 내 카드가 바뀌어요</small></div></div>` : ""}
-    <div class="cwg"><div class="cwh"><b id="cwN">올린 선생님 0명</b><small>카드를 누르면 크게 열려요 · 코드는 이 화면 안에서만 실행돼요</small></div><div id="cgal" class="cgal"><p class="muted">불러오는 중…</p></div></div></div>` },
+    <div class="cwg"><div class="cwh"><small>카드를 누르면 크게 열려요 · 코드는 이 화면 안에서만 실행돼요</small></div><div id="cgal" class="cgal">${cwStatic()}</div></div></div>` },
   { id: "tidy", u: 1, hl: "폴더", t: "받은 index.html 폴더에 넣기", lead: "Claude가 만든 웹앱을 내 컴퓨터에 정리해 두면, 2교시에 깃허브로 바로 올릴 수 있어요.", tl: "파일 정리", form: "개별", html: () => `<div class="grow ixb">
     <div class="ixs2">${[["다운로드 받기", `Claude가 만든 <b>index.html</b> 내려받기`], ["파일 찾기", `<span class="nw">📁 <b>다운로드</b> 폴더</span>`], ["새 폴더 만들기", `이름은 <b>짧은 영어 소문자</b>로 · 예) <code>quiz</code>, <code>random</code>`], ["index.html 넣기", `폴더 하나에 <b>index.html 파일 하나씩</b>`]].map(([h, x], i) => `<div><i>${i + 1}</i><b>${h}</b><span>${x}</span></div>`).join("")}</div>
     <div class="ixk2 tree"><span class="nw">📁 <b>quiz</b> └ 📄 index.html</span><span class="nw">📁 <b>random</b> └ 📄 index.html</span></div></div>` },
@@ -2196,30 +2201,40 @@ const CW = { title: "", code: "", list: [], stop: null };
 function cwLoad() {
   if (CW.stop) { CW.stop(); CW.stop = null; }
   if (!$("cgal")) return;
-  if (!db) { $("cgal").innerHTML = `<p class="muted">서버에 연결하지 못했어요.</p>`; return; }
+  cwPaint();
+  if (!db) return;
   CW.stop = db.collection(KCOL).onSnapshot((q) => { CW.list = q.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => (b.at || 0) - (a.at || 0)); cwPaint(); },
-    (e) => { const el = $("cgal"); if (el) el.innerHTML = `<p class="muted">갤러리를 불러오지 못했어요 (${esc(e.code || e.message)}).</p>`; });
+    (e) => { console.warn(e); toast("갤러리를 불러오지 못했어요 (" + (e.code || e.message) + ")"); });
 }
+/* 예시 웹앱 세 개 (2026-12-04 문쌤: 비어 있어도 갤러리 모양이 보이게). 실제 카드가 세 장이 되면 빠져요 */
+const CW_SAMPLES = [
+  { id: "s0", nick: "예시", title: "롤스 정의론 퀴즈", at: 1, code: `<!doctype html><meta charset="utf-8"><body style="margin:0;font-family:Pretendard,system-ui,sans-serif;background:#FFF6EC;padding:40px 48px"><div style="font-size:22px;color:#E8642C;font-weight:800">롤스 정의론 퀴즈 · 1 / 3</div><h1 style="font-size:46px;margin:18px 0 26px;color:#232A35">무지의 베일 뒤에서 사람들은 무엇을 모를까요?</h1>${["자신의 처지와 능력", "정의의 원칙", "사회의 기본 구조"].map((t, i) => `<div style="font-size:32px;font-weight:700;padding:22px 28px;margin:14px 0;border-radius:20px;background:${i ? "#fff" : "#3A86F0"};color:${i ? "#232A35" : "#fff"};border:4px solid ${i ? "#E3D9CC" : "#3A86F0"}">${"①②③"[i]} ${t}</div>`).join("")}<div style="margin-top:26px;font-size:26px;color:#1FB271;font-weight:800">정답! 자신이 어떤 처지에 놓일지 모르기 때문이에요</div></body>` },
+  { id: "s1", nick: "예시", title: "4명 사다리 게임", at: 1, code: `<!doctype html><meta charset="utf-8"><body style="margin:0;background:#1B2340;color:#fff;font-family:Pretendard,system-ui,sans-serif;text-align:center"><h1 style="font-size:50px;margin:34px 0 12px">오늘의 청소 사다리</h1><svg width="900" height="520" viewBox="0 0 900 520">${[0, 1, 2, 3].map((i) => `<text x="${150 + i * 200}" y="40" fill="#FFC845" font-size="34" font-weight="800" text-anchor="middle">${["민지", "서준", "하린", "도윤"][i]}</text><line x1="${150 + i * 200}" y1="60" x2="${150 + i * 200}" y2="440" stroke="#FFC845" stroke-width="10"/><text x="${150 + i * 200}" y="495" fill="#fff" font-size="32" text-anchor="middle">${["칠판", "분리수거", "창문", "쉬는 날"][i]}</text>`).join("")}<line x1="150" y1="140" x2="350" y2="140" stroke="#FFC845" stroke-width="10"/><line x1="350" y1="260" x2="550" y2="260" stroke="#FFC845" stroke-width="10"/><line x1="550" y1="180" x2="750" y2="180" stroke="#FFC845" stroke-width="10"/><line x1="150" y1="350" x2="350" y2="350" stroke="#FFC845" stroke-width="10"/><path d="M150 60V140H350V260H550V440" stroke="#FF6B6B" stroke-width="14" fill="none" stroke-linejoin="round"/></svg></body>` },
+  { id: "s2", nick: "예시", title: "모둠 자리 배치표", at: 1, code: `<!doctype html><meta charset="utf-8"><body style="margin:0;background:#F3F7F2;font-family:Pretendard,system-ui,sans-serif;padding:36px 44px"><h1 style="font-size:44px;margin:0 0 6px;color:#1F3A2B">2학년 3반 모둠 자리</h1><div style="font-size:22px;color:#5D7466;margin-bottom:24px">다시 섞기를 누르면 자리가 바뀌어요</div><div style="display:grid;grid-template-columns:repeat(3,1fr);gap:22px">${[1, 2, 3, 4, 5, 6].map((g) => `<div style="background:#fff;border:4px solid #1FB271;border-radius:22px;padding:16px 18px"><div style="font-size:24px;font-weight:800;color:#1FB271;margin-bottom:10px">${g}모둠</div><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">${[0, 1, 2, 3].map((k) => `<div style="background:#EAF6EF;border-radius:12px;padding:10px;font-size:22px;text-align:center">${(g - 1) * 4 + k + 1}번</div>`).join("")}</div></div>`).join("")}</div></body>` },
+];
+const CW_SLOTS = 8;
+function cwItems() { const real = CW.list || []; return [...real, ...(real.length < 3 ? CW_SAMPLES.slice(0, 3 - real.length) : [])]; }
+function cwCardHTML(x) { return `<button type="button" class="cwc${x.nick === "예시" ? " smp" : ""}" data-id="${esc(x.id)}" data-act="cwopen" data-v="${esc(x.id)}"><div class="cwv"><iframe sandbox="allow-scripts" referrerpolicy="no-referrer" tabindex="-1" srcdoc="${esc(x.code || "")}"></iframe>${x.nick === "예시" ? `<em class="cwx">예시</em>` : ""}</div><div class="cwt"><b>${esc(x.title || "제목 없음")}</b><span>${x.nick === "예시" ? "이런 모습으로 올라와요" : esc(x.nick || "") + " 선생님"}</span></div></button>`; }
+const cwSlot = () => `<div class="cwc slot"><div class="cwv"><span>여기에 선생님 웹앱이 올라와요</span></div><div class="cwt"><b>&nbsp;</b><span>&nbsp;</span></div></div>`;
+function cwStatic() { const it = cwItems(); return it.map(cwCardHTML).join("") + Array.from({ length: Math.max(0, CW_SLOTS - it.length) }, cwSlot).join(""); }
 function cwFrame(code) { const f = document.createElement("iframe"); f.setAttribute("sandbox", "allow-scripts allow-forms allow-modals allow-popups"); f.setAttribute("referrerpolicy", "no-referrer"); f.srcdoc = code; return f; }
 function cwPaint() {
   const el = $("cgal"); if (!el) return;
   const n = $("cwN"); if (n) n.textContent = `올린 선생님 ${CW.list.length}명`;
-  if (!CW.list.length) { el.innerHTML = `<p class="muted cwe">아직 올린 웹앱이 없어요. 첫 번째로 올려 보세요!</p>`; return; }
-  el.querySelector(".cwe")?.remove(); el.querySelector("p.muted")?.remove();
-  const keep = new Set(CW.list.map((x) => x.id));
-  el.querySelectorAll(".cwc").forEach((c) => { if (!keep.has(c.dataset.id)) c.remove(); });
-  CW.list.forEach((x, i) => {
+  const it = cwItems(), keep = new Set(it.map((x) => x.id));
+  el.querySelectorAll(".cwc.slot, p.muted").forEach((c) => c.remove());
+  el.querySelectorAll(".cwc[data-id]").forEach((c) => { if (!keep.has(c.dataset.id)) c.remove(); });
+  it.forEach((x, i) => {
     let c = el.querySelector(`.cwc[data-id="${x.id}"]`);
-    if (!c) { c = document.createElement("button"); c.type = "button"; c.className = "cwc"; c.dataset.id = x.id; c.dataset.act = "cwopen"; c.dataset.v = x.id; c.innerHTML = `<div class="cwv"></div><div class="cwt"><b></b><span></span></div>`; }
-    if (c.dataset.at !== String(x.at)) { const v = c.querySelector(".cwv"); v.innerHTML = ""; v.append(cwFrame(x.code || "")); c.dataset.at = String(x.at); }
+    if (!c || c.dataset.at !== String(x.at)) { const t = document.createElement("div"); t.innerHTML = cwCardHTML(x); const nc = t.firstElementChild; nc.dataset.at = String(x.at); if (c) c.replaceWith(nc); c = nc; }
     c.classList.toggle("me", !!(S.me && x.id === S.me.id));
-    c.querySelector("b").textContent = x.title || "제목 없음"; c.querySelector("span").textContent = `${x.nick || ""} 선생님`;
     if (el.children[i] !== c) el.insertBefore(c, el.children[i] || null);
   });
+  for (let k = it.length; k < CW_SLOTS; k++) el.insertAdjacentHTML("beforeend", cwSlot());
   const w = el.querySelector(".cwv")?.clientWidth; if (w) el.style.setProperty("--k", (w / 1024).toFixed(4));
 }
 function cwOpen(id) {
-  const x = CW.list.find((k) => k.id === id); if (!x) return;
+  const x = [...CW.list, ...CW_SAMPLES].find((k) => k.id === id); if (!x) return;
   const z = document.createElement("div"); z.className = "cwbig";
   z.innerHTML = `<div class="cwbh"><b></b><span></span><button type="button" aria-label="닫기">✕</button></div><div class="cwbv"></div>`;
   z.querySelector("b").textContent = x.title || "제목 없음"; z.querySelector("span").textContent = `${x.nick || ""} 선생님`;
