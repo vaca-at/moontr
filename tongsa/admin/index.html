@@ -36,7 +36,7 @@ td.n{font-family:var(--num);font-weight:700}
 </head>
 <body>
 <div class="wrap">
- <header><div style="flex:1"><div class="brand">고1 윤리 문제 풀이</div><h1>관리자</h1></div><span id="who" style="color:var(--ink2);font-size:14px"></span><button class="pill" id="out" style="display:none">로그아웃</button><a class="pill" href="../" style="display:inline-flex;align-items:center;text-decoration:none;color:var(--ink)">학생 화면</a></header>
+ <header><div style="flex:1"><div class="brand">고1 윤리 문제 풀이</div><h1>관리자</h1></div><span id="who" style="color:var(--ink2);font-size:14px"></span><button class="pill" id="out" style="display:none">로그아웃</button><a class="pill" href="../" style="display:inline-flex;align-items:center;text-decoration:none;color:var(--ink)">학생 화면</a><a class="pill" href="/admin/" style="display:inline-flex;align-items:center;text-decoration:none;color:var(--ink)">관리자 허브</a></header>
  <div id="app"><div class="gate"><div class="card"><b style="font-size:20px">선생님만 들어와요</b><p style="margin:0;color:var(--ink2)">관리자 구글 계정으로 로그인해 주세요.</p><button class="pill k" id="login">구글로 로그인</button><div class="err" id="err"></div></div></div></div>
 </div>
 <div class="toast" id="toast"></div>
@@ -53,18 +53,23 @@ const firebaseConfig = {
   appId: "1:126636401536:web:25b8a8296ec42b86f99765",
   measurementId: "G-57BJWS6C9J"
 };
-const ADMINS = ['anstjsdud@sen.go.kr', 'bellachord@gmail.com'];
+// 관리자인지 확인하는 데만 써요 (화면에는 계정 주소를 쓰지 않아요 — AGENTS.md). 보안 규칙 isTeacher() 와 같은 목록
+const ADMIN_EMAILS = ['anstjsdud@sen.go.kr', 'bellachord@gmail.com'];
+const isAdminEmail = e => ADMIN_EMAILS.includes(String(e || '').toLowerCase());
+// 허브에서 ?tab=learners · edit · visits 로 열면 그 탭부터
+const TABS = ['learners', 'edit', 'visits'];
 const app = initializeApp(firebaseConfig), db = getFirestore(app), auth = getAuth(app);
 const $ = id => document.getElementById(id), esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const toast = m => { const t = $('toast'); t.textContent = m; t.classList.add('on'); setTimeout(() => t.classList.remove('on'), 1600); };
 const UNITS = {happy:'행복의 기준', nature:'자연관', culture:'문화 윤리 · 다문화', tech:'과학 기술과 윤리', rights:'인권 · 사회 계약설', justice:'다양한 정의관', capital:'자본주의', peace:'세계화와 평화'};
-let tab = 'learners', LEARN = [], VIS = [], BASE = [], EDITS = {}, sel = null, sortK = 'at', fU = '', fT = '';
+let tab = TABS.includes(new URLSearchParams(location.search).get('tab')) ? new URLSearchParams(location.search).get('tab') : 'learners', LEARN = [], VIS = [], BASE = [], EDITS = {}, sel = null, sortK = 'at', fU = '', fT = '';
 $('login').onclick = () => signInWithPopup(auth, new GoogleAuthProvider()).catch(e => $('err').textContent = '로그인하지 못했어요: ' + e.code);
 $('out').onclick = () => signOut(auth);
 onAuthStateChanged(auth, async u => {
   if (!u) return;
-  if (!ADMINS.includes(u.email)) { $('err').textContent = u.email + ' 은 관리자 계정이 아니에요.'; await signOut(auth); return; }
-  $('who').textContent = u.email; $('out').style.display = '';
+  // 관리자가 아니면 바로 로그아웃 (남겨 두면 moontr.site 공용 로그인에 남아 다른 관리자 화면이 막혀요)
+  if (!isAdminEmail(u.email)) { $('err').textContent = '관리자 구글 계정이 아니에요. 관리자 구글 계정으로 다시 로그인해 주세요.'; await signOut(auth); return; }
+  $('who').textContent = '관리자로 로그인했어요'; $('out').style.display = '';
   $('app').innerHTML = '<div class="card">불러오는 중…</div>';
   try {
     BASE = await (await fetch('../questions.json', {cache:'no-cache'})).json();
@@ -121,7 +126,7 @@ function form(q){
 }
 document.addEventListener('click', async e => {
   const t = e.target.closest('[data-tab],[data-sort],[data-sel],[data-save],[data-revert],[data-del]'); if (!t) return; const d = t.dataset;
-  if (d.tab) { tab = d.tab; draw(); }
+  if (d.tab) { tab = d.tab; draw(); history.replaceState(null, '', '?tab=' + tab); }
   else if (d.sort) { sortK = d.sort; draw(); }
   else if (d.sel) { sel = d.sel; draw(); }
   else if (d.save) {
