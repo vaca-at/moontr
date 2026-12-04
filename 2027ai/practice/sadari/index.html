@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>사다리 게임</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: Pretendard, sans-serif; background: #F4F7FB; color: #232A35; }
+  main { max-width: 760px; margin: 0 auto; padding: 24px 16px 40px; }
+  h1 { margin: 0 0 4px; font-size: 30px; text-align: center; }
+  .sub { text-align: center; color: #6B7480; margin: 0 0 18px; }
+  .row { display: grid; gap: 8px; margin: 8px 0; }
+  .row input { width: 100%; padding: 10px 8px; border: 2px solid #D5D9DF; border-radius: 12px; font: 600 15px Pretendard; text-align: center; }
+  .bar { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; margin: 14px 0; }
+  button { font: 700 16px Pretendard; border: 0; border-radius: 999px; padding: 11px 20px; cursor: pointer; background: #fff; box-shadow: inset 0 0 0 2px #D5D9DF; }
+  button.go { background: #FF6B2C; color: #fff; box-shadow: 0 4px 0 #D9531A; }
+  canvas { width: 100%; height: auto; background: #fff; border-radius: 18px; box-shadow: 0 6px 20px rgba(0,0,0,.06); }
+  .res { text-align: center; font-size: 20px; font-weight: 800; min-height: 30px; margin-top: 12px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>🪜 사다리 게임</h1>
+  <p class="sub">위에 이름, 아래에 결과를 쓰고 [사다리 타기]를 눌러요</p>
+  <label>사람 수
+    <select id="n"><option>2</option><option>3</option><option selected>4</option><option>5</option><option>6</option></select>
+  </label>
+  <div class="row" id="top"></div>
+  <canvas id="cv" width="720" height="360"></canvas>
+  <div class="row" id="bot"></div>
+  <div class="bar"><button class="go" id="run">사다리 타기</button><button id="mix">사다리 새로 만들기</button></div>
+  <div class="res" id="res"></div>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const cv = $("cv"), cx = cv.getContext("2d"), COL = ["#FF6B2C", "#3A86F0", "#1FB271", "#F0A800", "#8B5CF6", "#E0453A"];
+let N = 4, rungs = [];
+function inputs() {
+  N = +$("n").value;
+  [["top", (i) => `모둠 ${i + 1}`], ["bot", (i) => (i === 0 ? "발표" : "통과")]].forEach(([id, def]) => {
+    const old = [...$(id).querySelectorAll("input")].map((x) => x.value);
+    $(id).style.gridTemplateColumns = `repeat(${N}, 1fr)`;
+    $(id).innerHTML = Array.from({ length: N }, (_, i) => `<input value="${old[i] || def(i)}" maxlength="8">`).join("");
+  });
+  make();
+}
+function make() {
+  rungs = [];
+  for (let y = 40; y < 330; y += 26) { const c = Math.floor(Math.random() * (N - 1)); if (!rungs.some((r) => r.y === y - 26 && r.c === c)) rungs.push({ y, c }); }
+  draw(); $("res").textContent = "";
+}
+const X = (i) => (cv.width / N) * (i + 0.5);
+function draw(path) {
+  cx.clearRect(0, 0, cv.width, cv.height); cx.lineWidth = 5; cx.lineCap = "round"; cx.strokeStyle = "#D5D9DF";
+  for (let i = 0; i < N; i++) { cx.beginPath(); cx.moveTo(X(i), 14); cx.lineTo(X(i), 346); cx.stroke(); }
+  rungs.forEach((r) => { cx.beginPath(); cx.moveTo(X(r.c), r.y); cx.lineTo(X(r.c + 1), r.y); cx.stroke(); });
+  if (path) { cx.strokeStyle = path.color; cx.lineWidth = 7; cx.beginPath(); path.pts.forEach(([x, y], k) => (k ? cx.lineTo(x, y) : cx.moveTo(x, y))); cx.stroke(); }
+}
+function walk(s) {
+  let c = s; const pts = [[X(c), 14]];
+  [...rungs].sort((a, b) => a.y - b.y).forEach((r) => { if (r.c === c || r.c === c - 1) { pts.push([X(c), r.y]); c = r.c === c ? c + 1 : c - 1; pts.push([X(c), r.y]); } });
+  pts.push([X(c), 346]); return { pts, end: c };
+}
+async function run() {
+  const tops = [...$("top").querySelectorAll("input")].map((x) => x.value), bots = [...$("bot").querySelectorAll("input")].map((x) => x.value), out = [];
+  for (let i = 0; i < N; i++) {
+    const w = walk(i); draw({ pts: w.pts, color: COL[i] }); out.push(`${tops[i]} → ${bots[w.end]}`);
+    $("res").textContent = out.join("   ·   "); await new Promise((r) => setTimeout(r, 900));
+  }
+}
+$("n").onchange = inputs; $("mix").onclick = make; $("run").onclick = run;
+inputs();
+</script>
+</body>
+</html>
