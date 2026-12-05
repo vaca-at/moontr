@@ -7735,6 +7735,17 @@ const toTop = el => { el.scrollTop = 0; el.querySelectorAll("*").forEach(x => { 
 new MutationObserver(ms => ms.forEach(m => { const el = m.target; if (!el.hidden && (el.classList.contains("sheet") || el.getAttribute("role") === "dialog")) toTop(el); })).observe(document.body, { subtree:true, attributes:true, attributeFilter:["hidden"] });
 
 let user = null, deskId = null, me = null, cfg = null, demo = false, setupMode = false, loadFailed = false, deskMissing = false;   // loadFailed: 인터넷 문제로 내 데스크탑을 못 읽음 (그땐 덮어쓰지 않게 저장을 막아요)
+// 🫧 연구소 레일 (2026-12-06, 문쌤 맥 앱): 관리자 구글 계정으로 연 경우에만, 위젯과 같은 내 시간표 요약을 data/rail 에 한 장 저장해요.
+//    연구소 레일이 이 한 장 + data/main(일정 · 디데이) + days/오늘(할 일)을 읽어 유리 대시보드에 보여 줘요. 다른 선생님은 저장하지 않아요
+let railKey = "";
+setInterval(async () => {
+  try {
+    if (!user || !isAdminEmail(user.email) || !deskId || demo || loadFailed || !cfg || typeof window.widgetData !== "function") return;
+    const w = window.widgetData(), out = { me:w.me || "", hr:w.hr || "", inT:w.inT, outT:w.outT, days:w.days };
+    const k = JSON.stringify(out); if (k === railKey) return;
+    await setDoc(doc(db, "desk_users", deskId, "data", "rail"), { ...out, at:Date.now() }); railKey = k;
+  } catch (e) {}
+}, 20000);
 const deskRef = () => doc(db, "desk_users", deskId);
 
 /* ---------- 앱 안 브라우저(카카오톡 · 네이버 · 인스타 …)에서는 구글 로그인이 막혀요 ---------- */
