@@ -17,10 +17,14 @@
 //  - 💳 콘솔 크레딧: ailab_meta/desk(creditLeft · creditAsOf · creditExpires · creditPaid) - ailab_meta/usage.days
 //  - 🗞 window.briefNow(): 맥 앱 클로드 꾹 누르기 → 서버 briefNow 로 지금 브리핑 새로 쓰기
 //  - 🧑‍💼 사장님 · 친구 모습: ailab_meta/building (me · friend · gender · look) → 맥 바탕화면 캐릭터도 웹과 똑같이
+//  - 🫧 연구소 레일 유리 대시보드 (2026-12-06, 연구소에 들어가지 않고 보기): ailab_cards 최근 400장에서
+//      연수 자료함(kit) · 15일 일정(upcoming) · 최근 자료(recent) · 방별 수(rooms), 사장실 할 일 · 메모(desk), 사용량 14일(usage)
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
 import { getAuth, onAuthStateChanged, signOut } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
-import { getFirestore, doc, onSnapshot } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
+import { getFirestore, doc, onSnapshot, collection, query, orderBy, limit } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 import { firebaseConfig } from '../firebase-config.js';
+import { ROOMS } from '../rooms.js';
+import { trainingOf, trainingByKey, KIT_ROOMS, KIT_ALWAYS, padletBoard } from '../trainings.js';
 const app = initializeApp(firebaseConfig);   // 이름 없는 기본 앱 = moontr.site 관리자 로그인과 같아요
 const auth = getAuth(app), db = getFirestore(app);
 const ADMIN_EMAILS = ['anstjsdud@sen.go.kr', 'bellachord@gmail.com'];
@@ -40,6 +44,44 @@ let D = {}, U = {};
 function credit() {
   const days = U.days || {}, since = (from) => Object.entries(days).filter(([k]) => k >= from).reduce((n, [, v]) => n + v, 0);
   S.credit = { left: D.creditLeft != null && D.creditAsOf ? D.creditLeft - since(D.creditAsOf) : null, exp: D.creditExpires || '', paid: D.creditPaid ?? null };
+  // 🫧 레일: 사장실 할 일 · 메모 · 14일 사용량
+  const t0 = today(), add = (n) => { const d = new Date(`${t0}T00:00:00`); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
+  S.desk = { todos: (D.todos || []).filter((x) => !x.done).slice(0, 10).map((x) => String(x.t || '').slice(0, 80)), memo: String(D.memo || '').slice(0, 400) };
+  S.usage = { days: [...Array(14)].map((_, i) => { const k = add(i - 13); return { d: k, v: +(days[k] || 0) }; }), week: since(add(-6)), month: since(t0.slice(0, 8) + '01') };
+}
+// 🫧 레일: 카드에서 연수 자료함 · 15일 일정 · 최근 자료 · 방별 수 (연구소 app.js 의 kitData · upcoming 과 같은 규칙을 짧게)
+const isDate = (d) => /^\d{4}-\d{2}-\d{2}$/.test(d || '');
+const safeUrl = (u) => (/^https?:\/\//i.test(u || '') ? String(u) : '');
+const roomName = (k) => ROOMS[k]?.name || '';
+function cardsDigest(cards) {
+  const t = today(), in15 = (() => { const d = new Date(`${t}T00:00:00`); d.setDate(d.getDate() + 15); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; })();
+  const sorted = cards.filter((c) => ROOMS[c.room]?.ai);
+  const map = new Map();
+  for (const c of cards) {
+    if (!KIT_ROOMS.includes(c.room)) continue;
+    let k = trainingOf(c);
+    if (!k) { if (!KIT_ALWAYS.includes(c.room)) continue; k = 'etc'; }
+    if (!map.has(k)) map.set(k, []);
+    map.get(k).push(c);
+  }
+  S.kit = [...map.entries()].map(([key, cs]) => {
+    const tr = trainingByKey(key), pads = new Map(), links = new Map(), dues = [];
+    for (const c of cs) {
+      const b = padletBoard(c.url), u = safeUrl(c.url);
+      if (b) { if (!pads.has(b)) pads.set(b, { u: b, t: (c.padlet && c.category) || b.split('/').pop().replace(/-[a-z0-9]{10,}$/i, '') }); }
+      else if (u && !links.has(u)) links.set(u, { u, t: String(c.title || u).slice(0, 60) });
+      if (isDate(c.date) && (c.end_date || c.date) >= t) dues.push({ d: c.date >= t ? c.date : c.end_date, t: String(c.title || '').slice(0, 60) });
+    }
+    return { key, name: tr?.name || '그 밖의 연수 자료', when: tr?.when || '', n: cs.length,
+      pads: [...pads.values()].slice(0, 8), links: [...links.values()].slice(0, 8), dues: dues.sort((a, b) => a.d.localeCompare(b.d)).slice(0, 4) };
+  }).sort((a, b) => (a.key === 'etc') - (b.key === 'etc') || (b.when || '').localeCompare(a.when || ''));
+  S.upcoming = sorted.filter((c) => isDate(c.date) && (c.end_date || c.date) >= t && c.date <= in15)
+    .map((c) => ({ d: c.date >= t ? c.date : c.end_date, t: String(c.title || '').slice(0, 60) + (c.date >= t ? '' : ' 끝'), room: roomName(c.room), u: safeUrl(c.url) }))
+    .sort((a, b) => a.d.localeCompare(b.d)).slice(0, 12);
+  S.recent = sorted.slice(0, 10).map((c) => ({ t: String(c.title || '(제목 없음)').slice(0, 60), room: roomName(c.room), s: String(c.summary || '').slice(0, 80), u: safeUrl(c.url), agent: c.by === 'agent' }));
+  const cnt = {}; sorted.forEach((c) => (cnt[c.room] = (cnt[c.room] || 0) + 1));
+  S.rooms = Object.entries(cnt).map(([k, n]) => ({ name: roomName(k), n })).sort((a, b) => b.n - a.n);
+  S.cardsN = cards.length;
 }
 let timer = null;
 const send = () => { clearTimeout(timer); timer = setTimeout(() => post({ t: 'feed', login: true, ...S, at: Date.now() }), 300); };
@@ -61,6 +103,7 @@ onAuthStateChanged(auth, (u) => {
     S.radar = { apply: rows.filter((x) => x.a === '신청' && x.st >= 2).sort(byDate).slice(0, 5), submit: rows.filter((x) => x.a === '제출').sort(byDate).slice(0, 5) };
     send();
   }, fail));
+  unsubs.push(onSnapshot(query(collection(db, 'ailab_cards'), orderBy('createdAt', 'desc'), limit(400)), (s) => { cardsDigest(s.docs.map((d) => ({ id: d.id, ...d.data() }))); send(); }, fail));
   unsubs.push(onSnapshot(doc(db, 'ailab_meta', 'building'), (s) => { const b = s.exists() ? s.data() : {}; S.look = { me: b.me ?? 8, friend: b.friend ?? 11, gender: b.gender || 'f', look: b.look ?? 0 }; send(); }, fail));
 });
 window.checkNow = send;   // 맥 앱 메뉴 '지금 다시 받기'
