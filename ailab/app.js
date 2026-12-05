@@ -9,6 +9,8 @@ import { getStorage, ref, uploadBytesResumable, getDownloadURL, deleteObject } f
 import { getFunctions, httpsCallable } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-functions.js';
 import { APP_NAME, ROOMS, FLOORS } from './rooms.js';
 import { BOOKS, BOOKS_TITLE, VIDEOS } from './books.js';   // 지도안 연구실 책꽂이 · 자료집 (2026-12-03)
+import { dashView, kitView, kitFilter } from './dash.js';   // 🛰 첫 화면 · 📁 연수 자료함 (2026-12-03)
+import { trainingByKey, trainingOf, KIT_ROOMS, KIT_ALWAYS, padletBoard, ledgerKey } from './trainings.js';
 
 const REGION = 'asia-northeast3';
 const DEFAULT_STEPS = ['주제 정하기', '참고 지도안 고르기', '내 지도안 쓰기', '수업 실행', '성찰 정리·제출'];
@@ -110,6 +112,13 @@ async function start() {
   const setHdr = () => document.documentElement.style.setProperty('--hdr', `${top.offsetHeight}px`);
   new ResizeObserver(setHdr).observe(top);
   setHdr();
+}
+
+// 3D 방은 방에 들어갈 때만 불러와요 (첫 화면 · 연수 자료함에서는 컴퓨터가 버벅이지 않게, 2026-12-03)
+let b3Loading = false;
+function load3D() {
+  if (b3Loading || B3 !== null) return;
+  b3Loading = true;
   import('./building3d.js').then((m) => {
     B3 = m;
     m.connect({ onRoom: (k) => { location.hash = k; }, onChange: saveBuilding,
@@ -211,8 +220,10 @@ function render() {
     return;
   }
   const admin = !S.q && r === 'admin';
-  // 첫 화면은 이제 마을이에요 (예전 건물 첫 화면은 뺐어요)
-  if (!S.q && !admin && !ROOMS[r]) { location.replace('village/'); return; }
+  // 첫 화면 = 🛰 관측실 대시보드 (2026-12-03). 마을은 '3D 마을 구경'으로만 가요. 방(#방이름)에 들어갈 때만 3D 를 불러와요
+  if (!S.q && ROOMS[r]) load3D();
+  const page = !S.q && !admin && !ROOMS[r];
+  document.body.classList.toggle('obs', page);
   const home3d = false;
   const band = !S.q && !!ROOMS[r] && !!B3;
   document.body.classList.toggle('home3d', home3d);
@@ -220,7 +231,10 @@ function render() {
   if (home3d) {
     $('#view').innerHTML = '';
   } else {
-    $('#view').innerHTML = S.q ? searchView() : admin ? adminView() : ROOMS[r] ? floorView(r) : homeView();
+    $('#view').innerHTML = S.q ? searchView() : admin ? adminView() : ROOMS[r] ? floorView(r)
+      : r === 'kit' ? kitView({ ...kitData(), q: S.kitQ || '', type: S.kitType || 'all' })
+      : r === 'books' ? `<div class="ob obs-page"><a href="#home">← 연구소 첫 화면</a>${booksView()}</div>` : dashView(dashData());
+    if (r === 'kit' && !S.q) kitFilter($('#view'), S.kitQ, S.kitType || 'all');
   }
   if (B3) {
     B3.setBadges(Object.fromEntries(Object.keys(ROOMS).map((k) => [k, roomBadge(k)])));
@@ -1124,8 +1138,8 @@ function webView() {
 // '내 기록' 칸: 카드로 알 수 없는 것(신청 결과 · 이수 · 불참)을 선생님이 골라 둬요. 고른 게 있으면 상태 · 남은 일이 그걸 따라가요
 const MY_ST = [['', '— 자동'], ['apply', '📝 신청함 (결과 기다림)'], ['pass', '✅ 선정됨'], ['fail', '❌ 미선정'], ['done', '🎓 이수'], ['absent', '🚫 불참'], ['skip', '➖ 신청 안 함']];
 const MY_BADGE = { apply: ['apply', '신청함'], pass: ['go', '선정됨'], fail: ['no', '미선정'], done: ['done', '이수'], absent: ['no', '불참'], skip: ['no', '신청 안 함'] };
-function ledgerView() {
-  const key = (t) => String(t || '').replace(/20\d\d년?|[「」『』()[\]〔〕'"]/g, '').replace(/(신청|안내|대상자|선발|계획|및|직무연수|연수|중등|과정|신규|\s|·|-|–)/g, '').slice(0, 12);
+function ledgerRows() {
+  const key = ledgerKey;   // trainings.js (에이전트 도구도 같은 열쇠를 써요)
   const groups = new Map();
   for (const c of cardsIn('train')) { const k = key(c.title) || String(c.title || c.id).slice(0, 20); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(c); }
   const today = todayStr();
@@ -1142,6 +1156,12 @@ function ledgerView() {
     if (my) todo = my === 'apply' ? '결과 나오면 고르기' : my === 'pass' ? (e && e >= today ? `${fmtDate(e)} 끝` : kinds.includes('이수증') ? '' : '이수증 넣기 · 이수/불참 고르기') : '';
     return { gk, g, title, d, e, hours, st: badge, auto: st, my, kinds, todo };
   }).sort((a, b) => (a.d || '9').localeCompare(b.d || '9'));
+  return rows;
+}
+const LEDGER_SUM = [['apply', '신청 · 결과 기다림'], ['pass', '선정'], ['fail', '미선정'], ['done', '이수'], ['absent', '불참']];
+const ledgerSum = (rows) => LEDGER_SUM.map(([v, t]) => [t, v === 'done' ? rows.filter((r) => r.my === 'done' || (!r.my && r.auto[0] === 'done')).length : rows.filter((r) => r.my === v).length]).filter(([, n]) => n);
+function ledgerView() {
+  const rows = ledgerRows();
   if (!rows.length) return '<p class="empty">연수 기록실에 카드가 들어오면 여기에 한 줄씩 모여요.</p>';
   const md = (x) => (x ? `${+x.slice(5, 7)}.${+x.slice(8, 10)}` : '');
   const cnt = (v) => rows.filter((r) => r.my === v).length;
@@ -1282,6 +1302,78 @@ function bossView(compact) {
       : '<p class="empty">날짜가 있는 자료가 들어오면 여기에 D-day 순으로 모여요.</p>'}
     <p class="note ty-note">${!S.tycoon ? '🕹 타이쿤 달력 일정을 불러오는 중…' : S.tycoon.ok ? `🕹 타이쿤 달력의 학교 일정 ${S.tycoon.events.length}개를 함께 보여요 · 일정은 <a href="/tycoon/" target="_blank" rel="noopener">타이쿤 달력</a>에서만 적고 고쳐요` : `🕹 타이쿤 달력을 찾지 못했어요${S.tycoon.error ? ` (${esc(S.tycoon.error)})` : ''} — 타이쿤에도 이 관리자 구글 계정으로 로그인해 쓰면 학교 일정이 여기에 함께 떠요`}</p>
     ${!compact && recent.length ? `<h3>방금 정리된 자료</h3><ul class="agenda">${recent.map((c) => `<li><a href="#${c.room}" data-act="edit" data-id="${c.id}"><span class="chip">${esc(roomName(c.room))}</span><div><b>${esc(c.title)}</b><small>${esc(c.summary || '')}</small></div></a></li>`).join('')}</ul>` : ''}`;
+}
+
+// ---------- 🛰 첫 화면 숫자 (그리기는 dash.js) ----------
+const daysTo = (d) => (isDate(d) ? Math.round((new Date(`${d}T00:00:00`) - new Date(`${todayStr()}T00:00:00`)) / 864e5) : null);
+const msOf = (c) => c.createdAt?.toMillis?.() || 0;
+function dashData() {
+  const today = todayStr(), d = S.desk || {}, days = S.usage?.days || {};
+  const since = (from) => Object.entries(days).filter(([k]) => k >= from).reduce((n, [, v]) => n + v, 0);
+  const left = d.creditLeft != null && d.creditAsOf ? d.creditLeft - since(d.creditAsOf) : null;
+  const expDays = daysTo(d.creditExpires), week = since(dayAdd(today, -6));
+  const all = urgentAll(), shown = all.filter((x) => !notMine().includes(x.k));
+  const lr = ledgerRows();
+  // 공문 레이더: 문서대장 줄의 제목만 보고 셉니다 (자세한 분류는 radar/)
+  const reg = Object.values(S.registry?.rows || {}), r14 = reg.filter((r) => isDate(r.date) && r.date >= dayAdd(today, -13));
+  const kit = kitData();
+  const weekAgo = Date.now() - 7 * 864e5;
+  return {
+    today, brief: S.brief, briefing: S.briefing,
+    urgent: shown.map((x) => ({ t: x.t, n: x.d ? daysTo(x.d) : null, room: ROOMS[x.room] ? x.room : '', roomName: ROOMS[x.room] ? roomName(x.room) : '' })),
+    hidden: all.length - shown.length,
+    credit: { left, exp: d.creditExpires || '', expDays, paid: d.creditPaid ?? null, week, month: since(today.slice(0, 8) + '01'),
+      days: [...Array(14)].map((_, i) => { const k = dayAdd(today, i - 13); return { d: k, v: days[k] || 0 }; }),
+      proj: left != null && expDays != null && expDays >= 0 ? Math.max(0, left - (week / 7) * expDays) : null },
+    coverage: S.registry ? regCoverage() : [],
+    ledger: { n: lr.length, sum: ledgerSum(lr), todo: lr.filter((r) => r.todo) },
+    radar: { total: reg.length, n14: r14.length, last: reg.map((r) => r.date).filter(isDate).sort().pop() || '', apply: r14.filter((r) => /신청|모집|공모|선발|참가/.test(r.title)).map((r) => r.title), submit: r14.filter((r) => /제출|보고|조사|회신|점검/.test(r.title)).map((r) => r.title) },
+    kit: { rows: kit.groups.map((g) => ({ key: g.key, name: g.name, pads: g.pads.length, files: g.files.length, links: g.links.length })), pads: kit.pads, files: kit.files },
+    intake: { reading: S.uploading.size + S.captures.filter((c) => c.status === 'reading').length, review: S.cards.filter((c) => c.status === 'review').length,
+      errors: S.captures.filter((c) => c.status === 'error').length, agent7: S.cards.filter((c) => c.by === 'agent' && msOf(c) >= weekAgo).length },
+    // 이미 시작한 연수는 끝나는 날로 (예: 11/21~12/6 연수 → 12/6 '끝')
+    upcoming: upcoming().map((e) => (e.date >= today ? { date: e.date, title: e.title } : { date: e.end_date || e.date, title: `${e.title} 끝` })).sort((a, b) => a.date.localeCompare(b.date)),
+    recent: S.cards.filter((c) => !isUnsorted(c)).slice(0, 8).map((c) => ({ id: c.id, title: c.title || '(제목 없음)', room: c.room, roomName: roomName(c.room), at: tsDate(c.createdAt), agent: c.by === 'agent' })),
+    cardsN: S.cards.length,
+    rooms: Object.keys(ROOMS).filter((k) => ROOMS[k].ai).map((k) => ({ k, name: roomName(k), n: cardsIn(k).length })).sort((a, b) => b.n - a.n),
+  };
+}
+
+// ---------- 📁 연수 자료함: 카드를 연수별로 묶어 패들렛 · 첨부 파일 · 링크 · 마감 ----------
+const isDocFile = (p) => /\.(pdf|hwp|hwpx|docx?|xlsx?|pptx?|zip|odt)$/i.test(p || '');
+const padLabel = (u) => `패들렛 · ${u.split('/').pop().replace(/-[a-z0-9]{10,}$/i, '')}`;
+function kitData() {
+  const today = todayStr(), map = new Map();
+  for (const c of S.cards) {
+    if (!KIT_ROOMS.includes(c.room)) continue;
+    let k = trainingOf(c);
+    if (!k) { if (!KIT_ALWAYS.includes(c.room)) continue; k = 'etc'; }
+    if (!map.has(k)) map.set(k, []);
+    map.get(k).push(c);
+  }
+  const groups = [...map.entries()].map(([key, cards]) => {
+    const t = trainingByKey(key), pads = new Map(), files = new Map(), links = new Map(), dues = new Map();
+    for (const c of cards) {
+      const board = padletBoard(c.url), url = safeUrl(c.url);
+      if (board) {
+        if (!pads.has(board)) pads.set(board, { url: board, label: '', cards: [] });
+        const p = pads.get(board);
+        if (!p.label && c.padlet && c.category) p.label = c.category;
+        p.cards.push({ id: c.id, room: c.room, title: c.title || '(제목 없음)', posts: c.posts?.length || 0 });
+        (c.posts || []).filter((x) => x.f && x.u).forEach((x) => files.set(x.u, { url: x.u, name: x.h || '패들렛 첨부', from: `패들렛 · ${c.title || ''}` }));
+      } else if (url && !links.has(url)) links.set(url, { title: c.title || url, url });
+      if (c.captureId) capFiles(c.captureId, c.storagePath).filter((f) => isDocFile(f.name || f.path)).forEach((f) => { if (!files.has(f.path)) files.set(f.path, { path: f.path, name: f.name || f.path.split('/').pop(), from: c.title || '' }); });
+      // 시작 전이면 시작일, 이미 시작했으면 끝나는 날
+      const due = isDate(c.date) && (c.end_date || c.date) >= today ? (c.date >= today ? c.date : c.end_date) : '';
+      if (due && !dues.has(c.title)) dues.set(c.title, { title: due === c.date ? c.title : `${c.title} · 끝나는 날`, date: due, n: daysTo(due) });
+    }
+    pads.forEach((p) => { if (!p.label) p.label = padLabel(p.url); });
+    const dates = cards.map((c) => c.date).filter(isDate).sort();
+    return { key, name: t?.name || '그 밖의 연수 자료', host: t?.host || '', when: t?.when || dates[0] || '', cards: cards.length, at: Math.max(...cards.map(msOf)),
+      pads: [...pads.values()], files: [...files.values()], links: [...links.values()], dues: [...dues.values()].sort((a, b) => a.date.localeCompare(b.date)).slice(0, 6) };
+  }).sort((a, b) => (a.key === 'etc') - (b.key === 'etc') || (b.when || '').localeCompare(a.when || '') || b.at - a.at);
+  const sum = (f) => groups.reduce((n, g) => n + g[f].length, 0);
+  return { groups, pads: sum('pads'), files: sum('files'), links: sum('links') };
 }
 
 // --- 접수처 진행 막대: 올리기는 실제로 올라간 바이트, AI 읽기는 보통 걸리는 시간(사진 75초 · 묶음 150초)으로 어림해서 95%까지 ---
@@ -2451,11 +2543,20 @@ document.addEventListener('click', async (e) => {
       case 'pickcard': S.pick[route()] = id; render(); break;
       case 'addLinks': await addLinks(); break;
       case 'padSync': await syncPadlets(true); break;
+      // 📁 연수 자료함: 연수로 가기 · 거르기 · 주소 복사
+      case 'kitGo': {
+        e.preventDefault();
+        const jump = () => document.getElementById(`kit-${b.dataset.v}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        if (route() !== 'kit') { location.hash = 'kit'; setTimeout(jump, 80); } else jump();
+        break;
+      }
+      case 'kitType': S.kitType = b.dataset.v; render(); break;
+      case 'copy': await navigator.clipboard.writeText(b.dataset.v); toast('주소를 복사했어요'); break;
       case 'reload': location.reload(); break;
       // 강력 새로고침: 화면 파일을 브라우저 저장본 말고 새로 받아 둔 뒤 다시 열어요 (방금 올린 새 화면이 바로 보이게)
       case 'hardReload': {
         b.disabled = true;
-        const files = ['./', 'index.html', 'app.js', 'building3d.js', 'rooms.js', 'style.css'];
+        const files = ['./', 'index.html', 'app.js', 'dash.js', 'dash.css', 'trainings.js', 'building3d.js', 'rooms.js', 'style.css'];
         await Promise.allSettled(files.map((f) => fetch(f, { cache: 'reload' })));
         location.reload();
         break;
@@ -2505,6 +2606,7 @@ document.addEventListener('input', (e) => {
   if (e.target.id === 'pendLink') S.pending.link = e.target.value.trim();
   if (e.target.id === 'pendMemo') S.pending.memo = e.target.value.trim();
   if (e.target.id === 'search') { S.q = e.target.value.trim(); render(); }
+  if (e.target.id === 'kitQ') { S.kitQ = e.target.value.trim(); kitFilter($('#view'), S.kitQ, S.kitType || 'all'); }
 });
 
 document.addEventListener('focusout', () => {

@@ -87,6 +87,27 @@
 - 강사 화면 `#admin`: 진행 표 · 모둠 기록 · 동의한 분의 깃허브 커밋 모아 보기(Pages 주소 → 저장소를 저절로 찾음) · AI 요약 프롬프트 복사 · 오늘 기록 모두 지우기.
 - 예전 단원 · 활동 화면은 `2027ai/old.html` (ai2027_members · ai2027_board).
 
+## 🧪 AI 연구소에 자료 넣기 — 입력은 에이전트, 출력은 연구소 (2026-12-04)
+- 문쌤은 연구소 웹(`moontr.site/ailab`)에 자료를 직접 넣지 않아요. 채팅에 공문 PDF · 한글 · 캡쳐 · 패들렛 주소 · 문서대장 캡쳐 · 콘솔 결제 화면을 주며 "연구소에 넣어줘" 하면 **에이전트가 읽고 넣어요.** 연구소 화면은 보기만 해요.
+- 도구: `ailab/tools/lab.mjs` (처음 한 번 `cd ailab/tools && npm install`). 관리자 키는 저장소 밖(내려받기 폴더 `moon-d528d-firebase-adminsdk-*.json`, 또는 환경 변수 `AILAB_KEY`)에서 저절로 찾아요. **키를 저장소에 올리거나 내용을 출력하지 않아요.**
+- 순서
+  1. `node ailab/tools/lab.mjs rooms` → 방 열쇠 · 방마다 칸 이름 · 연수 열쇠(training) 보기
+  2. 파일을 직접 읽어요 (PDF · 사진은 보고, 한글은 열어서). 공문 본문과 첨부는 한 자료예요
+  3. `node ailab/tools/lab.mjs find 낱말` → 이미 들어 있으면 넣지 않거나 `set` 으로 고쳐요
+  4. 카드 JSON 을 스크래치 폴더에 써요 (저장소 안에 만들지 않아요). 한 파일에 카드 한 장 또는 여러 장(배열)
+     ```json
+     { "room": "train", "kind": "연수 안내", "title": "2026 ○○ 직무연수", "date": "2026-12-20", "end_date": "", "time": "14:00~16:30",
+       "place": "○○", "url": "", "summary": "한 줄 요약", "keywords": ["AI", "윤리"], "training": "aiedap",
+       "fields": [{ "label": "연수명", "value": "…" }, { "label": "이수 시간", "value": "15시간" }], "periods": [{ "label": "1교시", "content": "…" }] }
+     ```
+     - `fields` 의 label 은 그 방의 칸 이름 그대로 (`rooms` 에 나와요). 없는 칸은 도구가 빼요
+     - `training` = 연수 자료함에서 묶일 연수 열쇠. 새 연수면 `ailab/trainings.js` 의 `TRAININGS` 맨 위에 한 줄 더하고 커밋해요
+     - 패들렛 주소는 `url` 에 넣으면 연수 자료함의 '패들렛'에 모여요 (방은 보통 `master` 나 `links`)
+  5. `node ailab/tools/lab.mjs put 카드.json 원본1.pdf 원본2.hwp` → 카드가 방에 들어가고 원본은 원본 보관실에 (연수 자료함 '첨부 파일')
+  6. 문쌤께 "어느 방에 무엇을 넣었는지"와 https://moontr.site/ailab/ 을 알려 드려요
+- 그 밖에: 문서대장 캡쳐 → 줄을 옮겨 `registry 문서대장.json` (`{ "search": { "title", "sender", "from", "to", "total", "page" }, "rows": [{ "no", "title", "dept", "date", "kind" }] }`, 사람 이름은 옮기지 않아요) · 콘솔 결제 화면 → `credit --left 프로모션남은값 --paid 구매크레딧 --exp 만료일` · 연수 결과 → `ledger "연수 이름 일부" apply|pass|fail|done|absent|skip` · 잘못 넣은 카드 → `del 카드번호` · 고치기 → `set 카드번호 '{"room":"train"}'`
+- 지킬 것: 대상자 명단 같은 **다른 사람 이름 목록은 카드에 옮기지 않고**, 명단만 있는 첨부 파일은 올리지 않아요. '외부 전파 금지' 보안 공문은 해야 할 일 · 기한만. 확실하지 않은 값은 비워 두고 문쌤께 여쭤요. 학생 개인정보는 넣지 않아요.
+
 ## Firebase
 - 프로젝트: `moon-d528d` (moontr.site와 jinseon50th.com이 함께 씁니다).
 - 보안 규칙은 이 저장소의 `firestore.rules` 하나에 모두 들어 있습니다. 새 컬렉션을 쓰면 여기에 규칙을 추가하고, 관리자만 써야 하는 곳은 `isTeacher()`를 씁니다.
