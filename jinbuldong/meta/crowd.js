@@ -23,11 +23,11 @@ export const DEFAULT_TEAM = [
   { hair: 'appteacher', wear: 'wear_appteacher', gender: 'm', skin: 1, body: 'base' },
   { hair: 'beige', wear: 'wear_beige', gender: 'f', skin: 0, body: 'slim' },
   { hair: 'hoodie', wear: 'wear_hoodie', gender: 'f', skin: 2, body: 'slim' },
-  { hair: 'x:permbob', wear: 'wear_planner', gender: 'f', skin: 1, body: 'round', acc: 'hornglasses' },   // 가운데 회장님
+  { name: '회장 방유선선생님', hair: 'x:permbob', wear: 'wear_planner', gender: 'f', skin: 1, body: 'round', acc: 'hornglasses' },   // 가운데 회장님
   { hair: 'tycoon', wear: 'wear_knitdev', gender: 'f', skin: 0, body: 'slim' },
-  { hair: 'trainee', wear: 'wear_tycoon', gender: 'm', skin: 2, body: 'bigtall' },
-  { hair: 'x:halfup', wear: 'wear_moral', gender: 'f', skin: 0, body: 'tall' },   // 오른쪽 끝 문쌤
-].map((p) => ({ name: '', ...p }));
+  { name: '진행 김진우선생님', hair: 'trainee', wear: 'wear_tycoon', gender: 'm', skin: 2, body: 'bigtall' },
+  { name: '간사 문선영선생님', hair: 'x:halfup', wear: 'wear_moral', gender: 'f', skin: 0, body: 'tall' },   // 오른쪽 끝 문쌤
+].map((p) => ({ name: '', ...p }));   // 이름은 2026-12-06 관리자 화면에 적힌 그대로
 
 const lookOf = (p) => { const x = XHAIR[p.hair]; return { body: p.body || 'base', type: x ? x.type : (p.hair || 'moral'), hairStyle: x ? x.style : undefined, gender: p.gender === 'm' ? 'm' : 'f', pet: 'none', skin: SKIN_TONES[p.skin | 0] || SKIN_TONES[0], outfit: p.wear || 'wear_moral', acc: ACCS.some((a) => a.id === p.acc) ? p.acc : 'none' }; };
 const DEFS = [{ id: 'wave', dur: 2 }, { id: 'banbae', dur: 2.6 }, { id: 'hapjang', dur: 2.4 }];
