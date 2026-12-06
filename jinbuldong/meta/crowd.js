@@ -10,12 +10,19 @@ export const HAIRS = CHAR_TYPES.map((t) => ({ id: t.id, f: hairName(t, 'f'), m: 
 export const CLOTHES = ['wear_moral', 'wear_appteacher', 'wear_beige', 'wear_planner', 'wear_knitdev', 'wear_tycoon', 'wear_hoodie', 'wear_trainee', 'hanbok', 'saehanbok', 'durumagi', 'puffer', 'overalls', 'track', 'hiking']
   .map((id) => OUTFITS.find((o) => o.id === id)).filter(Boolean).map((o) => ({ id: o.id, name: o.name }));
 export const SKINS = SKIN_TONES;
-export const BODY_LIST = BODIES.slice(0, 4).map((b) => ({ id: b.id, name: b.label }));
+export const BODY_LIST = ['base', 'tall', 'bigtall', 'sturdy', 'petite', 'teen'].map((id) => BODIES.find((b) => b.id === id)).filter(Boolean).map((b) => ({ id: b.id, name: b.label }));
 export const MAX = 10;
 
-const T8 = ['moral', 'appteacher', 'beige', 'planner', 'knitdev', 'tycoon', 'hoodie', 'trainee'];
-const G8 = ['f', 'm', 'f', 'f', 'm', 'f', 'f', 'm'];
-export const DEFAULT_TEAM = T8.map((type, i) => ({ name: '', hair: type, wear: 'wear_' + type, gender: G8[i], skin: [0, 1, 0, 2, 1, 0, 1, 2][i], body: 'base' }));
+/* 처음 모습 7명 (2026-12-06 문쌤): 왼쪽 끝 = 보통 체형 남자, 오른쪽 둘째 = 나보다 키 크고 듬직한 남자(검은 옷), 오른쪽 끝 = 키 큰 여자(문쌤) */
+export const DEFAULT_TEAM = [
+  { hair: 'appteacher', wear: 'wear_appteacher', gender: 'm', skin: 1, body: 'base' },
+  { hair: 'beige', wear: 'wear_beige', gender: 'f', skin: 0, body: 'base' },
+  { hair: 'planner', wear: 'wear_planner', gender: 'f', skin: 2, body: 'base' },
+  { hair: 'knitdev', wear: 'wear_knitdev', gender: 'm', skin: 1, body: 'base' },
+  { hair: 'hoodie', wear: 'wear_hoodie', gender: 'f', skin: 0, body: 'base' },
+  { hair: 'trainee', wear: 'wear_tycoon', gender: 'm', skin: 2, body: 'bigtall' },
+  { hair: 'moral', wear: 'wear_moral', gender: 'f', skin: 0, body: 'tall' },
+].map((p) => ({ name: '', ...p }));
 
 const lookOf = (p) => ({ body: p.body || 'base', type: p.hair || 'moral', gender: p.gender === 'm' ? 'm' : 'f', pet: 'none', skin: SKIN_TONES[p.skin | 0] || SKIN_TONES[0], outfit: p.wear || 'wear_moral', acc: 'none' });
 const DEFS = [{ id: 'wave', dur: 2 }, { id: 'banbae', dur: 2.6 }, { id: 'hapjang', dur: 2.4 }];
@@ -36,12 +43,12 @@ export function mount(canvas, opts = {}) {
   ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
 
   let team = [], cycleT = 0, fired = new Set(), paused = false, dead = false, n = 0;
-  const gap = () => (n > 8 ? 1.3 : 1.5);
+  const gap = () => (n > 8 ? 1.1 : 1.2);   // 2026-12-06: 사이좋게 좁게
   function place() {
     // 사람 수에 맞춰 카메라를 물려서 모두 화면에 들어오게
     const span = Math.max(1, n - 1) * gap() + 1.6;
     const mini = opts.view === 'mini';
-    const dist = Math.max(mini ? 9 : 17, span / (2 * Math.tan((24 / 2) * Math.PI / 180) * (W / H)) * (mini ? 1.08 : 1.25));
+    const dist = Math.max(mini ? 9 : 12.5, span / (2 * Math.tan((24 / 2) * Math.PI / 180) * (W / H)) * (mini ? 1.08 : 1.1));   // 2026-12-06: 캐릭터 크게
     cam.position.set(0, mini ? 1.6 : 1.3, dist); cam.lookAt(0, mini ? 1.05 : 2.05 * dist / 17, 0);
   }
   function setTeam(list) {
