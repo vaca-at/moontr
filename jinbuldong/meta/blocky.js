@@ -2,7 +2,7 @@
 // 블록 사람은 Avatar 와 같은 관절(hips, head, 팔다리)을 써서 모든 동작이 그대로 된다.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { mat } from './avatar.js?v=20261206d';
+import { mat } from './avatar.js?v=20261206e';
 
 // 관절(다리·몸통·팔·머리)마다 붙은 불투명 상자들을 정점 색이 있는 메시 하나로 합친다
 const BAKED = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78 });
@@ -264,6 +264,10 @@ export function buildBlock(av, body, look, outfit, skinColor) {
   // 옷 무늬: deco 로 상의 겉에 덧그려요
   const dc = outfit.decoC;
   if (!own && outfit.deco === 'puffer') for (let i = 0; i < 4; i++) box(hips, dc, 0.53, 0.025, 0.31, 0, 0.1 + i * 0.13, 0);
+  if (!own && outfit.deco === 'shirtcollar') {   // 진불동 (2026-12-06): 니트 위로 셔츠 깃 · 소맷부리
+    for (const s of [1, -1]) { const c = box(hips, dc, 0.13, 0.08, 0.025, 0.08 * s, 0.53, 0.15); c.rotation.z = -0.35 * s; }
+    box(hips, dc, 0.52, 0.04, 0.3, 0, 0.01, 0);
+  }
   if (!own && outfit.deco === 'trench') {   // 진불동 (2026-12-06): 바바리코트 — 하늘색 셔츠 깃 · 넓은 옷깃 · 단추 두 줄 · 허리띠
     box(hips, '#c9dcef', 0.14, 0.2, 0.02, 0, 0.44, 0.146);
     for (const s of [1, -1]) { const l = box(hips, dc, 0.1, 0.24, 0.025, 0.09 * s, 0.42, 0.15); l.rotation.z = 0.35 * s; }

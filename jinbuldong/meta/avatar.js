@@ -2,8 +2,8 @@
 // 모든 부품은 기본 도형으로 만들고, 관절(hips, head, 팔다리) 회전값으로 동작을 표현한다.
 // 캐릭터는 +z 방향을 바라본다.
 import * as THREE from 'three';
-import { OUTFITS, SKIN_TONES, dressFor, bodyOf } from './data.js?v=20261206d';
-import { buildBlock, buildPet, bakeBlock, applyBody, PRESETS } from './blocky.js?v=20261206d';
+import { OUTFITS, SKIN_TONES, dressFor, bodyOf } from './data.js?v=20261206e';
+import { buildBlock, buildPet, bakeBlock, applyBody, PRESETS } from './blocky.js?v=20261206e';
 
 const FUR = ['#c27a45', '#a9643a', '#8a5a3c', '#d9a06b', '#6e4a35'];
 const RABBIT_FUR = ['#f3efe8', '#e2d6c6', '#cbbba6', '#a99a88', '#8a7d70'];
