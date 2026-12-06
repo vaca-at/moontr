@@ -22,7 +22,7 @@
 //  - 🕹 교무실 타이쿤(같은 관리자 구글 계정의 책상): data/rail(시간표 요약, 타이쿤이 저장) · data/main(일정 · 디데이) · days/오늘(할 일) → ty
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
 import { getAuth, onAuthStateChanged, signOut } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
-import { getFirestore, doc, onSnapshot, getDoc, collection, query, orderBy, limit } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
+import { getFirestore, doc, onSnapshot, getDoc, collection, query, orderBy, limit, runTransaction } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 import { firebaseConfig } from '../firebase-config.js';
 import { ROOMS } from '../rooms.js';
 import { trainingOf, trainingByKey, KIT_ROOMS, KIT_ALWAYS, padletBoard } from '../trainings.js';
@@ -109,6 +109,7 @@ onAuthStateChanged(auth, (u) => {
   (async () => {
     let desk = u.uid;
     try { const l = await getDoc(doc(db, 'desk_links', u.uid)); if (l.exists() && l.data().desk) desk = l.data().desk; } catch (e) {}
+    TYDESK = desk;
     S.ty = { ok: false, tt: null, events: [], dday: null, todos: [] };
     const tyFail = () => {};
     unsubs.push(onSnapshot(doc(db, 'desk_users', desk, 'data', 'rail'), (s) => { if (s.exists()) { const r = s.data(); S.ty.tt = { me: r.me || '', hr: r.hr || '', inT: r.inT, outT: r.outT, days: r.days || {}, at: r.at || 0 }; S.ty.ok = true; } send(); }, tyFail));
@@ -117,12 +118,36 @@ onAuthStateChanged(auth, (u) => {
       S.ty.dday = isDate(c.dday?.d) && c.dday.t ? { d: c.dday.d, t: String(c.dday.t).slice(0, 40) } : null; send(); }, tyFail));
     let dayUnsub = null, dayOf = '';
     const watchDay = () => { if (dayOf === today()) return; dayOf = today(); dayUnsub?.();
-      dayUnsub = onSnapshot(doc(db, 'desk_users', desk, 'days', dayOf), (s) => { S.ty.todos = ((s.exists() && s.data().todos) || []).slice(0, 20).map((x) => ({ t: String(x.t || '').slice(0, 80), d: !!x.d })); send(); }, tyFail); };
+      dayUnsub = onSnapshot(doc(db, 'desk_users', desk, 'days', dayOf), (s) => { S.ty.todos = ((s.exists() && s.data().todos) || []).slice(0, 20).map((x, i) => ({ t: String(x.t || '').slice(0, 80), d: !!x.d, i })); send(); }, tyFail); };
     watchDay(); const iv = setInterval(watchDay, 60000);
     unsubs.push(() => { dayUnsub?.(); clearInterval(iv); });
   })();
   unsubs.push(onSnapshot(doc(db, 'ailab_meta', 'building'), (s) => { const b = s.exists() ? s.data() : {}; S.look = { me: b.me ?? 8, friend: b.friend ?? 11, gender: b.gender || 'f', look: b.look ?? 0 }; send(); }, fail));
 });
+// ✅ 맥 앱 '오늘 할 일'(안경 친구)에서 누르면 교무실 타이쿤 days/오늘 에 그대로 적어요 (2026-12-06 문쌤)
+//   op 'done' = 다 했어요 ↔ 안 했어요, 'later' = 내일로 미루기 (타이쿤 '내일로 옮기기'와 같게: 내일 목록 맨 위에, 오늘에서는 빼요)
+//   i = 타이쿤 목록 자리, t = 그 자리 글 (그 사이 타이쿤에서 순서가 바뀌었으면 글로 다시 찾아요)
+let TYDESK = '';
+window.tyTodo = async ({ op, i, t } = {}) => {
+  try {
+    if (!TYDESK) throw new Error('타이쿤 책상을 아직 못 찾았어요');
+    const day = today(), tmr = (() => { const d = new Date(`${day}T00:00:00`); d.setDate(d.getDate() + 1); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; })();
+    const ref = doc(db, 'desk_users', TYDESK, 'days', day), ref2 = doc(db, 'desk_users', TYDESK, 'days', tmr);
+    await runTransaction(db, async (tx) => {
+      const s = await tx.get(ref), s2 = op === 'later' ? await tx.get(ref2) : null;
+      const cur = s.exists() ? s.data() : { todos: [], memo: '' }, todos = (cur.todos || []).map((x) => ({ ...x }));
+      let k = Number.isInteger(i) && String(todos[i]?.t || '').slice(0, 80) === t ? i : todos.findIndex((x) => String(x.t || '').slice(0, 80) === t);
+      if (k < 0) throw new Error('그 할 일을 타이쿤에서 찾지 못했어요');
+      if (op === 'done') { todos[k].d = !todos[k].d; tx.set(ref, { todos, memo: cur.memo || '', at: Date.now() }); return; }
+      if (op !== 'later') throw new Error('모르는 일');
+      const [it] = todos.splice(k, 1), nx = s2.exists() ? s2.data() : { todos: [], memo: '' }, nt = nx.todos || [];
+      if (nt.length >= 50) throw new Error('내일 할 일이 50개를 넘어요');
+      tx.set(ref2, { todos: nt.some((x) => x.t === it.t) ? nt : [{ t: it.t, d: false }, ...nt], memo: nx.memo || '', at: Date.now() });
+      tx.set(ref, { todos, memo: cur.memo || '', at: Date.now() });
+    });
+    post({ t: 'tyTodoDone', ok: true, op });
+  } catch (e) { post({ t: 'tyTodoDone', ok: false, op, m: e.message || '저장하지 못했어요' }); }
+};
 window.checkNow = send;   // 맥 앱 메뉴 '지금 다시 받기'
 // 🗞 지금 브리핑 받기 (맥 앱에서 클로드를 꾹 누르면): 사장실 [지금 브리핑 받기]와 같은 서버 함수 briefNow
 window.briefNow = async () => {
