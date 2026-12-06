@@ -2,7 +2,7 @@
 // 블록 사람은 Avatar 와 같은 관절(hips, head, 팔다리)을 써서 모든 동작이 그대로 된다.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { mat } from './avatar.js';
+import { mat } from './avatar.js?v=20261206c';
 
 // 관절(다리·몸통·팔·머리)마다 붙은 불투명 상자들을 정점 색이 있는 메시 하나로 합친다
 const BAKED = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78 });
