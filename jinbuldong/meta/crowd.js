@@ -2,8 +2,8 @@
 // 캐릭터 코드는 큰법당 템플스테이(templestay.site)의 avatar.js · blocky.js · data.js 를 그대로 복사해 썼어요 (저장소 vaca-at/templestay, 2026-12-03)
 // 선생님 설정(이름 · 머리 · 옷 · 남녀 · 피부 · 체형)은 관리자 화면에서 고르고, 사진 목록(jinbuldong/album.json)의 team 에 저장해요
 import * as THREE from 'three';
-import { Avatar } from './avatar.js?v=20261206j';   // 파일 버전: meta 를 고치면 index.html 과 meta/*.js 의 ?v= 를 함께 올려요
-import { SKIN_TONES, CHAR_TYPES, OUTFITS, BODIES, hairName } from './data.js?v=20261206j';
+import { Avatar } from './avatar.js?v=20261206k';   // 파일 버전: meta 를 고치면 index.html 과 meta/*.js 의 ?v= 를 함께 올려요
+import { SKIN_TONES, CHAR_TYPES, OUTFITS, BODIES, hairName } from './data.js?v=20261206k';
 
 /* 관리자 화면에서 고르는 목록 (종교 옷 · 마법사 옷은 빼요) */
 /* 진불동에만 더한 머리 (2026-12-06): id 앞 'x:' — 머리 모양만 바꾸고 머리색은 type 을 따라요 */

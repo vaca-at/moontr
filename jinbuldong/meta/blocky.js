@@ -2,7 +2,7 @@
 // 블록 사람은 Avatar 와 같은 관절(hips, head, 팔다리)을 써서 모든 동작이 그대로 된다.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { mat } from './avatar.js?v=20261206j';
+import { mat } from './avatar.js?v=20261206k';
 
 // 관절(다리·몸통·팔·머리)마다 붙은 불투명 상자들을 정점 색이 있는 메시 하나로 합친다
 const BAKED = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78 });
@@ -162,14 +162,16 @@ function buildHair(head, style, H, S, hy, fz) {
     case 'short':
       top(); backHair(0.36); sides(0.2); bangs();
       break;
-    case 'wavebob': { // 진불동 (2026-12-06 방유선 회장님): 턱 아래 어깨 위까지 오는 자연스러운 웨이브 단발, 옆으로 넘긴 앞머리
-      top(0.12); backHair(0.5, 0.12); sides(0.44, 0.09);
-      const fb = box(head, H, W * 0.78, 0.1, 0.08, -0.06, hy - 0.05, fz + 0.02); fb.rotation.z = 0.12;
+    case 'wavebob': { // 진불동 (2026-12-06 방유선 회장님, 다시): 턱 아래까지 오는 단정한 단발, 옆 가르마로 넘긴 앞머리, 끝만 살짝 바깥으로 뻗친 물결
+      top(0.12); backHair(0.48, 0.12); sides(0.42, 0.09);
+      box(head, H, W * 0.3, 0.06, 0.08, -0.17, hy - 0.02, fz + 0.02);                 // 가르마 왼쪽 짧은 앞머리
+      box(head, H, W * 0.64, 0.085, 0.08, 0.09, hy - 0.035, fz + 0.02);                 // 오른쪽으로 넘긴 앞머리
+      box(head, H, 0.08, 0.13, 0.08, W / 2 - 0.04, hy - 0.12, fz + 0.02);               // 넘긴 앞머리가 관자놀이로 내려옴
       for (const s of [1, -1]) {
-        box(head, H, 0.12, 0.16, 0.2, (side + 0.04) * s, hy - 0.34, 0.02);   // 볼 옆으로 살짝 바깥으로 뻗는 물결
-        box(head, H, 0.14, 0.12, 0.24, (side + 0.06) * s, hy - 0.48, -0.03);
-        box(head, H, 0.2, 0.12, 0.12, 0.13 * s, hy - 0.5, back - 0.04);
+        box(head, H, 0.1, 0.12, W * 0.55, (side + 0.02) * s, hy - 0.2, -0.06);          // 옆머리 가운데 물결 볼륨
+        box(head, H, 0.1, 0.08, W - 0.04, (side + 0.04) * s, hy - 0.38, -0.02);         // 끝이 살짝 바깥으로
       }
+      box(head, H, W + 0.08, 0.08, 0.12, 0, hy - 0.4, back - 0.03);                     // 뒷머리 끝
       break;
     }
     case 'permbob': { // 진불동 (2026-12-06): 어깨에 닿는 조금 긴 단발 파마, 옆으로 넘긴 앞머리
@@ -416,18 +418,20 @@ export function buildBlock(av, body, look, outfit, skinColor) {
     }
     box(head, gm, 0.05, 0.018, 0.015, 0, eyeY + 0.03, fz + 0.025);
   }
-  if (acc === 'hornglasses') {   // 진불동 (2026-12-06): 굵은 뿔테 안경
-    const gm = '#3b2418';
+  if (acc === 'hornglasses') {   // 진불동 (2026-12-06 방유선 회장님): 크고 굵은 호피 무늬 뿔테 안경
+    const gm = '#a8722f', sp = '#2e1b10', z = fz + 0.03;
     for (const sx of [1, -1]) {
-      const x = 0.11 * sx;
-      box(head, gm, 0.2, 0.04, 0.022, x, eyeY + 0.06, fz + 0.025);
-      box(head, gm, 0.2, 0.03, 0.022, x, eyeY - 0.06, fz + 0.025);
-      box(head, gm, 0.035, 0.15, 0.022, x + 0.0825, eyeY, fz + 0.025);
-      box(head, gm, 0.035, 0.15, 0.022, x - 0.0825, eyeY, fz + 0.025);
-      box(head, '#cfe6f0', 0.13, 0.09, 0.012, x, eyeY, fz + 0.02, { transparent: true, opacity: 0.3 });
-      box(head, gm, 0.025, 0.035, S / 2 + 0.02, (S / 2 + 0.02) * sx, eyeY + 0.05, fz / 2);
+      const x = 0.12 * sx;
+      box(head, gm, 0.23, 0.05, 0.026, x, eyeY + 0.08, z);
+      box(head, gm, 0.23, 0.04, 0.026, x, eyeY - 0.075, z);
+      box(head, gm, 0.045, 0.19, 0.026, x + 0.095 * sx, eyeY, z);
+      box(head, gm, 0.04, 0.19, 0.026, x - 0.097 * sx, eyeY, z);
+      for (const [dx, dy] of [[-0.07, 0.083], [-0.01, 0.078], [0.05, 0.085], [-0.05, -0.077], [0.04, -0.073]]) box(head, sp, 0.022, 0.018, 0.03, x + dx * sx, eyeY + dy, z);
+      for (const dy of [0.04, -0.03]) box(head, sp, 0.02, 0.022, 0.03, x + 0.095 * sx, eyeY + dy, z);
+      box(head, '#e6d4b0', 0.15, 0.11, 0.012, x, eyeY, fz + 0.02, { transparent: true, opacity: 0.22 });
+      box(head, gm, 0.03, 0.04, S / 2 + 0.02, (S / 2 + 0.03) * sx, eyeY + 0.06, fz / 2);
     }
-    box(head, gm, 0.05, 0.03, 0.022, 0, eyeY + 0.03, fz + 0.025);
+    box(head, gm, 0.05, 0.035, 0.026, 0, eyeY + 0.04, z);
   }
   if (acc === 'roundglasses' || acc === 'sunglasses') {
     const dark = acc === 'sunglasses';
