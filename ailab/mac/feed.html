@@ -101,6 +101,23 @@ function cardsDigest(cards) {
   S.rooms = Object.entries(cnt).map(([k, n]) => ({ name: roomName(k), n })).sort((a, b) => b.n - a.n);
   S.cardsN = cards.length;
 }
+// 🌤 날씨 (2026-12-07, 교동이레일 1번 판 오른쪽 단): 타이쿤 설정의 학교 위치, 없으면 서울. 대략 좌표만 Open-Meteo 에 보내요
+let wxLoc = null, wxAt = 0;
+async function weather(loc) {
+  const L = loc && Number.isFinite(+loc.lat) && Number.isFinite(+loc.lon) ? { name: String(loc.name || '학교').slice(0, 12), lat: (+loc.lat).toFixed(2), lon: (+loc.lon).toFixed(2) } : { name: '서울', lat: '37.57', lon: '126.98' };
+  const same = wxLoc && wxLoc.lat === L.lat && wxLoc.lon === L.lon;
+  wxLoc = L; if (same && Date.now() - wxAt < 10 * 60000) return;
+  wxAt = Date.now();
+  try {
+    const r = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${L.lat}&longitude=${L.lon}&current=temperature_2m,apparent_temperature,weather_code,is_day&hourly=temperature_2m,weather_code,is_day&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max&forecast_days=2&timezone=Asia%2FSeoul`);
+    if (!r.ok) throw new Error(r.status);
+    const j = await r.json(), c = j.current, h = j.hourly, d = j.daily, i = h.time.findIndex((x) => x.slice(0, 13) === c.time.slice(0, 13));
+    S.wx = { name: L.name, code: c.weather_code, t: Math.round(c.temperature_2m), feel: Math.round(c.apparent_temperature), day: !!c.is_day, hi: Math.round(d.temperature_2m_max[0]), lo: Math.round(d.temperature_2m_min[0]), rain: d.precipitation_probability_max[0] ?? null,
+      hours: [3, 6, 9].map((n) => i + n).filter((k) => h.time[k]).map((k) => ({ h: +h.time[k].slice(11, 13), code: h.weather_code[k], t: Math.round(h.temperature_2m[k]), day: !!h.is_day[k] })) };
+    send();
+  } catch (e) { wxAt = 0; }
+}
+setInterval(() => { if (wxLoc && auth.currentUser) weather(wxLoc); }, 15 * 60000);
 let timer = null;
 const send = () => { clearTimeout(timer); timer = setTimeout(() => post({ t: 'feed', login: true, ...S, at: Date.now() }), 300); };
 let unsubs = [];
@@ -136,6 +153,7 @@ onAuthStateChanged(auth, (u) => {
     unsubs.push(onSnapshot(doc(db, 'desk_users', desk, 'data', 'rail'), (s) => { if (s.exists()) { const r = s.data(); S.ty.tt = { me: r.me || '', hr: r.hr || '', inT: r.inT, outT: r.outT, days: r.days || {}, at: r.at || 0 }; S.ty.ok = true; } send(); }, tyFail));
     unsubs.push(onSnapshot(doc(db, 'desk_users', desk, 'data', 'main'), (s) => { const c = s.exists() ? s.data() : {}; S.ty.ok = S.ty.ok || s.exists();
       S.ty.events = (c.events || []).filter((e) => isDate(e.d) && e.d >= today() && e.t).sort((a, b) => a.d.localeCompare(b.d)).slice(0, 20).map((e) => ({ d: e.d, t: String(e.t).slice(0, 60) }));
+      weather(c.loc);
       S.ty.dday = isDate(c.dday?.d) && c.dday.t ? { d: c.dday.d, t: String(c.dday.t).slice(0, 40) } : null; send(); }, tyFail));
     let dayUnsub = null, dayOf = '';
     const watchDay = () => { if (dayOf === today()) return; dayOf = today(); dayUnsub?.();
