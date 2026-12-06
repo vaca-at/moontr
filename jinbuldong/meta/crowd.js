@@ -2,8 +2,8 @@
 // 캐릭터 코드는 큰법당 템플스테이(templestay.site)의 avatar.js · blocky.js · data.js 를 그대로 복사해 썼어요 (저장소 vaca-at/templestay, 2026-12-03)
 // 선생님 설정(이름 · 머리 · 옷 · 남녀 · 피부 · 체형)은 관리자 화면에서 고르고, 사진 목록(jinbuldong/album.json)의 team 에 저장해요
 import * as THREE from 'three';
-import { Avatar } from './avatar.js?v=20261206k';   // 파일 버전: meta 를 고치면 index.html 과 meta/*.js 의 ?v= 를 함께 올려요
-import { SKIN_TONES, CHAR_TYPES, OUTFITS, BODIES, hairName } from './data.js?v=20261206k';
+import { Avatar } from './avatar.js?v=20261206l';   // 파일 버전: meta 를 고치면 index.html 과 meta/*.js 의 ?v= 를 함께 올려요
+import { SKIN_TONES, CHAR_TYPES, OUTFITS, BODIES, hairName } from './data.js?v=20261206l';
 
 /* 관리자 화면에서 고르는 목록 (종교 옷 · 마법사 옷은 빼요) */
 /* 진불동에만 더한 머리 (2026-12-06): id 앞 'x:' — 머리 모양만 바꾸고 머리색은 type 을 따라요 */
@@ -77,7 +77,7 @@ export function mount(canvas, opts = {}) {
   function cue(t) {
     const c = Math.floor(t / cycle()), u = t % cycle();
     team.forEach((av, i) => { const k = `${c}w${i}`; if (u >= 0.4 + i * 0.5 && !fired.has(k)) { fired.add(k); av.action = null; av.play('wave'); } });
-    const k = `${c}b`; if (u >= 0.4 + n * 0.5 + 2.2 && !fired.has(k)) { fired.add(k); team.forEach((av) => { av.action = null; av.play('banbae'); }); opts.say && opts.say('반갑습니다'); }
+    const k = `${c}b`; if (u >= 0.4 + n * 0.5 + 2.2 && !fired.has(k)) { fired.add(k); team.forEach((av) => { av.action = null; av.play('banbae'); }); opts.say && opts.say(opts.sayText || '반갑습니다'); }
   }
   function wave(i) { const av = team[i]; if (av) { av.action = null; av.play(Math.random() < 0.5 ? 'wave' : 'hapjang'); } }
   /* 누르면 그 선생님만 인사 */
