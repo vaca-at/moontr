@@ -220,6 +220,9 @@ export const BODIES = [
   { id: 'roundface', label: '보통 (얼굴 동그란)', k: 1, leg: 1, th: 1, tw: 1.04, head: 1.08, limb: 1 },
   { id: 'slim', label: '날씬한', k: 1, leg: 1.04, th: 1, tw: 0.84, head: 1, limb: 0.85 },
   { id: 'round', label: '조금 동그란', k: 1, leg: 0.96, th: 1.02, tw: 1.2, head: 1.02, limb: 1.12 },
+  { id: 'tallslim', label: '키 크고 날씬한', k: 1.06, leg: 1.18, th: 1, tw: 0.8, head: 0.98, limb: 0.8 },   // 진불동 (2026-12-06): 모두 신은혜 선생님처럼 날씬하게
+  { id: 'mslim', label: '날씬한 (남)', k: 1.02, leg: 1.08, th: 1, tw: 0.86, head: 1, limb: 0.86 },
+  { id: 'mtall', label: '키 크고 날씬한 (남)', k: 1.1, leg: 1.2, th: 1.02, tw: 0.9, head: 0.98, limb: 0.9 },
   { id: 'tall', label: '키 큰', k: 1.1, leg: 1.2, th: 1.02, tw: 0.98, head: 0.98, limb: 1 },
   { id: 'bigtall', label: '키 크고 듬직한', k: 1.14, leg: 1.16, th: 1.06, tw: 1.3, head: 1, limb: 1.28 },
 ];

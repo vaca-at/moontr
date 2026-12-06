@@ -2,7 +2,7 @@
 // 블록 사람은 Avatar 와 같은 관절(hips, head, 팔다리)을 써서 모든 동작이 그대로 된다.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { mat } from './avatar.js?v=20261206h';
+import { mat } from './avatar.js?v=20261206i';
 
 // 관절(다리·몸통·팔·머리)마다 붙은 불투명 상자들을 정점 색이 있는 메시 하나로 합친다
 const BAKED = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78 });
@@ -66,6 +66,7 @@ const HAIR = {
 };
 
 // 머리 모양 만들기. 얼굴은 한 변 S 인 네모, hy = 정수리 높이, fz = 얼굴 앞면
+const dc0 = (o) => o.decoC || '#a98a5c';
 function buildHair(head, style, H, S, hy, fz) {
   const W = S + 0.06, side = S / 2 + 0.03, back = -S / 2 - 0.03;
   const top = (h = 0.12) => box(head, H, W, h, W, 0, hy + (h - 0.12) / 2, 0);
@@ -88,6 +89,13 @@ function buildHair(head, style, H, S, hy, fz) {
       box(head, H, W * 0.6, 0.09, 0.08, 0.09, hy - 0.04, fz + 0.02);
       box(head, tie, 0.1, 0.08, 0.08, 0, hy - 0.3, back - 0.07);
       box(head, H, 0.14, 0.4, 0.12, 0, hy - 0.54, back - 0.08);
+      break;
+    case 'tiedback': // 진불동 (2026-12-06 형소원 선생님 사진): 가운데 가르마로 뒤로 넘겨 낮게 묶은 머리 + 얼굴 옆 잔머리
+      top(0.09); backHair(0.34); sides(0.16, 0.06);
+      for (const s of [1, -1]) { box(head, H, W / 2 - 0.03, 0.06, 0.08, (W / 4 + 0.015) * s, hy - 0.0, fz + 0.02); box(head, H, 0.12, 0.06, 0.08, (W / 2 - 0.06) * s, hy - 0.06, fz + 0.02); }   // 가운데 가르마, 양옆으로 넘긴 앞머리
+      for (const s of [1, -1]) box(head, H, 0.06, 0.4, 0.04, (S / 2 - 0.02) * s, hy - 0.24, fz + 0.03);   // 얼굴 옆으로 내려온 잔머리 (턱까지)
+      box(head, H, 0.22, 0.14, 0.12, 0, hy - 0.32, back - 0.07);   // 뒤로 묶은 머리
+      { const p = box(head, H, 0.12, 0.36, 0.1, 0.12, hy - 0.56, back - 0.04); p.rotation.z = 0.25; }   // 어깨 너머로 살짝 보이는 꽁지
       break;
     case 'crew': // 짧은 스포츠머리
       top(0.08); backHair(0.18, 0.06); sides(0.12, 0.05);
@@ -240,8 +248,10 @@ export function buildBlock(av, body, look, outfit, skinColor) {
   if (inner !== top) box(hips, inner, 0.16, 0.5, 0.02, 0, 0.3, 0.145);
   av.skirt = null;
   if (!own && ['robe', 'kasaya', 'coat', 'wizard'].includes(outfit.style)) {
-    const sk = box(hips, outfit.style === 'robe' ? bottom : top, 0.54, 0.34, 0.32, 0, -0.12, 0);
-    sk.userData = { sx: 0.54, sz: 0.32, h: 0.34, y: -0.12, box: true };
+    const long = outfit.deco === 'trench', h = long ? 0.5 : 0.34, y = long ? -0.2 : -0.12;   // 바바리코트는 무릎 아래까지
+    const sk = box(hips, outfit.style === 'robe' ? bottom : top, 0.54, h, 0.32, 0, y, 0);
+    sk.userData = { sx: 0.54, sz: 0.32, h, y, box: true };
+    if (long) box(hips, dc0(outfit), 0.02, h, 0.02, 0, y, 0.162);   // 열린 앞자락
     av.skirt = sk;
   }
   if (!own && outfit.style === 'dress') {   // 진불동 (2026-12-06): 허리를 조인 짧은 재킷 + 종아리 아래까지 오는 긴 치마
@@ -275,11 +285,11 @@ export function buildBlock(av, body, look, outfit, skinColor) {
     box(hips, dc, 0.52, 0.04, 0.3, 0, 0.01, 0);
   }
   if (!own && outfit.deco === 'trench') {   // 진불동 (2026-12-06): 바바리코트 — 하늘색 셔츠 깃 · 넓은 옷깃 · 단추 두 줄 · 허리띠
-    box(hips, '#c9dcef', 0.14, 0.2, 0.02, 0, 0.44, 0.146);
-    for (const s of [1, -1]) { const l = box(hips, dc, 0.1, 0.24, 0.025, 0.09 * s, 0.42, 0.15); l.rotation.z = 0.35 * s; }
-    for (const s of [1, -1]) for (let i = 0; i < 3; i++) box(hips, '#7a5a34', 0.035, 0.035, 0.02, 0.1 * s, 0.32 - i * 0.12, 0.152);
-    box(hips, dc, 0.52, 0.05, 0.3, 0, 0.1, 0);
-    box(hips, '#7a5a34', 0.05, 0.05, 0.02, -0.05, 0.1, 0.155);
+    // 사진처럼 앞을 연 채: 하늘색 셔츠가 길게 보이고, 넓은 옷깃 · 단추 두 줄 · 어깨 덧댐, 허리띠는 매지 않아요
+    box(hips, '#c9dcef', 0.12, 0.52, 0.02, 0, 0.29, 0.146);
+    for (const s of [1, -1]) { const l = box(hips, dc, 0.1, 0.26, 0.025, 0.09 * s, 0.42, 0.15); l.rotation.z = 0.35 * s; }
+    for (const s of [1, -1]) for (let i = 0; i < 3; i++) box(hips, '#7a5a34', 0.035, 0.035, 0.02, 0.17 * s, 0.3 - i * 0.12, 0.152);
+    for (const s of [1, -1]) box(hips, dc, 0.14, 0.03, 0.3, 0.19 * s, 0.555, 0);
   }
   if (!own && outfit.deco === 'windbreaker') {   // 진불동 (2026-12-06): 바람막이 — 세운 깃 · 지퍼 · 가슴 주머니, 안에 줄무늬 티
     for (let i = 0; i < 4; i++) box(hips, i % 2 ? '#2b2b30' : '#f2f0ea', 0.12, 0.035, 0.02, 0, 0.5 - i * 0.035, 0.146);
