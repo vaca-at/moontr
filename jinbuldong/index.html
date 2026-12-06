@@ -790,6 +790,7 @@ const CLOSED = Date.now() >= CLOSE_AT.getTime() || Q.has('closed');
 function photosOf(id, all){ return ALBUM.photos.filter(p => (p.act || '') === id && (all || !p.off)).sort((a, b) => (a.o || 0) - (b.o || 0)); }
 const heroPhoto = () => { const h = byId(ALBUM.hero); return h && !h.off ? h : ACTS.map(a => photosOf(a.id)[0]).find(Boolean); };
 const byId = id => ALBUM.photos.find(p => p.id === id);
+const TEAM_VER = 'team7-1206';   // 표지 7명 기본 모습 판 (이것과 다르게 저장된 표지 선생님은 무시)
 async function loadAlbum(){
   try {
     // 문을 닫은 뒤(2027년)에는 사진 목록을 관리자 로그인으로만 읽어요 (보안 규칙도 같게)
@@ -797,10 +798,9 @@ async function loadAlbum(){
     if (CLOSED) { await fbInit(); if (!ADMIN) return; url = await firebase.storage().ref('jinbuldong/album.json').getDownloadURL() + '&t=' + Date.now(); }
     const r = await fetch(url, { cache: 'no-store' });
     if (r.ok) { const j = await r.json(); if (j && Array.isArray(j.photos)) ALBUM = j; albumOK = true; }
-    // 2026-12-06 문쌤: 예전 처음 모습 8명(이름만 적은 것)이 저장돼 있으면 새 7명으로 (이름은 7명 기본값에 들어 있어요)
-    const OLD8 = 'moral,appteacher,beige,planner,knitdev,tycoon,hoodie,trainee';
-    if (Array.isArray(ALBUM.team) && ALBUM.team.map(p => p.hair).join() === OLD8 && ALBUM.team.every(p => (p.body || 'base') === 'base')) delete ALBUM.team;
     else if (r.status === 404) albumOK = true;   // 아직 한 장도 안 올림
+    // 2026-12-06 문쌤: 예전에 저장한 표지 선생님은 버리고 새 7명 기본 모습으로 (관리자에서 이 판 뒤에 고친 것만 살려요)
+    if (ALBUM.team && ALBUM.teamVer !== TEAM_VER) { delete ALBUM.team; delete ALBUM.teamVer; }
   } catch {}
   renderAll();
 }
@@ -1179,6 +1179,7 @@ let saveT = null;
 const saveSoon = () => { clearTimeout(saveT); saveT = setTimeout(() => saveAlbum().catch(e => setMsg('목록을 저장하지 못했어요: ' + errText(e), true)), 1200); };
 async function saveAlbum(){
   clearTimeout(saveT); ALBUM.at = Date.now();
+  if (ALBUM.team) ALBUM.teamVer = TEAM_VER;
   await firebase.storage().ref('jinbuldong/album.json').putString(JSON.stringify(ALBUM), 'raw', { contentType: 'application/json', cacheControl: 'no-cache, max-age=0' });
 }
 function guessAct(t){
@@ -1335,7 +1336,7 @@ if (ADMIN_MODE) openAdm();
 </script>
 <script type="module">
 /* 표지 3D 선생님들 · 관리자 미리 보기 (meta/crowd.js). 3D 를 못 그리는 기기면 조용히 건너뛰어요 (글 표지는 그대로) */
-import * as M from '/jinbuldong/meta/crowd.js?v=20261206g';
+import * as M from '/jinbuldong/meta/crowd.js?v=20261206h';
 window.JB_META = M;
 const team = () => (typeof ALBUM !== 'undefined' && ALBUM.team && ALBUM.team.length ? ALBUM.team : null);
 let key = '';
