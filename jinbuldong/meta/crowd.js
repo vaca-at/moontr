@@ -6,25 +6,30 @@ import { Avatar } from './avatar.js';
 import { SKIN_TONES, CHAR_TYPES, OUTFITS, BODIES, hairName } from './data.js';
 
 /* 관리자 화면에서 고르는 목록 (종교 옷 · 마법사 옷은 빼요) */
-export const HAIRS = CHAR_TYPES.map((t) => ({ id: t.id, f: hairName(t, 'f'), m: hairName(t, 'm') }));
+/* 진불동에만 더한 머리 (2026-12-06): id 앞 'x:' — 머리 모양만 바꾸고 머리색은 type 을 따라요 */
+const XHAIR = { 'x:permbob': { type: 'planner', style: 'permbob', name: '조금 긴 단발 파마 (갈색)' }, 'x:permbobk': { type: 'moral', style: 'permbob', name: '조금 긴 단발 파마 (까만)' },
+  'x:halfup': { type: 'moral', style: 'halfup', name: '반묶음 파마 (까만)' }, 'x:halfupb': { type: 'planner', style: 'halfup', name: '반묶음 파마 (갈색)' } };
+export const HAIRS = CHAR_TYPES.map((t) => ({ id: t.id, f: hairName(t, 'f'), m: hairName(t, 'm') }))
+  .concat(Object.entries(XHAIR).map(([id, x]) => ({ id, f: x.name, m: x.name })));
+export const ACCS = [{ id: 'none', name: '안경 없음' }, { id: 'hornglasses', name: '뿔테 안경' }, { id: 'roundglasses', name: '동그란 안경' }];
 export const CLOTHES = ['wear_moral', 'wear_appteacher', 'wear_beige', 'wear_planner', 'wear_knitdev', 'wear_tycoon', 'wear_hoodie', 'wear_trainee', 'hanbok', 'saehanbok', 'durumagi', 'puffer', 'overalls', 'track', 'hiking']
   .map((id) => OUTFITS.find((o) => o.id === id)).filter(Boolean).map((o) => ({ id: o.id, name: o.name }));
 export const SKINS = SKIN_TONES;
-export const BODY_LIST = ['base', 'tall', 'bigtall', 'sturdy', 'petite', 'teen'].map((id) => BODIES.find((b) => b.id === id)).filter(Boolean).map((b) => ({ id: b.id, name: b.label }));
+export const BODY_LIST = ['base', 'slim', 'round', 'tall', 'bigtall', 'sturdy', 'petite', 'teen'].map((id) => BODIES.find((b) => b.id === id)).filter(Boolean).map((b) => ({ id: b.id, name: b.label }));
 export const MAX = 10;
 
-/* 처음 모습 7명 (2026-12-06 문쌤): 왼쪽 끝 = 보통 체형 남자, 오른쪽 둘째 = 나보다 키 크고 듬직한 남자(검은 옷), 오른쪽 끝 = 키 큰 여자(문쌤) */
+/* 처음 모습 7명 (2026-12-06 문쌤): 왼쪽 끝 = 보통 체형 남자, 둘째 · 셋째 = 날씬한 여자, 가운데 = 회장님(조금 동그란 · 뿔테 · 조금 긴 단발 파마), 다섯째 = 날씬한 여자, 여섯째 = 나보다 키 크고 듬직한 남자(검은 옷), 오른쪽 끝 = 키 큰 여자(문쌤, 반묶음 파마) */
 export const DEFAULT_TEAM = [
   { hair: 'appteacher', wear: 'wear_appteacher', gender: 'm', skin: 1, body: 'base' },
-  { hair: 'beige', wear: 'wear_beige', gender: 'f', skin: 0, body: 'base' },
-  { hair: 'planner', wear: 'wear_planner', gender: 'f', skin: 2, body: 'base' },
-  { hair: 'knitdev', wear: 'wear_knitdev', gender: 'm', skin: 1, body: 'base' },
-  { hair: 'hoodie', wear: 'wear_hoodie', gender: 'f', skin: 0, body: 'base' },
+  { hair: 'beige', wear: 'wear_beige', gender: 'f', skin: 0, body: 'slim' },
+  { hair: 'hoodie', wear: 'wear_hoodie', gender: 'f', skin: 2, body: 'slim' },
+  { hair: 'x:permbob', wear: 'wear_planner', gender: 'f', skin: 1, body: 'round', acc: 'hornglasses' },   // 가운데 회장님
+  { hair: 'tycoon', wear: 'wear_knitdev', gender: 'f', skin: 0, body: 'slim' },
   { hair: 'trainee', wear: 'wear_tycoon', gender: 'm', skin: 2, body: 'bigtall' },
-  { hair: 'moral', wear: 'wear_moral', gender: 'f', skin: 0, body: 'tall' },
+  { hair: 'x:halfup', wear: 'wear_moral', gender: 'f', skin: 0, body: 'tall' },   // 오른쪽 끝 문쌤
 ].map((p) => ({ name: '', ...p }));
 
-const lookOf = (p) => ({ body: p.body || 'base', type: p.hair || 'moral', gender: p.gender === 'm' ? 'm' : 'f', pet: 'none', skin: SKIN_TONES[p.skin | 0] || SKIN_TONES[0], outfit: p.wear || 'wear_moral', acc: 'none' });
+const lookOf = (p) => { const x = XHAIR[p.hair]; return { body: p.body || 'base', type: x ? x.type : (p.hair || 'moral'), hairStyle: x ? x.style : undefined, gender: p.gender === 'm' ? 'm' : 'f', pet: 'none', skin: SKIN_TONES[p.skin | 0] || SKIN_TONES[0], outfit: p.wear || 'wear_moral', acc: ACCS.some((a) => a.id === p.acc) ? p.acc : 'none' }; };
 const DEFS = [{ id: 'wave', dur: 2 }, { id: 'banbae', dur: 2.6 }, { id: 'hapjang', dur: 2.4 }];
 
 /* canvas 에 무대를 띄워요. opts.w · h = 그림 크기, opts.say(text) = 다 같이 인사할 때 부를 함수, opts.view = 'cover' | 'mini'

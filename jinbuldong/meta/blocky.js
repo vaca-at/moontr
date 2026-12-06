@@ -154,6 +154,30 @@ function buildHair(head, style, H, S, hy, fz) {
     case 'short':
       top(); backHair(0.36); sides(0.2); bangs();
       break;
+    case 'permbob': { // 진불동 (2026-12-06): 어깨에 닿는 조금 긴 단발 파마, 옆으로 넘긴 앞머리
+      top(0.13); backHair(0.64, 0.13); sides(0.58, 0.11);
+      const fb = box(head, H, W * 0.8, 0.12, 0.08, -0.05, hy - 0.06, fz + 0.02); fb.rotation.z = 0.16;
+      for (const s of [1, -1]) {
+        box(head, H, 0.15, 0.14, 0.16, (side + 0.06) * s, hy - 0.3, 0.07);
+        box(head, H, 0.17, 0.17, 0.24, (side + 0.06) * s, hy - 0.5, -0.01);
+        box(head, H, 0.15, 0.14, 0.2, (side + 0.04) * s, hy - 0.64, -0.12);
+        box(head, H, 0.24, 0.16, 0.14, 0.14 * s, hy - 0.62, back - 0.05);
+      }
+      for (const [x, z] of [[-0.16, 0.1], [0.1, 0.13], [-0.02, -0.12], [0.17, -0.1], [-0.18, -0.16]]) box(head, H, 0.16, 0.08, 0.16, x, hy + 0.08, z);
+      break;
+    }
+    case 'halfup': { // 진불동 (2026-12-06): 반묶음 파마 — 윗머리만 뒤로 묶고 아래는 긴 웨이브
+      top(0.13); backHair(0.8, 0.12); sides(0.66, 0.1);
+      box(head, H, 0.2, 0.15, 0.13, 0, hy - 0.08, back - 0.1);             // 뒤로 묶은 매듭
+      box(head, '#3a2a24', 0.22, 0.05, 0.05, 0, hy - 0.02, back - 0.16);   // 집게핀
+      for (const s of [1, -1]) {
+        box(head, H, 0.07, 0.3, 0.06, 0.21 * s, hy - 0.16, fz + 0.02);   // 얼굴 옆으로 내린 잔머리
+        box(head, H, 0.14, 0.15, 0.18, (side + 0.04) * s, hy - 0.46, 0.04);
+        box(head, H, 0.15, 0.17, 0.22, (side + 0.05) * s, hy - 0.66, -0.04);
+        box(head, H, 0.24, 0.17, 0.14, 0.14 * s, hy - 0.8, back - 0.04);
+      }
+      break;
+    }
     default: // wave: 긴 웨이브 (처음 모양)
       top(); backHair(0.7); sides(0.6); bangs();
       box(head, H, 0.12, 0.14, 0.14, S / 2 + 0.06, hy - 0.58, 0.04);
@@ -273,7 +297,7 @@ export function buildBlock(av, body, look, outfit, skinColor) {
 
   // 머리카락: 캐릭터 · 남녀마다 다른 모양 (HAIR 표)
   const hy = S + 0.02;
-  buildHair(head, HAIR[look.type]?.[female ? 0 : 1] || (female ? 'wave' : 'short'), H.hair, S, hy, fz);
+  buildHair(head, look.hairStyle || HAIR[look.type]?.[female ? 0 : 1] || (female ? 'wave' : 'short'), H.hair, S, hy, fz);
   if (own && P.extra === 'glasses') {
     const gm = '#1d1a18';
     box(head, gm, 0.16, 0.13, 0.015, 0.11, eyeY, fz + 0.02, { transparent: true, opacity: 0.9 });
@@ -319,6 +343,19 @@ export function buildBlock(av, body, look, outfit, skinColor) {
     box(head, '#e8873a', S - 0.06, 0.06, S - 0.06, 0, hy + 0.1, 0);
   }
   if (acc === 'beanie') { box(head, '#b23a3a', S + 0.1, 0.2, S + 0.1, 0, hy + 0.06, 0); box(head, '#f4efe6', 0.12, 0.1, 0.12, 0, hy + 0.22, 0); }
+  if (acc === 'hornglasses') {   // 진불동 (2026-12-06): 굵은 뿔테 안경
+    const gm = '#3b2418';
+    for (const sx of [1, -1]) {
+      const x = 0.11 * sx;
+      box(head, gm, 0.2, 0.04, 0.022, x, eyeY + 0.06, fz + 0.025);
+      box(head, gm, 0.2, 0.03, 0.022, x, eyeY - 0.06, fz + 0.025);
+      box(head, gm, 0.035, 0.15, 0.022, x + 0.0825, eyeY, fz + 0.025);
+      box(head, gm, 0.035, 0.15, 0.022, x - 0.0825, eyeY, fz + 0.025);
+      box(head, '#cfe6f0', 0.13, 0.09, 0.012, x, eyeY, fz + 0.02, { transparent: true, opacity: 0.3 });
+      box(head, gm, 0.025, 0.035, S / 2 + 0.02, (S / 2 + 0.02) * sx, eyeY + 0.05, fz / 2);
+    }
+    box(head, gm, 0.05, 0.03, 0.022, 0, eyeY + 0.03, fz + 0.025);
+  }
   if (acc === 'roundglasses' || acc === 'sunglasses') {
     const dark = acc === 'sunglasses';
     for (const sx of [1, -1]) {
