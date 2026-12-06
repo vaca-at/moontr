@@ -210,7 +210,7 @@ export const BODIES = [
   // 진불동 표지 (2026-12-06 문쌤): 키 큰 · 키 크고 듬직한
   { id: 'slim', label: '날씬한', k: 1, leg: 1.04, th: 1, tw: 0.84, head: 1, limb: 0.85 },
   { id: 'round', label: '조금 동그란', k: 1, leg: 0.96, th: 1.02, tw: 1.2, head: 1.02, limb: 1.12 },
-  { id: 'tall', label: '키 큰', k: 1.07, leg: 1.16, th: 1.02, tw: 0.98, head: 0.98, limb: 1 },
+  { id: 'tall', label: '키 큰', k: 1.1, leg: 1.2, th: 1.02, tw: 0.98, head: 0.98, limb: 1 },
   { id: 'bigtall', label: '키 크고 듬직한', k: 1.14, leg: 1.16, th: 1.06, tw: 1.3, head: 1, limb: 1.28 },
 ];
 export const bodyOf = (look) => BODIES.find((b) => b.id === look?.body) || BODIES[0];
