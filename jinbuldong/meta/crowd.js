@@ -47,7 +47,7 @@ export function mount(canvas, opts = {}) {
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(40, 20), new THREE.ShadowMaterial({ opacity: 0.18 }));
   ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
 
-  let team = [], cycleT = 0, fired = new Set(), paused = false, dead = false, n = 0;
+  let team = [], cycleT = 0, fired = new Set(), paused = false, dead = false, n = 0, lastList = null;
   const gap = () => (n > 8 ? 1.1 : 1.2);   // 2026-12-06: 사이좋게 좁게
   function place() {
     // 사람 수에 맞춰 카메라를 물려서 모두 화면에 들어오게
@@ -57,6 +57,7 @@ export function mount(canvas, opts = {}) {
     cam.position.set(0, mini ? 1.6 : 1.3, dist); cam.lookAt(0, mini ? 1.05 : 2.05 * dist / 17, 0);
   }
   function setTeam(list) {
+    lastList = list;
     team.forEach((a) => scene.remove(a.group));
     const L = (list && list.length ? list : DEFAULT_TEAM).slice(0, MAX); n = L.length;
     team = L.map((p, i) => {
@@ -94,6 +95,8 @@ export function mount(canvas, opts = {}) {
     requestAnimationFrame(loop);
   }
   setTeam(opts.team);
+  // 이름표 글씨(IBM Plex Sans KR)가 늦게 받아지면 다시 그려요
+  if (document.fonts && document.fonts.load) document.fonts.load('600 40px "IBM Plex Sans KR"', '가').then(() => { if (!dead) setTeam(lastList); }).catch(() => {});
   if (opts.at != null) { let t = 0; while (t < opts.at) { cue(t); team.forEach((av) => av.update(1 / 30, DEFS)); t += 1 / 30; } cycleT = t; }
   R.render(scene, cam);
   requestAnimationFrame(loop);

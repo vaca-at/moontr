@@ -39,18 +39,19 @@ function nameTag(text, mine) {
   const c = document.createElement('canvas');
   c.width = 512; c.height = 112;
   const g = c.getContext('2d');
-  // 단추와 같은 반투명 먹색 + 고운바탕. 내 이름표는 조금 더 진하고 흰 테두리
-  g.font = '700 42px "Gowun Batang", "Nanum Myeongjo", serif';
-  const w = Math.min(500, g.measureText(text).width + 52);
-  const x = (512 - w) / 2;
-  g.fillStyle = mine ? 'rgba(18, 16, 15, 0.78)' : 'rgba(18, 16, 15, 0.55)';
+  // 진불동 (2026-12-06 문쌤): 최소한의 고딕 말풍선 — 흰 바탕 · 가는 테두리 · 아래 작은 꼬리, 글씨는 화면과 같은 IBM Plex Sans KR
+  g.font = '600 40px "IBM Plex Sans KR", "Noto Sans KR", system-ui, sans-serif';
+  const w = Math.min(500, g.measureText(text).width + 44);
+  const x = (512 - w) / 2, y = 12, h = 66, r = 16;
   g.beginPath();
-  if (g.roundRect) g.roundRect(x, 20, w, 72, 22); else g.rect(x, 20, w, 72);
-  g.fill();
-  if (mine) { g.strokeStyle = 'rgba(255, 255, 255, 0.85)'; g.lineWidth = 4; g.stroke(); }
-  g.fillStyle = '#fffaf0';
+  if (g.roundRect) g.roundRect(x, y, w, h, r); else g.rect(x, y, w, h);
+  g.moveTo(256 - 12, y + h); g.lineTo(256, y + h + 16); g.lineTo(256 + 12, y + h);
+  g.fillStyle = 'rgba(255, 255, 255, 0.96)'; g.fill();
+  g.strokeStyle = mine ? 'rgba(17, 17, 17, 0.9)' : 'rgba(17, 17, 17, 0.22)'; g.lineWidth = 2.5; g.stroke();
+  g.fillStyle = '#fff'; g.fillRect(256 - 10, y + h - 3, 20, 5);   // 꼬리 이음새 선 지우기
+  g.fillStyle = '#1d1d1f';
   g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.fillText(text, 256, 58);
+  g.fillText(text, 256, y + h / 2 + 2);
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthWrite: false, transparent: true }));
