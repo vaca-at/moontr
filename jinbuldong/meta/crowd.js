@@ -2,14 +2,14 @@
 // 캐릭터 코드는 큰법당 템플스테이(templestay.site)의 avatar.js · blocky.js · data.js 를 그대로 복사해 썼어요 (저장소 vaca-at/templestay, 2026-12-03)
 // 선생님 설정(이름 · 머리 · 옷 · 남녀 · 피부 · 체형)은 관리자 화면에서 고르고, 사진 목록(jinbuldong/album.json)의 team 에 저장해요
 import * as THREE from 'three';
-import { Avatar } from './avatar.js?v=20261206i';   // 파일 버전: meta 를 고치면 index.html 과 meta/*.js 의 ?v= 를 함께 올려요
-import { SKIN_TONES, CHAR_TYPES, OUTFITS, BODIES, hairName } from './data.js?v=20261206i';
+import { Avatar } from './avatar.js?v=20261206j';   // 파일 버전: meta 를 고치면 index.html 과 meta/*.js 의 ?v= 를 함께 올려요
+import { SKIN_TONES, CHAR_TYPES, OUTFITS, BODIES, hairName } from './data.js?v=20261206j';
 
 /* 관리자 화면에서 고르는 목록 (종교 옷 · 마법사 옷은 빼요) */
 /* 진불동에만 더한 머리 (2026-12-06): id 앞 'x:' — 머리 모양만 바꾸고 머리색은 type 을 따라요 */
 const XHAIR = { 'x:permbob': { type: 'planner', style: 'permbob', name: '조금 긴 단발 파마 (갈색)' }, 'x:permbobk': { type: 'moral', style: 'permbob', name: '조금 긴 단발 파마 (까만)' },
   'x:halfup': { type: 'moral', style: 'halfup', name: '반묶음 파마 (까만)' }, 'x:sidebob': { type: 'moral', style: 'sidebob', name: '옆 가르마 어깨 단발 (까만)' },
-  'x:longk': { type: 'moral', style: 'longstraight', name: '긴 생머리 (까만)' }, 'x:bowlk': { type: 'moral', style: 'bowl', name: '앞머리 있는 짧은 머리 (까만)' }, 'x:ponyk': { type: 'moral', style: 'tiedback', name: '뒤로 낮게 묶은 머리 (까만)' }, 'x:halfupb': { type: 'planner', style: 'halfup', name: '반묶음 파마 (갈색)' } };
+  'x:longk': { type: 'moral', style: 'longstraight', name: '긴 생머리 (까만)' }, 'x:bowlk': { type: 'moral', style: 'bowl', name: '앞머리 있는 짧은 머리 (까만)' }, 'x:wavebob': { type: 'moral', style: 'wavebob', name: '자연스러운 웨이브 단발 (까만)' }, 'x:ponyk': { type: 'moral', style: 'tiedback', name: '뒤로 낮게 묶은 머리 (까만)' }, 'x:halfupb': { type: 'planner', style: 'halfup', name: '반묶음 파마 (갈색)' } };
 export const HAIRS = CHAR_TYPES.map((t) => ({ id: t.id, f: hairName(t, 'f'), m: hairName(t, 'm') }))
   .concat(Object.entries(XHAIR).map(([id, x]) => ({ id, f: x.name, m: x.name })));
 export const ACCS = [{ id: 'none', name: '안경 없음' }, { id: 'hornglasses', name: '뿔테 안경' }, { id: 'thinglasses', name: '가는 테 안경' }, { id: 'sunglasses', name: '선글라스' }, { id: 'roundglasses', name: '동그란 안경' }];
@@ -25,8 +25,8 @@ export const DEFAULT_TEAM = [
   { name: '고문 허웅선생님', hair: 'moral', wear: 'bluejacket', gender: 'm', skin: 1, body: 'mslim', acc: 'thinglasses' },   // 파란 등산 재킷 · 안경
   { name: '총무 김희선선생님', hair: 'x:longk', wear: 'blackcollar', gender: 'f', skin: 0, body: 'veryslim' },   // 까만 긴 생머리 · 검은 니트에 셔츠 깃 · 청바지
   { name: '감사 신은혜선생님', hair: 'beige', wear: 'leatherjacket', gender: 'f', skin: 0, body: 'veryslim', acc: 'sunglasses' },   // 갈색 긴 생머리 · 선글라스 · 가죽 잠바
-  { name: '회장 방유선선생님', hair: 'x:permbobk', wear: 'leopardcoat', gender: 'f', skin: 0, body: 'veryslim', acc: 'hornglasses' },   // 뿔테 · 까만 단발 파마 · 검은 코트에 호피 목도리
-  { name: '총무 형소원선생님', hair: 'x:ponyk', wear: 'trench', gender: 'f', skin: 0, body: 'veryslim', acc: 'roundglasses' },   // 바바리코트 · 뒤로 낮게 묶은 머리 · 둥근 가는 테 안경
+  { name: '회장 방유선선생님', hair: 'x:wavebob', wear: 'leopardcoat', gender: 'f', skin: 0, body: 'base', acc: 'hornglasses' },   // 보통 체형 · 뿔테 · 자연스러운 웨이브 단발 · 검은 코트에 호피 목도리
+  { name: '총무 형소원선생님', hair: 'x:longk', wear: 'trench', gender: 'f', skin: 0, body: 'base' },   // 보통 체형 · 까만 긴 생머리 · 바바리코트 (안경 없음)
   { name: '진행 김진우선생님', hair: 'x:bowlk', wear: 'blacktee', gender: 'm', skin: 1, body: 'mtall' },   // 키 큰 · 검정 티셔츠 · 베이지 바지 · 앞머리 있는 까만 머리
   { name: '간사 문선영선생님', hair: 'x:sidebob', wear: 'blackdress', gender: 'f', skin: 0, body: 'tallslim' },   // 키 큰 · 검은 원피스 · 옆 가르마 단발 (안경 안 써요)
 ].map((p) => ({ name: '', ...p }));   // 이름은 2026-12-06 관리자 화면에 적힌 그대로
@@ -56,7 +56,7 @@ export function mount(canvas, opts = {}) {
     const span = Math.max(1, n - 1) * gap() + 1.6;
     const mini = opts.view === 'mini';
     const dist = Math.max(mini ? 9 : 12.5, span / (2 * Math.tan((24 / 2) * Math.PI / 180) * (W / H)) * (mini ? 1.08 : 1.1));   // 2026-12-06: 캐릭터 크게
-    cam.position.set(0, mini ? 1.6 : 1.3, dist); cam.lookAt(0, mini ? 1.05 : 2.05 * dist / 17, 0);
+    cam.position.set(0, mini ? 1.6 : 1.3, dist); cam.lookAt(0, mini ? 1.05 : 2.05 * dist / 17 + 0.35, 0);   // 2026-12-06: 이름 말풍선이 위 제목과 겹치지 않게 조금 아래로
   }
   function setTeam(list) {
     lastList = list;

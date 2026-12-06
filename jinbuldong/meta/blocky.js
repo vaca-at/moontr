@@ -2,7 +2,7 @@
 // 블록 사람은 Avatar 와 같은 관절(hips, head, 팔다리)을 써서 모든 동작이 그대로 된다.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { mat } from './avatar.js?v=20261206i';
+import { mat } from './avatar.js?v=20261206j';
 
 // 관절(다리·몸통·팔·머리)마다 붙은 불투명 상자들을 정점 색이 있는 메시 하나로 합친다
 const BAKED = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78 });
@@ -162,6 +162,16 @@ function buildHair(head, style, H, S, hy, fz) {
     case 'short':
       top(); backHair(0.36); sides(0.2); bangs();
       break;
+    case 'wavebob': { // 진불동 (2026-12-06 방유선 회장님): 턱 아래 어깨 위까지 오는 자연스러운 웨이브 단발, 옆으로 넘긴 앞머리
+      top(0.12); backHair(0.5, 0.12); sides(0.44, 0.09);
+      const fb = box(head, H, W * 0.78, 0.1, 0.08, -0.06, hy - 0.05, fz + 0.02); fb.rotation.z = 0.12;
+      for (const s of [1, -1]) {
+        box(head, H, 0.12, 0.16, 0.2, (side + 0.04) * s, hy - 0.34, 0.02);   // 볼 옆으로 살짝 바깥으로 뻗는 물결
+        box(head, H, 0.14, 0.12, 0.24, (side + 0.06) * s, hy - 0.48, -0.03);
+        box(head, H, 0.2, 0.12, 0.12, 0.13 * s, hy - 0.5, back - 0.04);
+      }
+      break;
+    }
     case 'permbob': { // 진불동 (2026-12-06): 어깨에 닿는 조금 긴 단발 파마, 옆으로 넘긴 앞머리
       top(0.13); backHair(0.64, 0.13); sides(0.58, 0.11);
       const fb = box(head, H, W * 0.8, 0.12, 0.08, -0.05, hy - 0.06, fz + 0.02); fb.rotation.z = 0.16;
