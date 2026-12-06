@@ -389,6 +389,9 @@ header.top .row2 .r2r{justify-self:end;flex-wrap:wrap}
 .calgrid .cw{text-align:center;font:700 12px var(--ui);color:var(--muted);padding:2px 0}
 .calgrid .cw.sun,.cday.sun b{color:#E5484D}.calgrid .cw.sat,.cday.sat b{color:#3B82F6}
 .cday{position:relative;display:flex;flex-direction:column;align-items:stretch;gap:2px;min-height:clamp(78px,calc((96vh - 260px)/6),150px);padding:5px 5px 4px;border:1px solid var(--line);border-radius:10px;background:var(--field,transparent);color:var(--ink);text-align:left;cursor:pointer;overflow:hidden;font:12px var(--body);transition:transform .1s,border-color .1s}
+.cday{padding-bottom:calc(4px + var(--bl,0)*20px)}
+.cband{z-index:2;align-self:end;min-width:0;height:18px;margin:0 0 calc(5px + var(--ln,0)*20px);padding:0 7px;background:var(--accent);color:var(--on-ink,#111);font:700 clamp(10.5px,.9vw,12.5px)/18px var(--body);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none}
+.cband.a{margin-left:5px;border-radius:6px 0 0 6px}.cband.z{margin-right:5px;border-radius:0 6px 6px 0}.cband.a.z{border-radius:6px}
 .cday:hover{border-color:var(--accent);transform:translateY(-1px)}
 .cday b{font:700 14px var(--ui)}
 .cday.out{opacity:.38}
@@ -430,7 +433,7 @@ header.top .row2 .r2r{justify-self:end;flex-wrap:wrap}
 .cup button{display:grid;grid-template-columns:4.2em minmax(0,1fr) auto;gap:6px;align-items:center;padding:5px 8px;border:1px solid var(--line);border-radius:8px;background:transparent;color:var(--ink);text-align:left;cursor:pointer;font:13px var(--body)}
 .cup button b{color:var(--accent);font:700 12px var(--ui)}.cup button span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.cup button small{color:var(--muted)}
 .cday i{font-size:clamp(10.5px,.9vw,12.5px)}
-@media (max-width:560px){ .cday{min-height:58px;padding:3px} .cday i.ev,.cday i.dd{font-size:9px;padding:0 3px} .cday i.ho,.cday i.chg{display:none} }
+@media (max-width:560px){ .cday{min-height:58px;padding:3px 3px calc(3px + var(--bl,0)*20px)} .cday i.ev,.cday i.dd{font-size:9px;padding:0 3px} .cday i.ho,.cday i.chg{display:none} }
 /* 🕘 시간표 창 맨 위 전체 시간표 (보기) */
 .ttview{margin:4px 0 10px;padding:12px;border:var(--box-b);border-radius:var(--box-r);background:var(--panel)}
 .tv-head{display:flex;align-items:center;flex-wrap:wrap;gap:4px 10px;margin-bottom:8px;font:700 16px var(--ui)}
@@ -10083,21 +10086,46 @@ let calY = 0, calM = 0, calSel = "", calMsg2 = "", calEdit = null;   // calEdit 
 const calSrc = () => cfg || (demo ? DEMO_CFG : null);
 function openCal(){ const t = new Date(); calY = t.getFullYear(); calM = t.getMonth(); calSel = dkey(t); calMsg2 = ""; calEdit = null; renderCal(); show("shCal"); }
 $("bCal").addEventListener("click", openCal);
+// 🎗 여러 날 일정 (2026-12-07 문쌤): 일정 이름에 '~2/23' · '~2월 23일' · '~23일' · '(~23)' 이 있으면 끝나는 날로 읽어요. 저장은 첫날 한 줄 그대로, 달력에 띠만 그려요
+//    '1~3교시' · '14~16시' · '1~2학년' 같은 말은 날짜로 보지 않아요. 120일보다 길면 잘못 적은 걸로 보고 띠를 안 그려요
+const RANGE_RE = /[~～〜]\s*(?:(?:(20\d\d)\s*[.\/-]\s*)?(\d{1,2})\s*(?:[.\/-]|월)\s*(\d{1,2})(?![\d:])(?!\s*(?:점|%|교시|시|반|학년|명))일?|(\d{1,2})일|(\d{1,2})(?=\s*\)))/;
+function rangeEnd(e){
+  const m = RANGE_RE.exec(e.t || ""); if (!m) return "";
+  if (m[5] && !/\(\s*$/.test(e.t.slice(0, m.index))) return "";   // 숫자만 있으면 '(~23)' 모양일 때만
+  const [y, mo, d] = e.d.split("-").map(Number), day = +(m[3] || m[4] || m[5]), key = (Y, M) => { const x = new Date(Y, M - 1, day); return x.getDate() === day ? `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}` : ""; };
+  if (m[2] && (+m[2] < 1 || +m[2] > 12)) return "";
+  let k = m[2] ? key(+(m[1] || y), +m[2]) : key(y, mo);
+  if (k && k < e.d && !m[1]) k = m[2] ? key(y + 1, +m[2]) : key(y, mo + 1);   // 해 · 달을 넘기는 일정 (12/30 ~1/3)
+  return k > e.d && (new Date(k) - new Date(e.d))/864e5 <= 120 ? k : "";
+}
+const rangeName = e => e.t.replace(RANGE_RE, "~").replace(/(?:\d{1,2}\s*(?:[.\/]|월)\s*)?\d{1,2}일?\s*~|~/, "").replace(/\(\s*\)/, "").replace(/\s+/g, " ").trim() || e.t;
+// 달력 첫 칸(g0)부터 rows 주: 주마다 띠 조각을 만들고, 겹치면 위로 한 줄씩 쌓아요. lanes[주] = 그 주에 쌓인 줄 수
+function rangeBands(EV, g0, rows){
+  const idx = k => Math.round((new Date(k + "T00:00:00") - g0)/864e5), lanes = Array(rows).fill(0), out = [];
+  const L = EV.map(e => ({ e, a:idx(e.d), b:rangeEnd(e) ? idx(rangeEnd(e)) : -1 })).filter(x => x.b >= 0 && x.a < rows*7).sort((p, q) => p.a - q.a || q.b - p.b);
+  for (let w = 0; w < rows; w++){ const used = [];
+    for (const x of L){ const s = Math.max(x.a, w*7), t = Math.min(x.b, w*7 + 6); if (s > t) continue;
+      let n = 0; while (used[n] !== undefined && used[n] >= s) n++; used[n] = t; lanes[w] = Math.max(lanes[w], n + 1);
+      out.push({ e:x.e, w, c:s - w*7, n:t - s + 1, lane:n, first:s === x.a, last:t === x.b }); } }
+  return { lanes, out };
+}
 function renderCal(){
   const C = calSrc() || {}, EV = C.events || [], DD = C.dday && C.dday.d ? C.dday : null, DT = C.dayTT || {}, today = dkey(new Date());
   const first = new Date(calY, calM, 1), nDays = new Date(calY, calM + 1, 0).getDate(), rows = Math.ceil((first.getDay() + nDays)/7);
+  const BD = rangeBands(EV, new Date(calY, calM, 1 - first.getDay()), rows);
   let cells = "";
   for (let i = 0; i < rows*7; i++){
-    const d = new Date(calY, calM, 1 - first.getDay() + i), k = dkey(d), wd = d.getDay(), holi = HOLI[k], evs = EV.filter(e => e.d === k);
-    const cls = ["cday", d.getMonth() !== calM ? "out" : "", wd === 0 || holi ? "sun" : wd === 6 ? "sat" : "", k === today ? "today" : "", k === calSel ? "sel" : "", evs.length || (DD && DD.d === k) ? "has" : ""].filter(Boolean).join(" ");
-    cells += `<button type="button" class="${cls}" data-cday="${k}" aria-label="${d.getMonth() + 1}월 ${d.getDate()}일${holi ? " " + holi : ""}${evs.length ? " 일정 " + evs.length + "개" : ""}"><b>${d.getDate()}</b>`
+    const d = new Date(calY, calM, 1 - first.getDay() + i), k = dkey(d), wd = d.getDay(), holi = HOLI[k], evs = EV.filter(e => e.d === k && !rangeEnd(e)), w = Math.floor(i/7), rg = EV.filter(e => e.d <= k && rangeEnd(e) >= k);
+    const cls = ["cday", d.getMonth() !== calM ? "out" : "", wd === 0 || holi ? "sun" : wd === 6 ? "sat" : "", k === today ? "today" : "", k === calSel ? "sel" : "", evs.length || rg.length || (DD && DD.d === k) ? "has" : ""].filter(Boolean).join(" ");
+    cells += `<button type="button" class="${cls}" data-cday="${k}" style="grid-row:${w + 2};grid-column:${i%7 + 1};--bl:${BD.lanes[w]}" aria-label="${d.getMonth() + 1}월 ${d.getDate()}일${holi ? " " + holi : ""}${evs.length ? " 일정 " + evs.length + "개" : ""}${rg.map(e => " " + esc(e.t)).join("")}"><b>${d.getDate()}</b>`
       + (holi ? `<i class="ho">${esc(holi)}</i>` : "") + (DD && DD.d === k ? `<i class="dd">🎯 ${esc(DD.t)}</i>` : "")
       + evs.slice(0, 3).map(e => `<i class="ev">${esc(e.t)}</i>`).join("") + (evs.length > 3 ? `<i class="more">+${evs.length - 3}</i>` : "") + (DT[k] ? `<i class="chg">✎ 바뀐 시간표</i>` : "") + `</button>`;
   }
+  cells += BD.out.map(x => `<span class="cband${x.first ? " a" : ""}${x.last ? " z" : ""}" aria-hidden="true" style="grid-row:${x.w + 2};grid-column:${x.c + 1}/span ${x.n};--ln:${x.lane}">${esc(rangeName(x.e))}</span>`).join("");
   // 고른 날: 그날 내 시간표 (미리 바꾼 날이면 그걸로) · 일정 · 더하기
   const sd = new Date(calSel + "T00:00:00"), swd = sd.getDay(), base = (C.week || {})[swd] || {}, o = DT[calSel], tt = o || base, kd = (C.dayKind || {})[calSel] || {};
   const per = BELL.filter(([p]) => /\d/.test(p)), classes = swd >= 1 && swd <= 5 ? per.map(([p, a]) => tt[p] ? `<span class="cc ${tt[p] === C.hr ? "hr" : ""}"><b>${p}</b>${esc((kd[p] ? kd[p] + " " : "") + tt[p])}<small>${a}</small></span>` : "").join("") : "";
-  const sev = EV.map((e, i) => [e, i]).filter(([e]) => e.d === calSel);
+  const sev = EV.map((e, i) => [e, i]).filter(([e]) => e.d === calSel || (e.d < calSel && rangeEnd(e) >= calSel));   // 띠가 지나가는 날을 눌러도 그 일정이 보여요
   const dn = n => n === 0 ? "D-DAY" : n > 0 ? "D-" + n : "D+" + (-n);
   // 달력을 창 가득 크게 · 고른 날은 아래 얇은 한 줄 (수업 · 일정 · 더하기)
   $("calBody").innerHTML = `<div class="calmain">
@@ -10110,7 +10138,7 @@ function renderCal(){
       <div class="cev">${sev.map(([e, i], k) => calEdit === i
         ? `<span class="cevrow editing"><input class="cev-in" maxlength="30" value="${esc(e.t)}" aria-label="일정 고치기"><button type="button" class="btn" data-csave="${i}">저장</button><button type="button" class="ibtn" data-ccancel aria-label="고치기 그만">↩</button></span>`
         : `<span class="cevrow"><span>${esc(e.t)}</span>${sev.length > 1 ? `<button type="button" class="ibtn" data-cmove="${i},-1" ${k === 0 ? "disabled" : ""} aria-label="${esc(e.t)} 위로" title="위로">▲</button><button type="button" class="ibtn" data-cmove="${i},1" ${k === sev.length - 1 ? "disabled" : ""} aria-label="${esc(e.t)} 아래로" title="아래로">▼</button>` : ""}<button type="button" class="ibtn" data-cfix="${i}" aria-label="${esc(e.t)} 고치기" title="고치기">✏️</button><button type="button" class="ibtn" data-cdel="${i}" aria-label="${esc(e.t)} 지우기">✕</button></span>`).join("")}</div>
-      <form class="cadd" id="calForm"><input id="calIn" maxlength="30" placeholder="이날 일정 더하기 (예: 체육대회)" aria-label="이날 일정"><button type="submit" class="btn">+ 더하기</button></form>
+      <form class="cadd" id="calForm"><input id="calIn" maxlength="30" placeholder="이날 일정 더하기 (예: 체육대회 · 여러 날이면 해외연수(~2/23))" aria-label="이날 일정"><button type="submit" class="btn">+ 더하기</button></form>
       <span class="note" id="calMsg" role="status" style="margin:0">${esc(calMsg2)}</span>
     </div>`;
 }
