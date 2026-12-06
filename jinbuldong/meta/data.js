@@ -97,6 +97,7 @@ export const OUTFITS = [
   { id: 'trench', name: '바바리코트', cap: '베이지 트렌치코트에 하늘색 셔츠 · 검은 바지', top: '#cdae7e', bottom: '#202127', decoC: '#a98a5c', deco: 'trench', shoe: '#1f1f22', style: 'coat' },   // 진불동 (2026-12-06)
   { id: 'blacktee', name: '검정 티셔츠', cap: '검정 티셔츠에 베이지 바지', top: '#242428', bottom: '#cbbb9c', shoe: '#2a2a2c', style: 'plain' },   // 진불동 (2026-12-06)
   { id: 'blackcollar', name: '검은 니트와 셔츠 깃', cap: '검은 니트 위로 하늘색 셔츠 깃 · 청바지', top: '#202126', bottom: '#2a3450', decoC: '#a9c1e4', deco: 'shirtcollar', shoe: '#1f1f22', style: 'plain' },   // 진불동 (2026-12-06)
+  { id: 'leopardcoat', name: '검은 코트와 호피 스카프', cap: '긴 검은 코트에 호피 무늬 스카프', top: '#232326', bottom: '#1d1d21', decoC: '#b98a4e', deco: 'leopard', shoe: '#1f1f22', style: 'coat' },   // 진불동 (2026-12-06)
   { id: 'blackdress', name: '검은 원피스', cap: '검은 재킷에 발목 위까지 오는 긴 원피스', top: '#25252a', bottom: '#1d1d21', sash: '#34343a', style: 'dress' },   // 진불동 (2026-12-06)
   { id: 'wizard', name: '보라 마법사 옷', cap: '별무늬 긴 옷과 망토 · 남녀 공용', top: '#5b3f94', bottom: '#4a3279', sash: '#f2c94c', style: 'wizard' },
   // 법당 안에서는 누구나 이 옷으로 갈아입는다 (고르는 목록에는 안 나옴)

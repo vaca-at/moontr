@@ -2,7 +2,7 @@
 // 블록 사람은 Avatar 와 같은 관절(hips, head, 팔다리)을 써서 모든 동작이 그대로 된다.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { mat } from './avatar.js?v=20261206e';
+import { mat } from './avatar.js?v=20261206f';
 
 // 관절(다리·몸통·팔·머리)마다 붙은 불투명 상자들을 정점 색이 있는 메시 하나로 합친다
 const BAKED = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78 });
@@ -166,13 +166,13 @@ function buildHair(head, style, H, S, hy, fz) {
       for (const [x, z] of [[-0.16, 0.1], [0.1, 0.13], [-0.02, -0.12], [0.17, -0.1], [-0.18, -0.16]]) box(head, H, 0.16, 0.08, 0.16, x, hy + 0.08, z);
       break;
     }
-    case 'sidebob': { // 진불동 (2026-12-06 문쌤 사진): 턱 아래 단발, 옆 가르마로 한쪽에 넘긴 앞머리
-      top(0.13); backHair(0.5, 0.12); sides(0.44, 0.1);
+    case 'sidebob': { // 진불동 (2026-12-06 문쌤 사진): 어깨에 닿는 단발, 옆 가르마로 한쪽에 넘긴 앞머리
+      top(0.13); backHair(0.68, 0.12); sides(0.62, 0.1);
       box(head, H, 0.24, 0.06, 0.32, 0.13, hy + 0.08, 0.04);                                   // 가르마 쪽 볼륨
       const sb = box(head, H, W * 0.74, 0.15, 0.08, -0.07, hy - 0.06, fz + 0.02); sb.rotation.z = 0.24;   // 옆으로 넘긴 앞머리
       box(head, H, 0.1, 0.26, 0.07, -0.21, hy - 0.2, fz + 0.01);                                // 앞머리 끝이 볼 옆으로
-      for (const s of [1, -1]) box(head, H, 0.13, 0.1, 0.24, (side + 0.03) * s, hy - 0.46, 0.0);  // 끝이 살짝 안으로 말린 단발
-      box(head, H, W, 0.1, 0.12, 0, hy - 0.48, back - 0.02);
+      for (const s of [1, -1]) box(head, H, 0.13, 0.1, 0.24, (side + 0.03) * s, hy - 0.64, 0.0);  // 어깨에서 살짝 뻗친 끝
+      box(head, H, W, 0.1, 0.12, 0, hy - 0.66, back - 0.02);
       break;
     }
     case 'halfup': { // 진불동 (2026-12-06): 반묶음 파마 — 윗머리만 뒤로 묶고 아래는 긴 웨이브
@@ -264,6 +264,12 @@ export function buildBlock(av, body, look, outfit, skinColor) {
   // 옷 무늬: deco 로 상의 겉에 덧그려요
   const dc = outfit.decoC;
   if (!own && outfit.deco === 'puffer') for (let i = 0; i < 4; i++) box(hips, dc, 0.53, 0.025, 0.31, 0, 0.1 + i * 0.13, 0);
+  if (!own && outfit.deco === 'leopard') {   // 진불동 (2026-12-06): 목에 두르고 앞으로 늘어뜨린 호피 스카프
+    box(hips, dc, 0.46, 0.1, 0.32, 0, 0.53, 0);
+    for (const s of [1, -1]) box(hips, dc, 0.1, 0.5, 0.03, 0.09 * s, 0.26, 0.155);
+    for (const [x, y] of [[0.07, 0.44], [0.11, 0.3], [0.08, 0.15], [-0.1, 0.4], [-0.07, 0.24], [-0.11, 0.1], [0.15, 0.53], [-0.05, 0.54], [0.02, 0.52]])
+      box(hips, '#2a1d14', 0.035, 0.03, 0.02, x, y, x * x < 0.003 && y > 0.5 ? 0.165 : 0.172);
+  }
   if (!own && outfit.deco === 'shirtcollar') {   // 진불동 (2026-12-06): 니트 위로 셔츠 깃 · 소맷부리
     for (const s of [1, -1]) { const c = box(hips, dc, 0.13, 0.08, 0.025, 0.08 * s, 0.53, 0.15); c.rotation.z = -0.35 * s; }
     box(hips, dc, 0.52, 0.04, 0.3, 0, 0.01, 0);
