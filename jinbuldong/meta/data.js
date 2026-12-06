@@ -92,6 +92,8 @@ export const OUTFITS = [
   { id: 'overalls', name: '청 멜빵바지', cap: '흰 티에 청 멜빵', top: '#f4f4f2', bottom: '#4a6fa5', deco: 'overalls', decoC: '#4a6fa5', style: 'plain' },
   { id: 'puffer', name: '패딩 점퍼', cap: '겨울 산사 패딩', top: '#2f3e66', bottom: '#2a2a2c', deco: 'puffer', decoC: '#26345a', style: 'plain' },
   { id: 'track', name: '트레이닝복', cap: '흰 줄 세 개 운동복', top: '#2f6f62', bottom: '#2f6f62', deco: 'track', decoC: '#f4f4f2', style: 'plain' },
+  { id: 'bluejacket', name: '파란 등산 재킷', cap: '줄무늬 티에 파란 바람막이', top: '#3d6fb4', bottom: '#252a38', decoC: '#2f5994', deco: 'windbreaker', shoe: '#1f1f22', style: 'plain' },   // 진불동 (2026-12-06)
+  { id: 'blackdress', name: '검은 원피스', cap: '검은 재킷에 발목 위까지 오는 긴 원피스', top: '#25252a', bottom: '#1d1d21', sash: '#34343a', style: 'dress' },   // 진불동 (2026-12-06)
   { id: 'wizard', name: '보라 마법사 옷', cap: '별무늬 긴 옷과 망토 · 남녀 공용', top: '#5b3f94', bottom: '#4a3279', sash: '#f2c94c', style: 'wizard' },
   // 법당 안에서는 누구나 이 옷으로 갈아입는다 (고르는 목록에는 안 나옴)
   { id: 'monkgray', name: '스님 회색 옷', cap: '법당 안 차림', top: '#9b9e9b', bottom: '#8e918e', sash: '#7f827f', style: 'robe', hidden: true },
@@ -208,6 +210,7 @@ export const BODIES = [
   { id: 'child', label: '작은 키', k: 0.82, leg: 0.62, th: 0.72, tw: 0.86, head: 1.12, limb: 0.86 },
   { id: 'tiny', label: '아주 작은 키', k: 0.72, leg: 0.48, th: 0.58, tw: 0.82, head: 1.16, limb: 0.82 },
   // 진불동 표지 (2026-12-06 문쌤): 키 큰 · 키 크고 듬직한
+  { id: 'shortish', label: '키 안 큰', k: 0.97, leg: 0.88, th: 0.98, tw: 1.02, head: 1, limb: 1 },
   { id: 'slim', label: '날씬한', k: 1, leg: 1.04, th: 1, tw: 0.84, head: 1, limb: 0.85 },
   { id: 'round', label: '조금 동그란', k: 1, leg: 0.96, th: 1.02, tw: 1.2, head: 1.02, limb: 1.12 },
   { id: 'tall', label: '키 큰', k: 1.1, leg: 1.2, th: 1.02, tw: 0.98, head: 0.98, limb: 1 },

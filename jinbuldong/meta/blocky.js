@@ -166,6 +166,15 @@ function buildHair(head, style, H, S, hy, fz) {
       for (const [x, z] of [[-0.16, 0.1], [0.1, 0.13], [-0.02, -0.12], [0.17, -0.1], [-0.18, -0.16]]) box(head, H, 0.16, 0.08, 0.16, x, hy + 0.08, z);
       break;
     }
+    case 'sidebob': { // 진불동 (2026-12-06 문쌤 사진): 턱 아래 단발, 옆 가르마로 한쪽에 넘긴 앞머리
+      top(0.13); backHair(0.5, 0.12); sides(0.44, 0.1);
+      box(head, H, 0.24, 0.06, 0.32, 0.13, hy + 0.08, 0.04);                                   // 가르마 쪽 볼륨
+      const sb = box(head, H, W * 0.74, 0.15, 0.08, -0.07, hy - 0.06, fz + 0.02); sb.rotation.z = 0.24;   // 옆으로 넘긴 앞머리
+      box(head, H, 0.1, 0.26, 0.07, -0.21, hy - 0.2, fz + 0.01);                                // 앞머리 끝이 볼 옆으로
+      for (const s of [1, -1]) box(head, H, 0.13, 0.1, 0.24, (side + 0.03) * s, hy - 0.46, 0.0);  // 끝이 살짝 안으로 말린 단발
+      box(head, H, W, 0.1, 0.12, 0, hy - 0.48, back - 0.02);
+      break;
+    }
     case 'halfup': { // 진불동 (2026-12-06): 반묶음 파마 — 윗머리만 뒤로 묶고 아래는 긴 웨이브
       top(0.13); backHair(0.8, 0.12); sides(0.66, 0.1);
       box(head, H, 0.2, 0.15, 0.13, 0, hy - 0.08, back - 0.1);             // 뒤로 묶은 매듭
@@ -214,7 +223,7 @@ export function buildBlock(av, body, look, outfit, skinColor) {
     const g = new THREE.Group();
     g.position.set(0.12 * side, legY, 0);
     box(g, bottom, 0.2, 0.42, 0.22, 0, -0.21, 0);
-    box(g, own ? '#2a2420' : '#f2eee6', 0.21, 0.08, 0.27, 0, -0.42, 0.03);
+    box(g, outfit.shoe || (own ? '#2a2420' : '#f2eee6'), 0.21, 0.08, 0.27, 0, -0.42, 0.03);
     body.add(g);
     return g;
   };
@@ -235,6 +244,14 @@ export function buildBlock(av, body, look, outfit, skinColor) {
     sk.userData = { sx: 0.54, sz: 0.32, h: 0.34, y: -0.12, box: true };
     av.skirt = sk;
   }
+  if (!own && outfit.style === 'dress') {   // 진불동 (2026-12-06): 허리를 조인 짧은 재킷 + 종아리 아래까지 오는 긴 치마
+    const sk = box(hips, bottom, 0.58, 0.5, 0.36, 0, -0.2, 0);
+    sk.userData = { sx: 0.58, sz: 0.36, h: 0.5, y: -0.2, box: true };
+    av.skirt = sk;
+    box(hips, outfit.sash, 0.54, 0.05, 0.32, 0, 0.08, 0);       // 허리 끈
+    box(hips, top, 0.56, 0.08, 0.34, 0, 0.02, 0);               // 재킷 밑단 주름
+    box(hips, outfit.sash, 0.02, 0.4, 0.02, 0, 0.3, 0.145);      // 앞 여밈
+  }
   if (!own && (outfit.style === 'robe' || outfit.style === 'kasaya')) {
     const band = box(hips, outfit.sash, outfit.style === 'kasaya' ? 0.18 : 0.12, 0.7, 0.03, 0.02, 0.3, 0.155);
     band.rotation.z = 0.62;
@@ -247,6 +264,13 @@ export function buildBlock(av, body, look, outfit, skinColor) {
   // 옷 무늬: deco 로 상의 겉에 덧그려요
   const dc = outfit.decoC;
   if (!own && outfit.deco === 'puffer') for (let i = 0; i < 4; i++) box(hips, dc, 0.53, 0.025, 0.31, 0, 0.1 + i * 0.13, 0);
+  if (!own && outfit.deco === 'windbreaker') {   // 진불동 (2026-12-06): 바람막이 — 세운 깃 · 지퍼 · 가슴 주머니, 안에 줄무늬 티
+    for (let i = 0; i < 4; i++) box(hips, i % 2 ? '#2b2b30' : '#f2f0ea', 0.12, 0.035, 0.02, 0, 0.5 - i * 0.035, 0.146);
+    box(hips, dc, 0.02, 0.4, 0.02, 0.05, 0.22, 0.146);                       // 지퍼
+    box(hips, dc, 0.5, 0.08, 0.3, 0, 0.53, 0);                               // 세운 깃
+    box(hips, dc, 0.12, 0.08, 0.02, -0.14, 0.38, 0.146);                     // 가슴 주머니
+    box(hips, dc, 0.52, 0.05, 0.3, 0, 0.02, 0);                              // 밑단
+  }
   if (!own && outfit.deco === 'track') { for (const s of [1, -1]) box(hips, dc, 0.02, 0.56, 0.02, s * 0.1, 0.28, 0.145); box(hips, dc, 0.02, 0.4, 0.02, 0, 0.32, 0.146); }
   if (!own && outfit.deco === 'overalls') { box(hips, dc, 0.42, 0.24, 0.29, 0, 0.12, 0); for (const s of [1, -1]) box(hips, dc, 0.06, 0.34, 0.29, s * 0.14, 0.38, 0); box(hips, '#f2c94c', 0.04, 0.04, 0.02, 0.14, 0.5, 0.15); box(hips, '#f2c94c', 0.04, 0.04, 0.02, -0.14, 0.5, 0.15); }
   if (!own && outfit.style === 'wizard') {   // 마법사 옷: 금빛 옷깃과 별, 등 뒤 망토
@@ -343,6 +367,18 @@ export function buildBlock(av, body, look, outfit, skinColor) {
     box(head, '#e8873a', S - 0.06, 0.06, S - 0.06, 0, hy + 0.1, 0);
   }
   if (acc === 'beanie') { box(head, '#b23a3a', S + 0.1, 0.2, S + 0.1, 0, hy + 0.06, 0); box(head, '#f4efe6', 0.12, 0.1, 0.12, 0, hy + 0.22, 0); }
+  if (acc === 'thinglasses') {   // 진불동 (2026-12-06): 가는 연한 테 안경
+    const gm = '#bdb6ad';
+    for (const sx of [1, -1]) {
+      const x = 0.11 * sx;
+      box(head, gm, 0.18, 0.018, 0.015, x, eyeY + 0.055, fz + 0.025);
+      box(head, gm, 0.18, 0.018, 0.015, x, eyeY - 0.055, fz + 0.025);
+      box(head, gm, 0.018, 0.12, 0.015, x + 0.081, eyeY, fz + 0.025);
+      box(head, gm, 0.018, 0.12, 0.015, x - 0.081, eyeY, fz + 0.025);
+      box(head, '#dfeef4', 0.15, 0.1, 0.01, x, eyeY, fz + 0.02, { transparent: true, opacity: 0.25 });
+    }
+    box(head, gm, 0.05, 0.018, 0.015, 0, eyeY + 0.03, fz + 0.025);
+  }
   if (acc === 'hornglasses') {   // 진불동 (2026-12-06): 굵은 뿔테 안경
     const gm = '#3b2418';
     for (const sx of [1, -1]) {
