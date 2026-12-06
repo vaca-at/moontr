@@ -52,6 +52,9 @@ function credit() {
 }
 // 🫧 레일: 카드에서 연수 자료함 · 15일 일정 · 최근 자료 · 방별 수 (연구소 app.js 의 kitData · upcoming 과 같은 규칙을 짧게)
 const isDate = (d) => /^\d{4}-\d{2}-\d{2}$/.test(d || '');
+const AI_RE = /AI|인공지능|에이아이/, CMF_RE = /창의미래교육과/;
+const DOC_RE = /\.(pdf|hwp|hwpx|docx?|xlsx?|pptx?|zip|odt)(\?|$)/i;
+const fieldOf = (c, label) => (c.fields || []).find((f) => f.label === label)?.value || '';
 const safeUrl = (u) => (/^https?:\/\//i.test(u || '') ? String(u) : '');
 const roomName = (k) => ROOMS[k]?.name || '';
 function cardsDigest(cards) {
@@ -65,17 +68,31 @@ function cardsDigest(cards) {
     if (!map.has(k)) map.set(k, []);
     map.get(k).push(c);
   }
+  // 🐿 모몽가 연수 자료함 (2026-12-06 문쌤 '지금 정리가 안 됨'): 연수마다 패들렛 · 강의 자료(PDF · 한글 · PPT) · 링크 · 다가오는 날을 나눠서
   S.kit = [...map.entries()].map(([key, cs]) => {
-    const tr = trainingByKey(key), pads = new Map(), links = new Map(), dues = [];
+    const tr = trainingByKey(key), pads = new Map(), files = new Map(), links = new Map(), dues = new Map();
+    let stored = 0;
     for (const c of cs) {
       const b = padletBoard(c.url), u = safeUrl(c.url);
-      if (b) { if (!pads.has(b)) pads.set(b, { u: b, t: (c.padlet && c.category) || b.split('/').pop().replace(/-[a-z0-9]{10,}$/i, '') }); }
+      if (b) {
+        if (!pads.has(b)) pads.set(b, { u: b, t: '', n: 0 });
+        const p = pads.get(b); p.n += (c.posts || []).length || 1;
+        if (!p.t && c.padlet && c.category) p.t = String(c.category).slice(0, 50);
+        (c.posts || []).filter((x) => x.f && safeUrl(x.u)).forEach((x) => { if (!files.has(x.u)) files.set(x.u, { u: x.u, t: String(x.h || '패들렛 첨부').slice(0, 60), from: '패들렛' }); });
+      } else if (u && DOC_RE.test(u)) { if (!files.has(u)) files.set(u, { u, t: String(c.title || u).slice(0, 60), from: '' }); }
       else if (u && !links.has(u)) links.set(u, { u, t: String(c.title || u).slice(0, 60) });
-      if (isDate(c.date) && (c.end_date || c.date) >= t) dues.push({ d: c.date >= t ? c.date : c.end_date, t: String(c.title || '').slice(0, 60) });
+      if (c.captureId) stored++;
+      if (isDate(c.date) && (c.end_date || c.date) >= t && !dues.has(c.title)) dues.set(c.title, { d: c.date >= t ? c.date : c.end_date, t: String(c.title || '').slice(0, 60) });
     }
-    return { key, name: tr?.name || '그 밖의 연수 자료', when: tr?.when || '', n: cs.length,
-      pads: [...pads.values()].slice(0, 8), links: [...links.values()].slice(0, 8), dues: dues.sort((a, b) => a.d.localeCompare(b.d)).slice(0, 4) };
+    pads.forEach((p) => { if (!p.t) p.t = p.u.split('/').pop().replace(/-[a-z0-9]{10,}$/i, '').replace(/-/g, ' '); });
+    const dates = cs.map((c) => c.date).filter(isDate).sort();
+    return { key, name: tr?.name || '그 밖의 연수 자료', host: tr?.host || '', when: tr?.when || dates[0] || '', n: cs.length, stored,
+      pads: [...pads.values()].sort((a, b) => b.n - a.n).slice(0, 12), files: [...files.values()].slice(0, 16), links: [...links.values()].slice(0, 12),
+      dues: [...dues.values()].sort((a, b) => a.d.localeCompare(b.d)).slice(0, 4) };
   }).sort((a, b) => (a.key === 'etc') - (b.key === 'etc') || (b.when || '').localeCompare(a.when || ''));
+  // 🐭 치이카와: 연구소에 넣은 공문 카드 중 AI · 창의미래교육과
+  S.gongCards = cards.filter((c) => ROOMS[c.room]?.ai && (AI_RE.test(String(c.title || '')) || CMF_RE.test(fieldOf(c, '보낸 곳') + ' ' + String(c.summary || ''))))
+    .slice(0, 40).map((c) => ({ t: String(c.title || '(제목 없음)').slice(0, 70), d: isDate(c.date) ? c.date : '', room: roomName(c.room), u: safeUrl(c.url), cmf: CMF_RE.test(fieldOf(c, '보낸 곳') + ' ' + String(c.summary || '')) }));
   S.upcoming = sorted.filter((c) => isDate(c.date) && (c.end_date || c.date) >= t && c.date <= in15)
     .map((c) => ({ d: c.date >= t ? c.date : c.end_date, t: String(c.title || '').slice(0, 60) + (c.date >= t ? '' : ' 끝'), room: roomName(c.room), u: safeUrl(c.url) }))
     .sort((a, b) => a.d.localeCompare(b.d)).slice(0, 12);
@@ -102,6 +119,10 @@ onAuthStateChanged(auth, (u) => {
   unsubs.push(onSnapshot(doc(db, 'ailab_meta', 'registry'), (s) => {
     const rows = Object.values((s.exists() && s.data().rows) || {}).filter((r) => r && r.title).map((r) => ({ k: `${r.no || ''}|${r.title}`, t: String(r.title).slice(0, 70), d: r.date || '', a: actOf(String(r.title)), st: stars(String(r.title)) }));
     S.radar = { apply: rows.filter((x) => x.a === '신청' && x.st >= 2).sort(byDate).slice(0, 5), submit: rows.filter((x) => x.a === '제출').sort(byDate).slice(0, 5) };
+    // 🐭 치이카와 (2026-12-06 문쌤): 문서대장에서 제목에 AI 가 든 공문 · 창의미래교육과에서 온 공문
+    const all = Object.values((s.exists() && s.data().rows) || {}).filter((r) => r && r.title).map((r) => ({ no: String(r.no || ''), t: String(r.title).slice(0, 90), d: isDate(r.date) ? r.date : '', dept: String(r.dept || '').slice(0, 30) }))
+      .sort((a, b) => b.d.localeCompare(a.d) || Number(b.no) - Number(a.no));
+    S.gong = { ai: all.filter((r) => AI_RE.test(r.t)).slice(0, 80), cmf: all.filter((r) => CMF_RE.test(r.dept) || CMF_RE.test(r.t)).slice(0, 80) };
     send();
   }, fail));
   unsubs.push(onSnapshot(query(collection(db, 'ailab_cards'), orderBy('createdAt', 'desc'), limit(400)), (s) => { cardsDigest(s.docs.map((d) => ({ id: d.id, ...d.data() }))); send(); }, fail));
