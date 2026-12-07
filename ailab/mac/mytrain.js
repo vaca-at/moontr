@@ -36,3 +36,25 @@ export function matchDocs(trains, rows, links = {}) {
 }
 export const minutes = (v) => { const m = String(v || '').match(/(\d+)\s*시간(?:\s*(\d+)\s*분)?/); return m ? +m[1] * 60 + +(m[2] || 0) : 0; };
 export const schoolYear = (d) => (isDate(d) ? +d.slice(0, 4) - (d.slice(5, 7) < '03' ? 1 : 0) : 0);   // 3월 ~ 다음 해 2월
+
+// 연수 목록 만들기 (2026-12-07 문쌤 '하치와레에서 이수 미이수로 체크'): 연수 기록실 카드 → 연수 하나에 한 줄
+//   - 나이스 등록 카드는 한 장이 한 줄, 무조건 '이수'예요 (문쌤: '나이스 복무 연수 이수한 거는 최종적으로 무조건 들은 거'). 대장에 불참이라고 적혀 있어도 나이스가 먼저예요. 나머지 카드는 같은 연수끼리(trainings.js 의 연수 · 없으면 연수 대장 열쇠) 묶고, 나이스 줄이 있으면 그 줄의 '자료'가 돼요
+//   - 이수 · 미이수: 연구소 연수 대장과 같은 ailab_meta/ledger.marks[열쇠].st (done · absent). 나이스에 없는 연수만 골라요
+//   st: 'done' 이수 · 'absent' 미이수(미선정 · 신청 안 함 포함) · '' 아직 안 정함
+const NEIS = '나이스 등록', OUT = { absent: '미이수', fail: '미선정', skip: '신청 안 함' };
+export function trainList(cards, marks, { ledgerKey, trainingOf, trainingByKey }) {
+  const field = (c, re) => (c.fields || []).find((f) => re.test(f.label) && f.value)?.value || '', gkOf = (c) => ledgerKey(c.title) || String(c.title || c.id).slice(0, 20);
+  const tc = cards.filter((c) => c.room === 'train'), nc = tc.filter((c) => c.kind === NEIS), groups = new Map(), out = [];
+  for (const c of nc) { const d = isDate(c.date) ? c.date : isDate(c.end_date) ? c.end_date : '', gk = gkOf(c);
+    out.push({ id: c.id, neis: true, t: String(c.title || '(이름 없음)').slice(0, 90), d, e: isDate(c.end_date) ? c.end_date : d, min: minutes(field(c, /이수 시간/)), host: String(field(c, /주관 기관/)).slice(0, 30), st: 'done', lab: '', gks: [], gk, tk: trainingOf(c), cs: [] }); }
+  for (const c of tc) { if (c.kind === NEIS) continue;
+    const gk = gkOf(c), tk = trainingOf(c), to = out.filter((x) => x.neis && x.gk === gk), tt = to.length ? to : tk ? out.filter((x) => x.neis && x.tk === tk) : [];
+    if (tt.length) { tt.forEach((x) => x.cs.push(c)); continue; }
+    const k = tk ? `t:${tk}` : `g:${gk}`; if (!groups.has(k)) groups.set(k, { tk, cs: [] }); groups.get(k).cs.push(c); }
+  for (const [id, { tk, cs }] of groups) {
+    const gks = [...new Set(cs.map(gkOf))], m = gks.map((g) => marks[g]).filter((x) => x?.st).sort((a, b) => (b.at || 0) - (a.at || 0))[0]?.st || '', ds = cs.flatMap((c) => [c.date, c.end_date]).filter(isDate).sort(), tr = tk ? trainingByKey(tk) : null;
+    const st = m === 'done' ? 'done' : OUT[m] ? 'absent' : cs.some((c) => c.kind === '이수증') ? 'done' : '';
+    out.push({ id, neis: false, t: String(tr?.name || cs.map((c) => String(c.title || '')).sort((a, b) => a.length - b.length)[0] || '(이름 없음)').slice(0, 90), d: ds[0] || tr?.when || '', e: ds[ds.length - 1] || tr?.when || '', min: 0, host: String(tr?.host || field(cs[0], /주관 기관/)).slice(0, 30), st, lab: OUT[m] || { apply: '신청함', pass: '선정됨' }[m] || '', gks, cs });
+  }
+  return out;
+}
