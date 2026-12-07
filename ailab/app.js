@@ -10,6 +10,7 @@ import { getFunctions, httpsCallable } from 'https://www.gstatic.com/firebasejs/
 import { APP_NAME, ROOMS, FLOORS } from './rooms.js';
 import { BOOKS, BOOKS_TITLE, VIDEOS } from './books.js';   // 지도안 연구실 책꽂이 · 자료집 (2026-12-03)
 import { dashView, kitView, kitFilter, starBtn } from './dash.js';   // 🛰 첫 화면 · 📁 연수 자료함 (2026-12-03)
+import { sameName } from './mac/mytrain.js?v=3';
 import { CLUBS, clubOf, isDrive } from './clubs.js';   // 📁 교사연구회 폴더 (2026-12-07)
 import { trainingByKey, trainingOf, KIT_ROOMS, KIT_ALWAYS, padletBoard, ledgerKey } from './trainings.js';
 
@@ -1183,7 +1184,7 @@ function ledgerRows() {
   const today = todayStr();
   const marks = S.ledger?.marks || {};
   // 나이스에 등록된 연수는 무조건 이수 (2026-12-07 문쌤). 같은 연수의 안내 · 대상자 카드 줄도 이수로 봐요 (맥 앱 mytrain.js 와 같은 규칙)
-  const neisTk = new Set(cardsIn('train').filter((c) => c.kind === '나이스 등록').map(trainingOf).filter(Boolean));
+  const neisTk = new Set(cardsIn('train').filter((c) => c.kind === '나이스 등록' && sameName(c.title, trainingByKey(trainingOf(c))?.name)).map(trainingOf).filter(Boolean));
   const rows = [...groups.entries()].map(([gk, g]) => {
     const kinds = g.map((c) => c.kind || '자료'), title = g.map((c) => c.title || '').sort((a, b) => a.length - b.length)[0];
     const d = g.map((c) => c.date).filter(isDate).sort()[0] || '', e = g.map((c) => c.end_date || c.date).filter(isDate).sort().pop() || '';

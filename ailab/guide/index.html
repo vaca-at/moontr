@@ -1,14 +1,14 @@
 <!doctype html>
 <html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
-<title>연구소 사용 설명서</title><link rel="icon" href="../favicon.svg" type="image/svg+xml">
+<title>연구소 매뉴얼</title><link rel="icon" href="../favicon.svg" type="image/svg+xml">
 <!-- 설명서 내용은 여기 없어요. 관리자만 읽는 ailab_meta/guide 에 있고, 원본은 맥앱 ailab-desk/web/guide.html (2026-12-07 문쌤 '내용은 나만 보이도록') -->
 <style>
 html,body{height:100%;margin:0}body{display:flex;flex-direction:column;background:#fff;color:#2F3A40;font:16px/1.5 'Apple SD Gothic Neo','Malgun Gothic',sans-serif}
-header{padding:10px 24px 0}.b{display:inline-block;font:inherit;color:inherit;background:#DFF5FB;border:2px solid #2F3A40;border-radius:12px;padding:5px 14px;text-decoration:none;cursor:pointer}.b:hover{background:#8ED8EC}
+header{padding:10px 24px 0}.b{display:inline-block;font:inherit;color:inherit;background:#DFF5FB;border:2px solid #2F3A40;border-radius:12px;padding:5px 14px;text-decoration:none;cursor:pointer}.b:hover,.b[aria-pressed=true]{background:#8ED8EC}
 iframe{flex:1;width:100%;border:0}.gate{margin:14vh auto 0;max-width:420px;padding:0 20px;text-align:center}h1{font-size:22px}footer{padding:10px;text-align:center;font-size:13px}footer a{color:inherit}[hidden]{display:none!important}
-</style></head><body><header><a class="b" href="../">← 연구소</a></header>
-<div class="gate" id="gate"><h1>연구소 사용 설명서</h1><p id="msg">여는 중이에요…</p><button class="b" id="in" hidden>구글 계정으로 로그인</button></div>
-<iframe id="f" title="연구소 사용 설명서" sandbox="allow-scripts allow-modals" hidden></iframe>
+</style></head><body><header><a class="b" href="../">← 연구소</a> <span id="tabs" hidden><button class="b" data-k="html">AI연구소 매뉴얼</button> <button class="b" data-k="rail">레일연구소 매뉴얼</button></span></header>
+<div class="gate" id="gate"><h1>연구소 매뉴얼</h1><p id="msg">여는 중이에요…</p><button class="b" id="in" hidden>구글 계정으로 로그인</button></div>
+<iframe id="f" title="연구소 매뉴얼" sandbox="allow-scripts allow-modals" hidden></iframe>
 <footer><a href="../policy/">이용약관 · 개인정보 처리방침</a></footer>
 <script type="module">
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js';
@@ -16,14 +16,17 @@ import { getAuth, GoogleAuthProvider, signInWithPopup, onAuthStateChanged } from
 import { getFirestore, doc, getDoc } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
 import { firebaseConfig } from '../firebase-config.js';
 const app = initializeApp(firebaseConfig), auth = getAuth(app), db = getFirestore(app), $ = (i) => document.getElementById(i);
-const gate = (m, login) => { $('f').hidden = true; $('f').removeAttribute('srcdoc'); $('gate').hidden = false; $('msg').textContent = m; $('in').hidden = !login; };
+let D = {};
+const show = (k) => { $('f').srcdoc = D[k]; document.querySelectorAll('[data-k]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.k === k)); };
+document.querySelectorAll('[data-k]').forEach((b) => (b.onclick = () => show(b.dataset.k)));
+const gate = (m, login) => { D = {}; $('tabs').hidden = true; $('f').hidden = true; $('f').removeAttribute('srcdoc'); $('gate').hidden = false; $('msg').textContent = m; $('in').hidden = !login; };
 $('in').onclick = async () => { const p = new GoogleAuthProvider(); p.setCustomParameters({ prompt: 'select_account' }); try { await signInWithPopup(auth, p); } catch (e) { if (!/popup-closed|cancelled/.test(e.code || '')) $('msg').textContent = '로그인하지 못했어요. 다시 눌러 주세요.'; } };
 onAuthStateChanged(auth, async (u) => {
   if (!u) return gate('관리자만 볼 수 있어요.', true);
   try {
-    const s = await getDoc(doc(db, 'ailab_meta', 'guide')), h = s.exists() && s.data().html;
+    const s = await getDoc(doc(db, 'ailab_meta', 'guide')), h = s.exists() && s.data().html; D = h ? s.data() : {};
     if (!h) return gate('설명서가 아직 없어요. 맥에서 교동이레일을 한 번 켜 주세요.');
-    $('gate').hidden = true; $('f').hidden = false; $('f').srcdoc = h;
+    $('gate').hidden = true; $('f').hidden = false; $('tabs').hidden = !D.rail; show(location.hash === '#rail' && D.rail ? 'rail' : 'html');
   } catch (e) { gate(e.code === 'permission-denied' ? '이 계정으로는 볼 수 없어요. 관리자 계정으로 로그인해 주세요.' : '불러오지 못했어요. 새로고침해 주세요.', e.code === 'permission-denied'); }
 });
 </script></body></html>

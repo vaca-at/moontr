@@ -11,6 +11,11 @@ const ki = (t) => (String(t).match(/(\d+)\s*기(?![가-힣])/) || [])[1] || ''; 
 const add = (d, n) => { const x = new Date(`${d}T00:00:00Z`); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
 const isDate = (d) => /^\d{4}-\d{2}-\d{2}$/.test(d || '');
 
+// 두 연수 이름이 같은 연수인가: 짧은 이름의 낱말이 긴 이름에 거의 다 있고 기수가 다르지 않을 때 (2026-12-07: 'AIEDAP 인공지능 융합수업 기초'와 'AIEDAP 마스터교원 신규연수'는 다른 연수)
+export function sameName(a, b) {
+  const A = grams(bare(a)), B = grams(bare(b)), [S, L] = A.size <= B.size ? [A, B] : [B, A]; if (S.size < 3 || (ki(a) && ki(b) && ki(a) !== ki(b))) return false;
+  let n = 0; S.forEach((x) => L.has(x) && n++); return n / S.size >= .8;
+}
 // 연수 하나와 공문 하나가 얼마나 맞나: 0 = 아님 ~ 1 (연수 이름이 공문 제목에 들어 있는 만큼)
 export function score(t, r) {
   if (!isDate(t.d) || !isDate(r.d) || r.d < add(t.d, -150) || r.d > add(t.e || t.d, 60)) return 0;   // 시작 다섯 달 전 ~ 끝나고 두 달
@@ -48,7 +53,7 @@ export function trainList(cards, marks, { ledgerKey, trainingOf, trainingByKey }
   for (const c of nc) { const d = isDate(c.date) ? c.date : isDate(c.end_date) ? c.end_date : '', gk = gkOf(c);
     out.push({ id: c.id, neis: true, t: String(c.title || '(이름 없음)').slice(0, 90), d, e: isDate(c.end_date) ? c.end_date : d, min: minutes(field(c, /이수 시간/)), host: String(field(c, /주관 기관/)).slice(0, 30), st: 'done', lab: '', gks: [], gk, tk: trainingOf(c), cs: [] }); }
   for (const c of tc) { if (c.kind === NEIS) continue;
-    const gk = gkOf(c), tk = trainingOf(c), to = out.filter((x) => x.neis && x.gk === gk), tt = to.length ? to : tk ? out.filter((x) => x.neis && x.tk === tk) : [];
+    const gk = gkOf(c), tk = trainingOf(c), to = out.filter((x) => x.neis && x.gk === gk), tt = to.length ? to : tk ? out.filter((x) => x.neis && x.tk === tk && sameName(x.t, trainingByKey(tk)?.name)) : [];
     if (tt.length) { tt.forEach((x) => x.cs.push(c)); continue; }
     const k = tk ? `t:${tk}` : `g:${gk}`; if (!groups.has(k)) groups.set(k, { tk, cs: [] }); groups.get(k).cs.push(c); }
   for (const [id, { tk, cs }] of groups) {
