@@ -68,6 +68,7 @@ a{color:inherit}
 .kc .tt > span{flex:1;min-width:0;padding-top:.2rem}
 .gstar{flex:none;width:2rem;height:2rem;margin:-.1rem 0 0 -.35rem;padding:0;border:0;background:transparent;font-size:1.25rem;line-height:1;color:#A39E95}
 .gstar:hover,.gstar.on{color:#E0A800}
+.geye{flex:none;width:2rem;height:2rem;margin:-.1rem -.35rem 0 auto;padding:0;border:0;background:transparent;color:#A39E95}.geye:hover{color:#3a3630}.geye svg{display:inline-block;vertical-align:middle}
 .kc .ex{display:none;margin-top:.45rem;padding-top:.45rem;border-top:1px dashed var(--line);font-size:.8rem;color:#4F565B}
 .kc.open .ex{display:block}
 .kc .ex .row{display:flex;gap:.4rem;margin:.15rem 0}
@@ -172,12 +173,21 @@ function enrich(rows) {
 }
 
 /* ---------- 화면 ---------- */
-let ALL = [], user = null, STARS = {};   // STARS = { 문서대장 줄 열쇠: 별표 단 시각 }
+let ALL = [], user = null, STARS = {}, HIDES = {}, DONES = {}, marked = false;   // STARS = { 문서대장 줄 열쇠: 별표 단 시각 } · HIDES = 숨긴 시각 (맥 앱 · 연구소와 같이 써요, DONES = 문서대장에서 이수로 고른 공문, 셋 중 하나만)
+const hid = x => !!HIDES[x.id] && !STARS[x.id] && !DONES[x.id];
+const EYE = (off) => `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/>${off ? '<path d="M4 4l16 16"/>' : ''}</svg>`;
+/* 예전에 이 기기에만 기억하던 숨김(F.hide = 번호+제목)을 한 번만 같이 쓰는 곳으로 옮겨요 */
+async function moveOldHides() {
+  if (DEMO || !marked || !ALL.length || !F.hide.length) return;
+  const old = F.hide, ks = ALL.filter(x => old.includes(x.no + x.t) && !STARS[x.id] && !HIDES[x.id]).map(x => x.id); F.hide = []; save();
+  if (ks.length) try { await setDoc(doc(db, 'ailab_meta', 'gongstar'), { hides: Object.fromEntries(ks.map(k => [k, Date.now()])), updatedAt: serverTimestamp() }, { merge: true }); } catch (err) { F.hide = old; save(); }
+}
 const curYear = String(new Date().getFullYear());
 function visible() {
   if (F.mine) return ALL.filter(x => STARS[x.id] && (!F.q || `${x.t} ${x.dept} ${x.no}`.includes(F.q)));   // 내 공문만: 숨긴 주제 · 갈래와 상관없이 별표는 모두
+  if (F.hid) return ALL.filter(x => hid(x) && (!F.q || `${x.t} ${x.dept} ${x.no}`.includes(F.q)));
   return ALL.filter(x => !x.tp.some(t => F.off.includes(t)) && (!F.cats.length || F.cats.includes(x.cat)) && (F.year === '전체' || x.d.startsWith(F.year))
-    && (!F.dept || /창의미래/.test(x.dept)) && !F.hide.includes(x.no + x.t) && (!F.q || `${x.t} ${x.dept} ${x.no}`.includes(F.q)));
+    && (!F.dept || /창의미래/.test(x.dept)) && !hid(x) && !F.hide.includes(x.no + x.t) && (!F.q || `${x.t} ${x.dept} ${x.no}`.includes(F.q)));
 }
 function draw() {
   if (!ALL.length && !DEMO) {
@@ -231,22 +241,22 @@ function filters() {
     <div class="frow"><b>📅 해 · 부서 · 찾기</b>${years.map(y => `<button class="chip ${F.year === y ? 'on' : ''}" data-year="${y}">${y}</button>`).join('')}
       <button class="chip ${F.dept ? 'on' : ''}" data-act="dept">창의미래교육과만</button>
       <input class="search" id="q" placeholder="제목 · 부서 · 번호 찾기" value="${esc(F.q)}" autocomplete="off">
-      ${F.hide.length ? `<button class="chip" data-act="unhide">숨긴 공문 ${F.hide.length}건 되돌리기</button>` : ''}
+      ${ALL.some(hid) || F.hid ? `<button class="chip ${F.hid ? 'on' : ''}" data-act="hidview">숨긴 공문 보기<small>${ALL.filter(hid).length}</small></button>` : ''}
       <button class="chip" data-act="csv" title="지금 보이는 공문을 갈래 · 주제 · 할 일 · 반복 · 별표와 함께 엑셀(CSV)로">📥 엑셀로 내려받기</button>
-      <span class="note">칩 · 숨김은 이 기기에 기억돼요</span></div>
+      <span class="note">칩은 이 기기에 기억돼요 · 별표와 숨김은 맥 앱 · 연구소와 같이 써요</span></div>
   </div>`;
 }
 function card(x, soon) {
   const sibs = x.sib.filter(y => y.d).sort(byDate);
   return `<article class="kc" style="--c:${x.c}" data-card="${esc(x.no + x.t)}">
-    <div class="tt"><button class="gstar ${STARS[x.id] ? 'on' : ''}" data-star="${esc(x.id)}" aria-pressed="${!!STARS[x.id]}" aria-label="${esc(x.t)} 별표" title="${STARS[x.id] ? '별표 빼기' : '내 공문으로 별표'}">${STARS[x.id] ? '★' : '☆'}</button><span>${soon ? `<b>${x.rep}월쯤</b> · ` : ''}${esc(soon ? x.t.replace(/20\d\d\s*(학년도|년도|년)?\s*/, '') : x.t)}</span></div>
-    <div class="cs"><span class="mc cat">${esc(x.cat)}</span>${x.tp.slice(0, 3).map(t => `<span class="mc">${esc(t)}</span>`).join('')}${x.rep ? `<span class="mc rep">매년 ${x.rep}월</span>` : x.sib.length ? '' : '<span class="mc new">처음</span>'}<span class="mc d">${soon ? `작년 ${esc(x.d.slice(5).replace('-', '/'))}` : esc(x.d.slice(2).replace(/-/g, '.'))}</span><span class="fit" title="나와 맞는 정도">${'●'.repeat(x.st)}</span></div>
+    <div class="tt"><button class="gstar ${STARS[x.id] ? 'on' : ''}" data-star="${esc(x.id)}" aria-pressed="${!!STARS[x.id]}" aria-label="${esc(x.t)} 별표" title="${STARS[x.id] ? '별표 빼기' : '내 공문으로 별표'}">${STARS[x.id] ? '★' : '☆'}</button><span>${soon ? `<b>${x.rep}월쯤</b> · ` : ''}${esc(soon ? x.t.replace(/20\d\d\s*(학년도|년도|년)?\s*/, '') : x.t)}</span><button class="geye" data-hide="${esc(x.id)}" aria-label="${esc(x.t)} ${hid(x) ? '다시 보이기' : '숨기기'}" title="${hid(x) ? '다시 보이기' : '숨기기'}">${EYE(!hid(x))}</button></div>
+    <div class="cs">${DONES[x.id] && !STARS[x.id] ? '<span class="mc new">이수</span>' : ''}<span class="mc cat">${esc(x.cat)}</span>${x.tp.slice(0, 3).map(t => `<span class="mc">${esc(t)}</span>`).join('')}${x.rep ? `<span class="mc rep">매년 ${x.rep}월</span>` : x.sib.length ? '' : '<span class="mc new">처음</span>'}<span class="mc d">${soon ? `작년 ${esc(x.d.slice(5).replace('-', '/'))}` : esc(x.d.slice(2).replace(/-/g, '.'))}</span><span class="fit" title="나와 맞는 정도">${'●'.repeat(x.st)}</span></div>
     <div class="ex">
       <div class="row"><b>할 일</b>${x.a}</div>
       <div class="row"><b>보낸 곳</b>${esc(x.dept) || '-'}</div>
       <div class="row"><b>공문번호</b>${esc(x.no) || '-'} ${x.kind ? `· ${esc(x.kind)}` : ''}</div>
       ${sibs.length ? `<div class="row"><b>다른 해</b><span>${sibs.slice(0, 4).map(y => `${esc(y.d)} ${esc(y.t)}`).join('<br>')}</span></div>` : ''}
-      <div class="acts"><button data-copy="${esc(x.t)}">제목 복사</button><button data-hide="${esc(x.no + x.t)}">이 공문 숨기기</button></div>
+      <div class="acts"><button data-copy="${esc(x.t)}">제목 복사</button></div>
     </div></article>`;
 }
 
@@ -259,10 +269,10 @@ document.addEventListener('click', async e => {
   if (b.dataset.star) {   // ★ 내 공문
     const k = b.dataset.star, on = !STARS[k];
     if (DEMO) { if (on) STARS[k] = 1; else delete STARS[k]; return draw(); }
-    try { await setDoc(doc(db, 'ailab_meta', 'gongstar'), { stars: { [k]: on ? Date.now() : deleteField() }, updatedAt: serverTimestamp() }, { merge: true }); } catch (err) { toast('별표를 저장하지 못했어요 (' + (err.code || err.message) + ')'); }
+    try { await setDoc(doc(db, 'ailab_meta', 'gongstar'), { stars: { [k]: on ? Date.now() : deleteField() }, ...(on ? { hides: { [k]: deleteField() }, dones: { [k]: deleteField() } } : {}), updatedAt: serverTimestamp() }, { merge: true }); } catch (err) { toast('별표를 저장하지 못했어요 (' + (err.code || err.message) + ')'); }
     return;
   }
-  if (b.dataset.act === 'mine') { F.mine = !F.mine; save(); return draw(); }
+  if (b.dataset.act === 'mine') { F.mine = !F.mine; F.hid = false; save(); return draw(); }
   if (b.dataset.off !== undefined) { const v = b.dataset.off; F.off = F.off.includes(v) ? F.off.filter(x => x !== v) : [...F.off, v]; save(); return draw(); }
   if (b.dataset.cat !== undefined) { const v = b.dataset.cat; F.cats = !v ? [] : F.cats.includes(v) ? F.cats.filter(x => x !== v) : [...F.cats, v]; save(); return draw(); }
   if (b.dataset.year) { F.year = b.dataset.year; save(); return draw(); }
@@ -274,10 +284,15 @@ document.addEventListener('click', async e => {
     const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' })), download: `공문레이더_${new Date().toISOString().slice(0, 10)}.csv` });
     a.click(); toast(`${rows.length - 1}건을 내려받았어요`); return;
   }
-  if (b.dataset.act === 'unhide') { F.hide = []; save(); toast('숨긴 공문을 되돌렸어요'); return draw(); }
+  if (b.dataset.act === 'hidview') { F.hid = !F.hid; F.mine = false; save(); return draw(); }
   if (b.dataset.more) { F.lim[b.dataset.more] = (F.lim[b.dataset.more] || 30) + 30; save(); return draw(); }
   if (b.dataset.copy) { try { await navigator.clipboard.writeText(b.dataset.copy); toast('제목을 복사했어요'); } catch (x) { toast('복사하지 못했어요'); } return; }
-  if (b.dataset.hide) { F.hide = [...F.hide, b.dataset.hide]; save(); toast('숨겼어요 · 위 칩에서 되돌릴 수 있어요'); return draw(); }
+  if (b.dataset.hide) {   // 🙈 숨기기 · 다시 보이기 (숨기면 별표는 빠져요)
+    const k = b.dataset.hide, on = !(HIDES[k] && !STARS[k] && !DONES[k]);
+    if (DEMO) { if (on) { HIDES[k] = 1; delete STARS[k]; } else delete HIDES[k]; return draw(); }
+    try { await setDoc(doc(db, 'ailab_meta', 'gongstar'), { hides: { [k]: on ? Date.now() : deleteField() }, ...(on ? { stars: { [k]: deleteField() }, dones: { [k]: deleteField() } } : {}), updatedAt: serverTimestamp() }, { merge: true }); toast(on ? '숨겼어요 · [숨긴 공문 보기]에서 되돌릴 수 있어요' : '다시 보여요'); } catch (err) { toast('숨기지 못했어요 (' + (err.code || err.message) + ')'); }
+    return;
+  }
   if (b.dataset.card !== undefined && !t.closest('.ex')) b.classList.toggle('open');
 });
 let qt; document.addEventListener('input', e => { if (e.target.id !== 'q') return; clearTimeout(qt); qt = setTimeout(() => { F.q = e.target.value.trim(); save(); const pos = e.target.selectionStart; draw(); const q = document.getElementById('q'); q.focus(); q.setSelectionRange(pos, pos); }, 250); });
@@ -298,14 +313,14 @@ if (DEMO) {
   onAuthStateChanged(auth, u => {
     if (unsub) { unsub(); unsub = null; }
     if (pinOff) { pinOff(); pinOff = null; } pin([]);
-    if (starOff) { starOff(); starOff = null; } STARS = {};
+    if (starOff) { starOff(); starOff = null; } STARS = {}; HIDES = {}; DONES = {}; marked = false;
     user = u;
     document.body.classList.toggle('guest', !u || !ADMIN_EMAILS.includes(u.email));   // 로그인 전에는 🔍 찾기 창을 숨겨요 (search.js)
     if (!u) return gate();
     if (!ADMIN_EMAILS.includes(u.email)) { signOut(auth); return gate('관리자 구글 계정으로 로그인해 주세요.'); }   // 다른 계정은 바로 나가요 (다른 앱 관리자 로그인이 막히지 않게)
     pinOff = onSnapshot(doc(db, 'ailab_meta', 'desk'), (d) => pin((d.data() || {}).pinned || []), () => {});
-    starOff = onSnapshot(doc(db, 'ailab_meta', 'gongstar'), s => { STARS = (s.exists() && s.data().stars) || {}; if (ALL.length) draw(); }, () => {});
-    unsub = onSnapshot(doc(db, 'ailab_meta', 'registry'), s => { ALL = enrich(Object.entries((s.exists() && s.data().rows) || {}).map(([k, r]) => ({ ...r, k }))); draw(); },
+    starOff = onSnapshot(doc(db, 'ailab_meta', 'gongstar'), s => { STARS = (s.exists() && s.data().stars) || {}; HIDES = (s.exists() && s.data().hides) || {}; DONES = (s.exists() && s.data().dones) || {}; marked = true; if (ALL.length) draw(); moveOldHides(); }, () => {});
+    unsub = onSnapshot(doc(db, 'ailab_meta', 'registry'), s => { ALL = enrich(Object.entries((s.exists() && s.data().rows) || {}).map(([k, r]) => ({ ...r, k }))); draw(); moveOldHides(); },
       err => gate(err.code === 'permission-denied' ? '이 계정으로는 볼 수 없어요. 관리자 구글 계정으로 로그인해 주세요.' : '불러오지 못했어요 (' + err.code + ')'));
   });
 }

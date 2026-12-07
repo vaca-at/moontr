@@ -12,6 +12,8 @@ const DOW = ['일', '월', '화', '수', '목', '금', '토'];
 const box = (cls, title, right, body) => `<section class="ob-box ${cls}"><div class="ob-h"><span>${title}</span>${right || ''}</div>${body}</section>`;
 // ★ 별표 단추: 누르면 내 공문에 넣고, 한 번 더 누르면 빼요 (r = { k 줄 열쇠, star, title })
 export const starBtn = (r) => `<button type="button" class="gstar ${r.star ? 'on' : ''}" data-act="star" data-v="${esc(r.k)}" aria-pressed="${!!r.star}" aria-label="${esc(r.title)} 별표" title="${r.star ? '별표 빼기' : '내 공문으로 별표'}">${r.star ? '★' : '☆'}</button>`;
+const EYE = (off) => `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/>${off ? '<path d="M4 4l16 16"/>' : ''}</svg>`;
+const hideBtn = (r) => `<button type="button" class="geye" data-act="ghide" data-v="${esc(r.k)}" aria-label="${esc(r.title)} ${r.hid ? '다시 보이기' : '숨기기'}" title="${r.hid ? '다시 보이기' : '숨기기'}">${EYE(!r.hid)}</button>`;
 const go = (href, label) => `<a class="ob-more" href="${href}">${label} →</a>`;
 
 // ---------- 첫 화면 ----------
@@ -111,7 +113,7 @@ function ledgerBox(D) {
 // ★ 내 공문 (2026-12-07): 왼쪽 = 별표 단 공문, 오른쪽 = 문서대장의 새 공문. ☆ 를 누르면 왼쪽으로 가요
 function gongBox(D) {
   const r = D.radar, g = D.gong;
-  const li = (x) => `<li>${starBtn(x)}<span>${esc(x.title)}<small>${esc(md(x.date))} · ${esc(x.dept)}</small></span></li>`;
+  const li = (x) => `<li>${starBtn(x)}<span>${esc(x.title)}<small>${esc(md(x.date))} · ${esc(x.dept)}</small></span>${hideBtn(x)}</li>`;
   return box('s7 ob-gong', '★ 내 공문', `<span class="mono">${g.mine.length}</span>`,
     `<div class="ob-g2">
       <div><h3>별표 단 공문</h3>${g.mine.length ? `<ul id="gongMine">${g.mine.map(li).join('')}</ul>` : '<p class="ob-calm">새 공문 앞의 ☆ 를 누르면 여기에 모여요.</p>'}</div>

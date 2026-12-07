@@ -186,7 +186,7 @@ function subscribe() {
   unsubs.push(onSnapshot(doc(db, dbPath('meta/usage')), (s) => { S.usage = s.exists() ? s.data() : null; render(); }, denied));
   unsubs.push(onSnapshot(doc(db, dbPath('meta/registry')), (s) => { S.registry = s.exists() ? s.data() : null; render(); }, denied));
   // ★ 내 공문: stars[문서대장 줄 열쇠(문서번호)] = 별표 단 시각. 문서대장을 다시 넣어도 별표가 남게 따로 둬요 (2026-12-07)
-  unsubs.push(onSnapshot(doc(db, dbPath('meta/gongstar')), (s) => { S.stars = (s.exists() && s.data().stars) || {}; render(); }, denied));
+  unsubs.push(onSnapshot(doc(db, dbPath('meta/gongstar')), (s) => { S.stars = (s.exists() && s.data().stars) || {}; S.hides = (s.exists() && s.data().hides) || {}; S.dones = (s.exists() && s.data().dones) || {}; render(); }, denied));
   // 연수 대장 '내 기록' (신청 · 선정 · 미선정 · 이수 · 불참 · 신청 안 함): marks[연수 묶음 열쇠] = { st, at }
   unsubs.push(onSnapshot(doc(db, dbPath('meta/ledger')), (s) => { S.ledger = s.exists() ? s.data() : {}; render(); }, denied));
   unsubs.push(onSnapshot(doc(db, dbPath('meta/desk')), (s) => { S.desk = s.exists() ? s.data() : {}; render(); creditFromLink(); }, denied));
@@ -519,7 +519,9 @@ function fillFurn() {
   const d = $('#furn'); if (!S.furn || !d) return;
   const f = furnitureOf(S.furn.room).find((x) => x[0] === S.furn.id); if (!f) { if (d.open) d.close(); return; }
   const ae = document.activeElement; if (ae && d.contains(ae) && ae.matches('textarea, input:not([type=checkbox]):not([type=date])')) { S.dirty = true; return; }
+  const at = `${S.furn.room}/${S.furn.id}`, y = d.dataset.at === at ? [d.scrollTop, d.querySelector('.furn-b')?.scrollTop || 0] : [0, 0]; d.dataset.at = at;   // 별표 · 이수 · 숨기기를 눌러도 보던 자리 그대로
   d.innerHTML = `<div class="furn-h"><b>${esc(roomName(S.furn.room))} · ${esc(f[1])}</b><button type="button" class="furn-x" data-act="furnclose" aria-label="닫기">✕</button></div><div class="furn-b room-body">${f[3]()}</div>`;
+  d.scrollTop = y[0]; d.querySelector('.furn-b').scrollTop = y[1];
   hydrateImages();
 }
 
@@ -1050,12 +1052,19 @@ function bossRoom() {
 // --- 문서대장: 업무관리시스템 문서등록대장 캡쳐를 AI 가 줄마다 옮긴 표 (ailab_meta/registry) ---
 // 관심 키워드가 들어간 공문, 연구소에 이미 넣은 공문(같은 공문번호)을 표시해요
 // 문서대장 줄 + 줄 열쇠 k + 별표 star
-const regRows = () => Object.entries(S.registry?.rows || {}).map(([k, r]) => ({ ...r, k, star: !!S.stars?.[k] }));
-const byNewest = (a, b) => String(b.date).localeCompare(String(a.date)) || Number(b.no) - Number(a.no);
-async function toggleStar(k) {
-  const on = !S.stars?.[k];
-  await setDoc(doc(db, dbPath('meta/gongstar')), { stars: { [k]: on ? Date.now() : deleteField() }, updatedAt: serverTimestamp() }, { merge: true });
+const regRows = () => Object.entries(S.registry?.rows || {}).map(([k, r]) => ({ ...r, k, star: !!S.stars?.[k], done: !!S.dones?.[k] && !S.stars?.[k], hid: !!S.hides?.[k] && !S.stars?.[k] && !S.dones?.[k] }));
+// 🙈 공문 숨기기 (2026-12-07): 맥 앱 · 레이더 · 첫 화면 · 문서대장이 같이 써요 (ailab_meta/gongstar.hides). 
+const EYE = (off) => `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/>${off ? '<path d="M4 4l16 16"/>' : ''}</svg>`;
+const hideBtn = (r) => `<button type="button" class="geye" data-act="ghide" data-v="${esc(r.k)}" aria-label="${esc(r.title)} ${r.hid ? '다시 보이기' : '숨기기'}" title="${r.hid ? '다시 보이기' : '숨기기'}">${EYE(!r.hid)}</button>`;
+// 🎓 이수 단추는 문서대장에만 있어요 (dones). 공문 하나는 ★ 별표(stars) · 이수(dones) · 숨김(hides) 중 하나만, 다시 누르면 그냥 목록으로
+const doneBtn = (r) => `<button type="button" class="gdone" data-act="gdone" data-v="${esc(r.k)}" aria-pressed="${!!r.done}" aria-label="${esc(r.title)} 이수" title="${r.done ? '이수 빼기' : '이수했어요'}">이수</button>`;
+async function markGong(k, kind) {
+  const r = regRows().find((x) => x.k === k); if (!r) return;
+  const on = !r[{ stars: 'star', dones: 'done', hides: 'hid' }[kind]];
+  await setDoc(doc(db, dbPath('meta/gongstar')), { ...Object.fromEntries(['stars', 'dones', 'hides'].map((x) => [x, { [k]: on && x === kind ? Date.now() : deleteField() }])), updatedAt: serverTimestamp() }, { merge: true });
+  if (kind === 'hides') toast(on ? '숨겼어요 · 문서대장의 [숨긴 공문]에서 되돌릴 수 있어요' : '다시 보여요');
 }
+const byNewest = (a, b) => String(b.date).localeCompare(String(a.date)) || Number(b.no) - Number(a.no);
 const REG_KEYS = ['AI', '인공지능', '디지털', '에듀테크', '바이브', '연수', '윤리', '인권', '독서', 'IB', '수업', '보안'];
 function registryView() {
   const all = regRows();
@@ -1063,18 +1072,20 @@ function registryView() {
   const got = new Set(S.captures.flatMap((c) => [c.name, ...(c.sources || []), ...(c.files || []).map((f) => f.name)]).map(docNo).filter(Boolean));
   const f = S.regf || {};
   const keyOf = (r) => REG_KEYS.filter((k) => new RegExp(k, 'i').test(r.title));
-  const rows = all.filter((r) => (!f.key || keyOf(r).includes(f.key)) && (!f.todo || !got.has(r.no)) && (!f.star || r.star) && (!f.q || `${r.title} ${r.dept} ${r.no}`.includes(f.q)))
+  const rows = all.filter((r) => (!f.key || keyOf(r).includes(f.key)) && (!f.todo || !got.has(r.no)) && (!f.star || r.star) && (!f.done || r.done) && !!f.hid === r.hid && (!f.q || `${r.title} ${r.dept} ${r.no}`.includes(f.q)))
     .sort(byNewest);
   const cnt = (k) => all.filter((r) => keyOf(r).includes(k)).length;
   return `<div class="reg-bar">
       <input id="regQ" placeholder="제목 · 부서 · 번호 찾기" value="${esc(f.q || '')}" autocomplete="off">
       <button class="chipbtn ${f.star ? 'on' : ''}" data-act="regstar">★ 내 공문만 <small>${all.filter((r) => r.star).length}</small></button>
+      <button class="chipbtn ${f.done ? 'on' : ''}" data-act="regdone">이수 <small>${all.filter((r) => r.done).length}</small></button>
+      <button class="chipbtn ${f.hid ? 'on' : ''}" data-act="reghid">숨긴 공문 <small>${all.filter((r) => r.hid).length}</small></button>
       <button class="chipbtn ${f.todo ? 'on' : ''}" data-act="regtodo">안 받은 것만</button>
       ${REG_KEYS.filter(cnt).map((k) => `<button class="chipbtn ${f.key === k ? 'on' : ''}" data-act="regkey" data-v="${esc(k)}">${esc(k)} <small>${cnt(k)}</small></button>`).join('')}
     </div>
     <p class="note">${all.length}건 · 보이는 것 ${rows.length}건 · ✓ = 연구소에 이미 넣은 공문 (파일 이름의 공문번호로 맞춰요)</p>
-    <div class="ledger"><table><thead><tr><th><span class="sr">별표</span></th><th>번호</th><th>날짜</th><th>제목</th><th>보낸 곳</th><th>키워드</th><th>넣음</th></tr></thead><tbody>
-    ${rows.map((r) => `<tr><td>${starBtn(r)}</td><td class="n">${esc(r.no)}</td><td class="d">${esc(r.date ? fmtDate(r.date) : '')}</td><td>${esc(r.title)}</td><td>${esc(r.dept)}</td><td><div class="docs">${keyOf(r).map((k) => `<span class="kw">${esc(k)}</span>`).join('')}</div></td><td>${got.has(r.no) ? '<span class="lst done">✓</span>' : ''}</td></tr>`).join('')}
+    <div class="ledger"><table><thead><tr><th><span class="sr">별표 · 이수 · 숨기기</span></th><th>번호</th><th>날짜</th><th>제목</th><th>보낸 곳</th><th>키워드</th><th>넣음</th></tr></thead><tbody>
+    ${rows.map((r) => `<tr${r.done ? ' class="my-done"' : ''}><td><div class="gacts">${starBtn(r)}${doneBtn(r)}${hideBtn(r)}</div></td><td class="n">${esc(r.no)}</td><td class="d">${esc(r.date ? fmtDate(r.date) : '')}</td><td>${esc(r.title)}</td><td>${esc(r.dept)}</td><td><div class="docs">${keyOf(r).map((k) => `<span class="kw">${esc(k)}</span>`).join('')}</div></td><td>${got.has(r.no) ? '<span class="lst done">✓</span>' : ''}</td></tr>`).join('')}
     </tbody></table></div>`;
 }
 
@@ -1156,6 +1167,8 @@ function ledgerRows() {
   for (const c of cardsIn('train')) { const k = key(c.title) || String(c.title || c.id).slice(0, 20); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(c); }
   const today = todayStr();
   const marks = S.ledger?.marks || {};
+  // 나이스에 등록된 연수는 무조건 이수 (2026-12-07 문쌤). 같은 연수의 안내 · 대상자 카드 줄도 이수로 봐요 (맥 앱 mytrain.js 와 같은 규칙)
+  const neisTk = new Set(cardsIn('train').filter((c) => c.kind === '나이스 등록').map(trainingOf).filter(Boolean));
   const rows = [...groups.entries()].map(([gk, g]) => {
     const kinds = g.map((c) => c.kind || '자료'), title = g.map((c) => c.title || '').sort((a, b) => a.length - b.length)[0];
     const d = g.map((c) => c.date).filter(isDate).sort()[0] || '', e = g.map((c) => c.end_date || c.date).filter(isDate).sort().pop() || '';
@@ -1164,9 +1177,10 @@ function ledgerRows() {
     const st = kinds.includes('이수증') ? ['done', '이수'] : kinds.some((k) => /대상자/.test(k)) ? (/아님/.test(mine) ? ['no', '대상 아님'] : e >= today ? ['go', '대상 · 진행 중'] : ['go', '대상 · 끝남']) : kinds.some((k) => /신청/.test(k)) ? ['apply', '신청함'] : ['no', '안내만'];
     let todo = st[1] === '대상 · 끝남' ? '이수증 넣기' : st[1] === '대상 · 진행 중' ? `${fmtDate(e)} 끝` : st[0] === 'apply' ? '결과 적기' : st[1] === '안내만' && d >= today ? '신청할지 정하기' : '';
     // 선생님이 고른 '내 기록'이 있으면 그걸 먼저 (이수증 카드가 있으면 '이수'는 저절로)
-    const my = marks[gk]?.st || '', badge = my && !(kinds.includes('이수증') && ['apply', 'pass'].includes(my)) ? MY_BADGE[my] : st;
+    const neis = kinds.includes('나이스 등록') || g.some((c) => neisTk.has(trainingOf(c)));
+    const my = neis ? 'done' : marks[gk]?.st || '', badge = my && !(kinds.includes('이수증') && ['apply', 'pass'].includes(my)) ? MY_BADGE[my] : st;
     if (my) todo = my === 'apply' ? '결과 나오면 고르기' : my === 'pass' ? (e && e >= today ? `${fmtDate(e)} 끝` : kinds.includes('이수증') ? '' : '이수증 넣기 · 이수/불참 고르기') : '';
-    return { gk, g, title, d, e, hours, st: badge, auto: st, my, kinds, todo };
+    return { gk, g, title, d, e, hours, st: badge, auto: st, my, neis, kinds, todo };
   }).sort((a, b) => (a.d || '9').localeCompare(b.d || '9'));
   return rows;
 }
@@ -1185,7 +1199,7 @@ function ledgerView() {
   const md = (x) => (x ? `${+x.slice(5, 7)}.${+x.slice(8, 10)}` : '');
   const cnt = (v) => rows.filter((r) => r.my === v).length, neis = neisSum();
   const sum = [['apply', '신청 · 결과 기다림'], ['pass', '선정'], ['fail', '미선정'], ['done', '이수'], ['absent', '불참']].map(([v, t]) => [t, v === 'done' ? rows.filter((r) => r.my === 'done' || (!r.my && r.auto[0] === 'done')).length : cnt(v)]).filter(([, n]) => n);
-  const pick = (r) => `<select class="my-st" data-act="ledgerst" data-k="${esc(r.gk)}">${MY_ST.map(([v, t]) => `<option value="${v}" ${v === r.my ? 'selected' : ''}>${v ? t : `${t} (${r.auto[1]})`}</option>`).join('')}</select>`;
+  const pick = (r) => r.neis ? '🎓 나이스 이수' : `<select class="my-st" data-act="ledgerst" data-k="${esc(r.gk)}">${MY_ST.map(([v, t]) => `<option value="${v}" ${v === r.my ? 'selected' : ''}>${v ? t : `${t} (${r.auto[1]})`}</option>`).join('')}</select>`;
   return `<p class="note">에듀파인 문서등록대장처럼 한 줄에 연수 하나예요. 같은 연수의 안내 · 대상자 · 이수증 카드는 한 줄로 묶여요. 자료 이름을 누르면 그 카드가 열려요.<br>
       <b>내 기록</b>에서 신청했는지 · 선정됐는지 · 이수했는지 · 불참했는지 골라 두면 상태와 남은 일이 따라 바뀌어요. '자동'은 카드로 짐작한 상태예요.</p>
     ${sum.length ? `<p class="ledger-sum">${sum.map(([t, n]) => `<span>${esc(t)} <b>${n}</b></span>`).join('')}${neis ? `<span>나이스 ${neis.y}학년도 ${neis.n}건 <b>${neis.t}</b></span>` : ''}</p>` : ''}
@@ -1334,7 +1348,7 @@ function dashData() {
   const all = urgentAll(), shown = all.filter((x) => !notMine().includes(x.k));
   const lr = ledgerRows();
   // 공문 레이더: 문서대장 줄의 제목만 보고 셉니다 (자세한 분류는 radar/)
-  const reg = regRows().sort(byNewest), r14 = reg.filter((r) => isDate(r.date) && r.date >= dayAdd(today, -13));
+  const reg = regRows().sort(byNewest), r14 = reg.filter((r) => !r.hid && isDate(r.date) && r.date >= dayAdd(today, -13));
   const kit = kitData();
   const weekAgo = Date.now() - 7 * 864e5;
   return {
@@ -1346,7 +1360,7 @@ function dashData() {
       proj: left != null && expDays != null && expDays >= 0 ? Math.max(0, left - (week / 7) * expDays) : null },
     coverage: S.registry ? regCoverage() : [],
     ledger: { n: lr.length, neis: neisSum(), sum: ledgerSum(lr), todo: lr.filter((r) => r.todo) },
-    gong: { mine: reg.filter((r) => r.star), rest: reg.filter((r) => !r.star).slice(0, 40) },
+    gong: { mine: reg.filter((r) => r.star), rest: reg.filter((r) => !r.star && !r.hid && !r.done).slice(0, 40) },
     radar: { total: reg.length, n14: r14.length, last: reg.map((r) => r.date).filter(isDate).sort().pop() || '', apply: r14.filter((r) => /신청|모집|공모|선발|참가/.test(r.title)).map((r) => r.title), submit: r14.filter((r) => /제출|보고|조사|회신|점검/.test(r.title)).map((r) => r.title) },
     kit: { rows: kit.groups.map((g) => ({ key: g.key, name: g.name, pads: g.pads.length, files: g.files.length, links: g.links.length })), pads: kit.pads, files: kit.files },
     intake: { reading: S.uploading.size + S.captures.filter((c) => c.status === 'reading').length, review: S.cards.filter((c) => c.status === 'review').length,
@@ -2548,8 +2562,12 @@ document.addEventListener('click', async (e) => {
       }
       case 'furnclose': $('#furn').close(); break;
       case 'regkey': S.regf = { ...S.regf, key: S.regf?.key === b.dataset.v ? '' : b.dataset.v }; render(); break;
-      case 'star': await toggleStar(b.dataset.v); break;
-      case 'regstar': S.regf = { ...S.regf, star: !S.regf?.star }; render(); break;
+      case 'star': await markGong(b.dataset.v, 'stars'); break;
+      case 'regstar': S.regf = { ...S.regf, star: !S.regf?.star, hid: false, done: false }; render(); break;
+      case 'reghid': S.regf = { ...S.regf, hid: !S.regf?.hid, star: false, done: false }; render(); break;
+      case 'ghide': await markGong(b.dataset.v, 'hides'); break;
+      case 'gdone': await markGong(b.dataset.v, 'dones'); break;
+      case 'regdone': S.regf = { ...S.regf, done: !S.regf?.done, star: false, hid: false }; render(); break;
       case 'regtodo': S.regf = { ...S.regf, todo: !S.regf?.todo }; render(); break;
       case 'notMine': hideNotMine(b.dataset.k); break;
       case 'notMineReset': saveDesk({ notMine: [] }); break;
