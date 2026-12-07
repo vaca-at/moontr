@@ -2,12 +2,12 @@
    · MaumCards.can(kind)            카드로 만드는 검사인지 (힘든 마음이 드러나는 검사는 빼요)
    · MaumCards.info(r, T)           결과 하나 → 카드 글
    · MaumCards.summary(list, T)     결과 여러 개(2~6) → 종합 카드 글
-   · MaumCards.draw(canvas, 글, 모양, 배율)   모양: scene(마음 풍경) · poster(종이 포스터) · block(3D 길)
+   · MaumCards.draw(canvas, 글, 모양, 배율)   모양: scene(마음 풍경) · poster(종이 포스터) · block(3D 길) + cards2.js 의 figure · snack · student · tarot
    카드에는 캐릭터 · 결과만 넣어요. 닉네임은 넣지 않아요 (2026-12-07 문쌤). 일기 · 기록 · 점수는 넣지 않아요. */
 (function (root) {
   'use strict';
   const W = 318, H = 566, SITE = 'moontr.site/maum', URL_ = 'https://moontr.site/maum/';
-  const STYLES = [['scene', '마음 풍경'], ['poster', '종이 포스터'], ['block', '3D 길']];
+  const STYLES = [['scene', '마음 풍경'], ['poster', '종이 포스터'], ['block', '3D 길'], ...(root.MaumToy ? root.MaumToy.STYLES : [])];
   const HIDE = ['stress', 'energy', 'parentconf', 'parentteen', 'careerblock'];
   // 색 8벌: 하늘 3 · 해 · 해무리 · 언덕 3 · 길 · 글자 | 포스터(바탕 · 언덕 · 길 · 잎 1 · 잎 2 · 글자) | 3D(바탕 · 글자) | 나무 색 · 소품
   const TH = [
@@ -100,7 +100,9 @@
     const [me, qr] = await Promise.all([img(style === 'block' ? `/maum/card/b${c.theme}.webp` : '/maum/card/me.webp'), img('/maum/card/qr.png'), document.fonts ? document.fonts.load('40px UNZ', c.name) : 0]);
     cv.width = W * k; cv.height = H * k; const g = cv.getContext('2d'); g.setTransform(k, 0, 0, k, 0, 0); g.lineCap = 'round';
     const who = '나는', own = '나의 ';
-    if (style === 'poster') {
+    const toy = root.MaumToy && root.MaumToy.has(style);
+    if (toy) root.MaumToy.draw(g, me, c, style);
+    else if (style === 'poster') {
       poster(g, t, sum); const w = sum ? 146 : 178; g.drawImage(me, sum ? 86 : 78, sum ? 166 : 250, w, w * 4 / 3); const I = t.po[5];
       if (c.code) { if ('letterSpacing' in g) g.letterSpacing = '-5px'; text(g, c.code, 18, 10, 282, 98, 900, I, { lh: .95 }); if ('letterSpacing' in g) g.letterSpacing = '0px'; const y = text(g, c.name, 20, 106, 278, 40, 400, I, { unz: 1, lh: 1.15 }); text(g, own + c.test, 21, y + 2, 278, 13.5, 600, I); }
       else { text(g, own + (sum ? '종합 마음 카드' : c.test), 20, 20, 278, 14, 700, I); const y = text(g, c.name, 20, 44, 278, sum ? 46 : 50, 400, I, { unz: 1, max: sum ? 1 : 2, lh: 1.08 }); if (c.line) text(g, c.line, 20, y + 6, 278, 14, 600, I, { max: 3, lh: 1.4 }); }
@@ -111,7 +113,7 @@
       text(g, who, 20, 22, 160, 14, 700, I); text(g, c.code || c.test, 298, c.code ? 17 : 23, 130, c.code ? 22 : 12.5, 700, I, { right: 1 });
       const y = text(g, c.name, 20, 44, 278, 36, 400, I, { unz: 1, max: 2, lh: 1.1 }); if (c.line) text(g, c.line, 20, y + 3, 278, 13, 500, I, { max: 3, lh: 1.4 });
     }
-    if (sum) { const rows = Math.ceil(c.chips.length / 2), y0 = 472 - rows * 44 + 6; c.chips.forEach(([a, b], i) => { const x = 14 + (i % 2) * 148, y = y0 + (i >> 1) * 44; g.fillStyle = '#FFFDF8'; g.beginPath(); if (g.roundRect) g.roundRect(x, y, 142, 38, style === 'poster' ? 2 : 9); else g.rect(x, y, 142, 38); g.fill(); text(g, a, x + 10, y + 5, 122, 10, 500, '#4A4F57'); text(g, b, x + 10, y + 18, 122, 14, 700, '#1B1A22'); }); }
+    if (sum && !toy) { const rows = Math.ceil(c.chips.length / 2), y0 = 472 - rows * 44 + 6; c.chips.forEach(([a, b], i) => { const x = 14 + (i % 2) * 148, y = y0 + (i >> 1) * 44; g.fillStyle = '#FFFDF8'; g.beginPath(); if (g.roundRect) g.roundRect(x, y, 142, 38, style === 'poster' ? 2 : 9); else g.rect(x, y, 142, 38); g.fill(); text(g, a, x + 10, y + 5, 122, 10, 500, '#4A4F57'); text(g, b, x + 10, y + 18, 122, 14, 700, '#1B1A22'); }); }
     box(g, 0, H - 84, W, 84, style === 'poster' ? '#F7F2E8' : '#FFFDF8');
     text(g, '너는 어떤 사람이야?', 20, H - 71, 210, 16, 800, '#1B1A22'); text(g, '너도 테스트해 봐', 20, H - 48, 210, 12.5, 400, '#4A4F57'); text(g, '마음한편 ' + SITE, 20, H - 30, 210, 12.5, 700, '#B4432C');
     g.imageSmoothingEnabled = false; g.drawImage(qr, W - 74, H - 73, 62, 62); g.imageSmoothingEnabled = true;
