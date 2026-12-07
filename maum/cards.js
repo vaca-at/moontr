@@ -2,8 +2,8 @@
    · MaumCards.can(kind)            카드로 만드는 검사인지 (힘든 마음이 드러나는 검사는 빼요)
    · MaumCards.info(r, T)           결과 하나 → 카드 글
    · MaumCards.summary(list, T)     결과 여러 개(2~6) → 종합 카드 글
-   · MaumCards.draw(canvas, 글, 모양, 별명)   모양: scene(마음 풍경) · poster(종이 포스터) · block(3D 길)
-   카드에는 별명 · 캐릭터 · 결과만 넣어요. 일기 · 기록 · 점수는 넣지 않아요. */
+   · MaumCards.draw(canvas, 글, 모양, 배율)   모양: scene(마음 풍경) · poster(종이 포스터) · block(3D 길)
+   카드에는 캐릭터 · 결과만 넣어요. 닉네임은 넣지 않아요 (2026-12-07 문쌤). 일기 · 기록 · 점수는 넣지 않아요. */
 (function (root) {
   'use strict';
   const W = 318, H = 566, SITE = 'moontr.site/maum', URL_ = 'https://moontr.site/maum/';
@@ -95,11 +95,11 @@
     g.fillStyle = color; g.textBaseline = 'top'; g.textAlign = o.right ? 'right' : 'left';
     const lh = z * (o.lh || 1.35); L.slice(0, max).forEach((l, i) => g.fillText(l, x, y + i * lh)); return y + Math.min(L.length, max) * lh;
   }
-  async function draw(cv, c, style, nick, k) {
-    k = k || 4; const t = TH[c.theme], sum = c.chips.length > 0, T = root.MaumTests;
+  async function draw(cv, c, style, k) {
+    k = k || 4; const t = TH[c.theme], sum = c.chips.length > 0;
     const [me, qr] = await Promise.all([img(style === 'block' ? `/maum/card/b${c.theme}.webp` : '/maum/card/me.webp'), img('/maum/card/qr.png'), document.fonts ? document.fonts.load('40px UNZ', c.name) : 0]);
     cv.width = W * k; cv.height = H * k; const g = cv.getContext('2d'); g.setTransform(k, 0, 0, k, 0, 0); g.lineCap = 'round';
-    const who = nick ? T.josa(nick, '은', '는') : '나는', own = nick ? nick + '의 ' : '나의 ';
+    const who = '나는', own = '나의 ';
     if (style === 'poster') {
       poster(g, t, sum); const w = sum ? 146 : 178; g.drawImage(me, sum ? 86 : 78, sum ? 166 : 250, w, w * 4 / 3); const I = t.po[5];
       if (c.code) { if ('letterSpacing' in g) g.letterSpacing = '-5px'; text(g, c.code, 18, 10, 282, 98, 900, I, { lh: .95 }); if ('letterSpacing' in g) g.letterSpacing = '0px'; const y = text(g, c.name, 20, 106, 278, 40, 400, I, { unz: 1, lh: 1.15 }); text(g, own + c.test, 21, y + 2, 278, 13.5, 600, I); }
