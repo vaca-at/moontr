@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>똑똑한판 관리자</title>
+<link rel="icon" href="/admin/app-dice.jpg">
+<!-- 똑똑한판(아이폰 앱) 상세 대시보드 (2026-12-07)
+     앱은 우리 서버로 아무것도 보내지 않아요 → 애플이 주는 숫자만 보여요
+     · 다운로드: 함수 iinoteStats (firebase/iinote-pulse, IOS_APPS 에 6840938826) — 아침 9시 반에 모아요
+     · 별점 · 지금 버전: 애플 공개 주소 itunes.apple.com/lookup -->
+<style>
+:root{--ink:#26221E;--sub:#7A736B;--line:#E9E3DA;--bg:#F7F4EE;--card:#fff;--blue:#2F7BD9;--green:#2E9E5B;--red:#D2402F}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,'Apple SD Gothic Neo','Malgun Gothic',sans-serif;line-height:1.55;word-break:keep-all}
+main{max-width:980px;margin:0 auto;padding:24px 18px 60px}
+header{display:flex;align-items:center;gap:14px;margin-bottom:18px;flex-wrap:wrap}
+header img{width:60px;height:60px;border-radius:14px}
+h1{font-size:22px;margin:0}
+header p{margin:2px 0 0;color:var(--sub);font-size:14px}
+header .r{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap}
+button,.b{font:inherit;font-size:14px;border:1px solid var(--line);background:#fff;color:var(--ink);border-radius:9px;padding:8px 13px;cursor:pointer;text-decoration:none}
+button:hover,.b:hover{border-color:#CFC6B8}
+button:disabled{opacity:.5;cursor:default}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px;margin-bottom:14px}
+.card h2{font-size:16px;margin:0 0 12px}
+.card h2 small{font-weight:400;color:var(--sub);font-size:13px;margin-left:6px}
+.kv{display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:14px}
+.kv small{display:block;color:var(--sub);font-size:13px}
+.kv b{font-size:26px;font-variant-numeric:tabular-nums;line-height:1.3}
+.kv span{display:block;color:var(--sub);font-size:12px}
+.kv .s b{font-size:18px}
+svg{display:block;width:100%;height:auto}
+svg text{font-size:11px;fill:var(--sub)}
+table{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums}
+th,td{padding:7px 8px;border-bottom:1px solid var(--line);text-align:right}
+th:first-child,td:first-child{text-align:left}
+th{color:var(--sub);font-weight:500;font-size:13px}
+.msg{color:var(--sub);font-size:14px;margin:0}
+.links{display:flex;gap:8px;flex-wrap:wrap}
+#login{text-align:center;padding:60px 18px}
+#err{color:var(--red);min-height:1.5em;font-size:14px}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <img src="/admin/app-dice.jpg" alt="">
+    <div><h1>똑똑한판</h1><p>AI 똑봇과 함께하는 두뇌 놀이 20가지 · 아이폰 · 아이패드</p></div>
+    <div class="r" id="acts" hidden><button type="button" id="again">지금 다시 모으기</button></div>
+  </header>
+  <section class="card" id="login" hidden>
+    <p>관리자만 볼 수 있어요.</p>
+    <button type="button" id="glogin">G 구글 계정으로 로그인</button>
+    <p id="err"></p>
+  </section>
+  <div id="body" hidden>
+    <section class="card"><h2>앱스토어 상태 <small>우리나라 앱스토어</small></h2><div id="store"><p class="msg">불러오는 중...</p></div></section>
+    <section class="card"><h2>다운로드 <small id="when"></small></h2><div id="nums"><p class="msg">불러오는 중...</p></div></section>
+    <section class="card" id="chartBox" hidden><h2>30일 다운로드 <small>하루에 새로 받은 수</small></h2><div id="chart"></div></section>
+    <section class="card" id="dayBox" hidden><h2>날짜별 <small>최근 14일</small></h2><table><thead><tr><th>날짜</th><th>새로 받기</th><th>다시 받기</th><th>업데이트</th></tr></thead><tbody id="days"></tbody></table></section>
+    <section class="card"><h2>바로 열기</h2><div class="links">
+      <a class="b" href="https://apps.apple.com/kr/app/id6840938826" target="_blank" rel="noopener">앱스토어 ↗</a>
+      <a class="b" href="https://appstoreconnect.apple.com/apps/6840938826/distribution" target="_blank" rel="noopener">App Store Connect ↗</a>
+      <a class="b" href="/dice/privacy.html" target="_blank" rel="noopener">개인정보 처리방침 ↗</a>
+    </div></section>
+    <section class="card"><h2>여기서 볼 수 없는 것</h2><p class="msg">누가 어떤 놀이를 몇 판 했는지는 보이지 않아요. 이 앱은 놀이 기록을 쓰는 사람의 기기에만 두고 우리 서버로 보내지 않아요.</p></section>
+  </div>
+</main>
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import { getAuth, onAuthStateChanged, signOut, GoogleAuthProvider, signInWithPopup } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+const auth = getAuth(initializeApp({ apiKey:"AIzaSyA3CxawUPIfGeBWyffsNbCSM3ymjKHLH6o", authDomain:"moon-d528d.firebaseapp.com", projectId:"moon-d528d", storageBucket:"moon-d528d.firebasestorage.app", messagingSenderId:"126636401536", appId:"1:126636401536:web:25b8a8296ec42b86f99765" }));
+const ADMIN_EMAILS = ['anstjsdud@sen.go.kr', 'bellachord@gmail.com'];
+const isAdminEmail = e => ADMIN_EMAILS.includes(String(e || '').toLowerCase());
+const ID = '6840938826', STATS = 'https://asia-northeast3-iinote.cloudfunctions.net/iinoteStats';
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
+const n = v => v == null ? '–' : Number(v).toLocaleString();
+const ymd = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const md = k => `${+k.slice(5, 7)}월 ${+k.slice(8)}일`;
+const keys = (count, end) => Array.from({ length: count }, (_, i) => { const d = new Date(end + 'T00:00:00'); d.setDate(d.getDate() - (count - 1 - i)); return ymd(d); });
+const cell = (t, v, s = '', c = '') => `<div class="${c}"><small>${t}</small><b>${v}</b><span>${s}</span></div>`;
+
+/* 별점 · 지금 버전: 애플 공개 주소 (로그인 없이, JSONP) */
+function lookup(){
+  window.diceLookup = j => {
+    const a = j.results?.[0];
+    $('#store').innerHTML = a ? `<div class="kv">
+      ${cell('상태', '판매 중', '', 's')}
+      ${cell('지금 버전', esc(a.version), `${md(ymd(new Date(a.currentVersionReleaseDate)))}에 나옴`, 's')}
+      ${cell('별점', a.userRatingCount ? a.averageUserRating.toFixed(1) : '아직 없어요', a.userRatingCount ? `${n(a.userRatingCount)}명` : '', 's')}
+      ${cell('크기', Math.round(a.fileSizeBytes / 1e6) + 'MB', '', 's')}</div>`
+      : '<p class="msg">아직 우리나라 앱스토어에서 찾을 수 없어요. 판매를 켠 뒤 보이기까지 하루쯤 걸릴 수 있어요. 자세한 상태는 App Store Connect 에서 봐요.</p>';
+  };
+  const s = document.createElement('script');
+  s.src = `https://itunes.apple.com/lookup?id=${ID}&country=kr&callback=diceLookup&t=${Date.now()}`;
+  s.onerror = () => { $('#store').innerHTML = '<p class="msg">앱스토어 정보를 읽지 못했어요.</p>'; };
+  document.head.appendChild(s);
+}
+/* 다운로드: 통계 함수 */
+async function load(refresh){
+  $('#again').disabled = true; $('#again').textContent = refresh ? '모으는 중...' : '지금 다시 모으기';
+  try {
+    const r = await fetch(STATS + (refresh ? '?refresh=1' : ''), { headers:{ Authorization:'Bearer ' + await auth.currentUser.getIdToken() }, cache:'no-store' });
+    if (!r.ok) throw new Error(r.status === 403 ? '이 관리자 계정으로는 다운로드 숫자를 볼 수 없어요. 다른 관리자 구글 계정으로 로그인해 주세요.' : '통계 서버가 답하지 않아요 (' + r.status + ')');
+    draw(await r.json());
+  } catch (e){ $('#nums').innerHTML = `<p class="msg">${esc(e.message === 'Failed to fetch' ? '통계 서버에 닿지 못했어요' : e.message)}</p>`; }
+  $('#again').disabled = false; $('#again').textContent = '지금 다시 모으기';
+}
+function draw({ store = {}, run }){
+  const D = {}; Object.keys(store).sort().forEach(k => { const o = store[k].ios?.apps?.[ID]; if (o && !o.error) D[k] = o; });
+  const ks = Object.keys(D), at = run?.at ? new Date(run.at) : null;
+  $('#when').textContent = at ? `${md(ymd(at))} ${at.getHours()}시 ${at.getMinutes()}분에 모음` : '';
+  $('#chartBox').hidden = $('#dayBox').hidden = !ks.length;
+  if (!ks.length){ $('#nums').innerHTML = '<p class="msg">아직 모은 숫자가 없어요. 통계 함수에 이 앱을 넣어 올린 뒤부터 나와요. 애플 보고서는 하루 이틀 늦게 와요.</p>'; return; }
+  const last = ks[ks.length - 1], sum = (f, l) => l.reduce((s, k) => s + (D[k]?.[f] || 0), 0);
+  $('#nums').innerHTML = `<div class="kv">${cell('하루', n(D[last].downloads), md(last))}${cell('7일', n(sum('downloads', keys(7, last))), `${md(last)}까지`)}${cell('누적', n(sum('downloads', ks)), '최근 90일 안')}${cell('다시 받기', n(sum('redownloads', ks)), '지웠다가 다시')}${cell('업데이트', n(sum('updates', ks)), '새 버전으로')}</div>`;
+  const K = keys(30, last), V = K.map(k => D[k]?.downloads || 0), max = Math.max(4, ...V), W = 900, H = 200, L = 34, B = 22, T = 10, w = (W - L) / 30, y = v => T + (H - T - B) * (1 - v / max);
+  $('#chart').innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="30일 다운로드 막대 그래프">${[0, .5, 1].map(f => `<line x1="${L}" x2="${W}" y1="${y(max * f)}" y2="${y(max * f)}" stroke="#E9E3DA"/><text x="${L - 6}" y="${y(max * f) + 4}" text-anchor="end">${Math.round(max * f)}</text>`).join('')}
+    ${K.map((k, i) => `<g><title>${md(k)} · ${V[i]}</title><rect x="${L + i * w}" y="${T}" width="${w}" height="${H - T - B}" fill="transparent"/>${V[i] ? `<rect x="${L + i * w + w * .15}" y="${y(V[i])}" width="${w * .7}" height="${y(0) - y(V[i])}" rx="3" fill="#2F7BD9"/>` : ''}${(29 - i) % 5 === 0 ? `<text x="${L + i * w + w / 2}" y="${H - 5}" text-anchor="middle">${+k.slice(5, 7)}/${+k.slice(8)}</text>` : ''}</g>`).join('')}</svg>`;
+  $('#days').innerHTML = keys(14, last).reverse().filter(k => D[k]).map(k => `<tr><td>${md(k)}</td><td>${n(D[k].downloads)}</td><td>${n(D[k].redownloads)}</td><td>${n(D[k].updates)}</td></tr>`).join('');
+}
+onAuthStateChanged(auth, u => {
+  const ok = !!u && isAdminEmail(u.email);
+  $('#login').hidden = ok; $('#body').hidden = $('#acts').hidden = !ok;
+  if (ok){ lookup(); load(); }
+  else if (u){ $('#err').textContent = '관리자 계정이 아니라서 로그아웃했어요.'; signOut(auth).catch(() => {}); }
+});
+$('#again').onclick = () => load(true);
+$('#glogin').onclick = async () => {
+  $('#err').textContent = '';
+  const p = new GoogleAuthProvider(); p.setCustomParameters({ prompt:'select_account' });
+  try { await signInWithPopup(auth, p); }
+  catch (e){ if (!/popup-closed|cancelled-popup/.test(e.code || '')) $('#err').textContent = e.code === 'auth/popup-blocked' ? '팝업이 막혔어요. 팝업을 허용해 주세요' : '구글 로그인을 하지 못했어요'; }
+};
+</script>
+<script src="/refresh.js" defer></script>
+</body>
+</html>
