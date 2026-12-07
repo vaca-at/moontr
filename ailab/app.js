@@ -10,6 +10,7 @@ import { getFunctions, httpsCallable } from 'https://www.gstatic.com/firebasejs/
 import { APP_NAME, ROOMS, FLOORS } from './rooms.js';
 import { BOOKS, BOOKS_TITLE, VIDEOS } from './books.js';   // 지도안 연구실 책꽂이 · 자료집 (2026-12-03)
 import { dashView, kitView, kitFilter, starBtn } from './dash.js';   // 🛰 첫 화면 · 📁 연수 자료함 (2026-12-03)
+import { CLUBS, clubOf, isDrive } from './clubs.js';   // 📁 교사연구회 폴더 (2026-12-07)
 import { trainingByKey, trainingOf, KIT_ROOMS, KIT_ALWAYS, padletBoard, ledgerKey } from './trainings.js';
 
 const REGION = 'asia-northeast3';
@@ -186,6 +187,7 @@ function subscribe() {
   unsubs.push(onSnapshot(doc(db, dbPath('meta/usage')), (s) => { S.usage = s.exists() ? s.data() : null; render(); }, denied));
   unsubs.push(onSnapshot(doc(db, dbPath('meta/registry')), (s) => { S.registry = s.exists() ? s.data() : null; render(); }, denied));
   // ★ 내 공문: stars[문서대장 줄 열쇠(문서번호)] = 별표 단 시각. 문서대장을 다시 넣어도 별표가 남게 따로 둬요 (2026-12-07)
+  unsubs.push(onSnapshot(doc(db, dbPath('meta/folders')), (s) => { S.drive = (s.exists() && s.data().drive) || {}; render(); }, denied));   // 교사연구회 드라이브 주소
   unsubs.push(onSnapshot(doc(db, dbPath('meta/gongstar')), (s) => { S.stars = (s.exists() && s.data().stars) || {}; S.hides = (s.exists() && s.data().hides) || {}; S.dones = (s.exists() && s.data().dones) || {}; render(); }, denied));
   // 연수 대장 '내 기록' (신청 · 선정 · 미선정 · 이수 · 불참 · 신청 안 함): marks[연수 묶음 열쇠] = { st, at }
   unsubs.push(onSnapshot(doc(db, dbPath('meta/ledger')), (s) => { S.ledger = s.exists() ? s.data() : {}; render(); }, denied));
@@ -1065,15 +1067,27 @@ async function markGong(k, kind) {
   if (kind === 'hides') toast(on ? '숨겼어요 · 문서대장의 [숨긴 공문]에서 되돌릴 수 있어요' : '다시 보여요');
 }
 const byNewest = (a, b) => String(b.date).localeCompare(String(a.date)) || Number(b.no) - Number(a.no);
+// 찾은 공문 한꺼번에 숨기기 · 다시 보이기 (2026-12-07 문쌤: '브리핑' 찾고 한 번에). 별표 · 이수로 고른 공문은 숨기지 않아요
+const regBulk = () => { const f = S.regf || {}; return regShown().filter((r) => (f.hid ? r.hid : !r.star && !r.done && !r.hid)); };
+async function bulkHide() {
+  const on = !S.regf?.hid, l = regBulk(); if (!l.length) return;
+  if (!confirm(`${on ? '보이는' : '숨긴'} 공문 ${l.length}건을 ${on ? '숨길까요? 별표 · 이수로 고른 공문은 그대로 둬요.' : '다시 보이게 할까요?'}`)) return;
+  const at = Date.now();
+  await setDoc(doc(db, dbPath('meta/gongstar')), { hides: Object.fromEntries(l.map((r) => [r.k, on ? at : deleteField()])), updatedAt: serverTimestamp() }, { merge: true });
+  toast(on ? `${l.length}건을 숨겼어요 · [숨긴 공문]에서 되돌릴 수 있어요` : `${l.length}건이 다시 보여요`);
+}
+const regGot = () => new Set(S.captures.flatMap((c) => [c.name, ...(c.sources || []), ...(c.files || []).map((f) => f.name)]).map(docNo).filter(Boolean));
+const regKeyOf = (r) => REG_KEYS.filter((k) => new RegExp(k, 'i').test(r.title));
+function regShown(got = regGot()) {
+  const f = S.regf || {};
+  return regRows().filter((r) => (!f.key || regKeyOf(r).includes(f.key)) && (!f.todo || !got.has(r.no)) && (!f.star || r.star) && (!f.done || r.done) && !!f.hid === r.hid && (!f.q || `${r.title} ${r.dept} ${r.no}`.includes(f.q))).sort(byNewest);
+}
 const REG_KEYS = ['AI', '인공지능', '디지털', '에듀테크', '바이브', '연수', '윤리', '인권', '독서', 'IB', '수업', '보안'];
 function registryView() {
   const all = regRows();
   if (!all.length) return `<p class="empty">문서대장 캡쳐를 1층 접수처에 넣으면 여기에 한 줄씩 쌓여요. 키워드나 보낸 부서로 검색한 화면을 찍어 넣으면 돼요.</p>`;
-  const got = new Set(S.captures.flatMap((c) => [c.name, ...(c.sources || []), ...(c.files || []).map((f) => f.name)]).map(docNo).filter(Boolean));
-  const f = S.regf || {};
-  const keyOf = (r) => REG_KEYS.filter((k) => new RegExp(k, 'i').test(r.title));
-  const rows = all.filter((r) => (!f.key || keyOf(r).includes(f.key)) && (!f.todo || !got.has(r.no)) && (!f.star || r.star) && (!f.done || r.done) && !!f.hid === r.hid && (!f.q || `${r.title} ${r.dept} ${r.no}`.includes(f.q)))
-    .sort(byNewest);
+  const got = regGot(), f = S.regf || {}, keyOf = regKeyOf, rows = regShown(got);
+  const bulk = f.hid || ((f.q || f.key || f.todo) && !f.star && !f.done) ? regBulk().length : 0;   // 찾거나 골랐을 때만 (실수로 전체를 숨기지 않게)
   const cnt = (k) => all.filter((r) => keyOf(r).includes(k)).length;
   return `<div class="reg-bar">
       <input id="regQ" placeholder="제목 · 부서 · 번호 찾기" value="${esc(f.q || '')}" autocomplete="off">
@@ -1083,8 +1097,9 @@ function registryView() {
       <button class="chipbtn ${f.todo ? 'on' : ''}" data-act="regtodo">안 받은 것만</button>
       ${REG_KEYS.filter(cnt).map((k) => `<button class="chipbtn ${f.key === k ? 'on' : ''}" data-act="regkey" data-v="${esc(k)}">${esc(k)} <small>${cnt(k)}</small></button>`).join('')}
     </div>
+    ${bulk ? `<button type="button" class="btn reg-bulk" data-act="regbulk">${EYE(!f.hid)} ${f.hid ? '숨긴' : '보이는'} ${bulk}건 모두 ${f.hid ? '다시 보이기' : '숨기기'}</button>` : ''}
     <p class="note">${all.length}건 · 보이는 것 ${rows.length}건 · ✓ = 연구소에 이미 넣은 공문 (파일 이름의 공문번호로 맞춰요)</p>
-    <div class="ledger"><table><thead><tr><th><span class="sr">별표 · 이수 · 숨기기</span></th><th>번호</th><th>날짜</th><th>제목</th><th>보낸 곳</th><th>키워드</th><th>넣음</th></tr></thead><tbody>
+    <div class="ledger reg"><table><thead><tr><th><span class="sr">별표 · 이수 · 숨기기</span></th><th>번호</th><th>날짜</th><th>제목</th><th>보낸 곳</th><th>키워드</th><th>넣음</th></tr></thead><tbody>
     ${rows.map((r) => `<tr${r.done ? ' class="my-done"' : ''}><td><div class="gacts">${starBtn(r)}${doneBtn(r)}${hideBtn(r)}</div></td><td class="n">${esc(r.no)}</td><td class="d">${esc(r.date ? fmtDate(r.date) : '')}</td><td>${esc(r.title)}</td><td>${esc(r.dept)}</td><td><div class="docs">${keyOf(r).map((k) => `<span class="kw">${esc(k)}</span>`).join('')}</div></td><td>${got.has(r.no) ? '<span class="lst done">✓</span>' : ''}</td></tr>`).join('')}
     </tbody></table></div>`;
 }
@@ -1377,16 +1392,17 @@ function dashData() {
 const isDocFile = (p) => /\.(pdf|hwp|hwpx|docx?|xlsx?|pptx?|zip|odt)$/i.test(p || '');
 const padLabel = (u) => `패들렛 · ${u.split('/').pop().replace(/-[a-z0-9]{10,}$/i, '')}`;
 function kitData() {
-  const today = todayStr(), map = new Map();
+  const today = todayStr(), map = new Map(CLUBS.map((x) => [x.key, []]));   // 교사연구회 폴더는 카드가 없어도 늘 맨 앞에
   for (const c of S.cards) {
-    if (!KIT_ROOMS.includes(c.room)) continue;
-    let k = trainingOf(c);
+    const club = clubOf(c);
+    if (!club && !KIT_ROOMS.includes(c.room)) continue;
+    let k = club || trainingOf(c);
     if (!k) { if (!KIT_ALWAYS.includes(c.room)) continue; k = 'etc'; }
     if (!map.has(k)) map.set(k, []);
     map.get(k).push(c);
   }
   const groups = [...map.entries()].map(([key, cards]) => {
-    const t = trainingByKey(key), pads = new Map(), files = new Map(), links = new Map(), dues = new Map();
+    const club = CLUBS.find((x) => x.key === key), t = club || trainingByKey(key), pads = new Map(), files = new Map(), links = new Map(), dues = new Map();
     for (const c of cards) {
       const board = padletBoard(c.url), url = safeUrl(c.url);
       if (board) {
@@ -1403,9 +1419,9 @@ function kitData() {
     }
     pads.forEach((p) => { if (!p.label) p.label = padLabel(p.url); });
     const dates = cards.map((c) => c.date).filter(isDate).sort();
-    return { key, name: t?.name || '그 밖의 연수 자료', host: t?.host || '', when: t?.when || dates[0] || '', cards: cards.length, at: Math.max(...cards.map(msOf)),
+    return { key, ...(club ? { club: { ...club, drive: isDrive(S.drive?.[key]) ? S.drive[key] : '' } } : {}), name: t?.name || '그 밖의 연수 자료', host: t?.host || '', when: t?.when || dates[0] || '', cards: cards.length, at: Math.max(...cards.map(msOf)),
       pads: [...pads.values()], files: [...files.values()], links: [...links.values()], dues: [...dues.values()].sort((a, b) => a.date.localeCompare(b.date)).slice(0, 6) };
-  }).sort((a, b) => (a.key === 'etc') - (b.key === 'etc') || (b.when || '').localeCompare(a.when || '') || b.at - a.at);
+  }).sort((a, b) => !!b.club - !!a.club || (a.key === 'etc') - (b.key === 'etc') || (b.when || '').localeCompare(a.when || '') || b.at - a.at);
   const sum = (f) => groups.reduce((n, g) => n + g[f].length, 0);
   return { groups, pads: sum('pads'), files: sum('files'), links: sum('links') };
 }
@@ -2566,6 +2582,7 @@ document.addEventListener('click', async (e) => {
       case 'regstar': S.regf = { ...S.regf, star: !S.regf?.star, hid: false, done: false }; render(); break;
       case 'reghid': S.regf = { ...S.regf, hid: !S.regf?.hid, star: false, done: false }; render(); break;
       case 'ghide': await markGong(b.dataset.v, 'hides'); break;
+      case 'regbulk': await bulkHide(); break;
       case 'gdone': await markGong(b.dataset.v, 'dones'); break;
       case 'regdone': S.regf = { ...S.regf, done: !S.regf?.done, star: false, hid: false }; render(); break;
       case 'regtodo': S.regf = { ...S.regf, todo: !S.regf?.todo }; render(); break;
@@ -2590,13 +2607,18 @@ document.addEventListener('click', async (e) => {
         if (route() !== 'kit') { location.hash = 'kit'; setTimeout(jump, 80); } else jump();
         break;
       }
+      case 'clubDrive': {   // 교사연구회 드라이브 주소 넣기 · 바꾸기
+        const u = prompt('연구회 구글 드라이브 주소를 붙여 넣어 주세요', S.drive?.[b.dataset.v] || ''); if (u == null) break;
+        if (u.trim() && !isDrive(u.trim())) { toast('구글 드라이브 주소가 아니에요'); break; }
+        await setDoc(doc(db, dbPath('meta/folders')), { drive: { [b.dataset.v]: u.trim() || deleteField() }, updatedAt: serverTimestamp() }, { merge: true }); toast(u.trim() ? '드라이브를 이었어요' : '드라이브 주소를 뺐어요'); break;
+      }
       case 'kitType': S.kitType = b.dataset.v; render(); break;
       case 'copy': await navigator.clipboard.writeText(b.dataset.v); toast('주소를 복사했어요'); break;
       case 'reload': location.reload(); break;
       // 강력 새로고침: 화면 파일을 브라우저 저장본 말고 새로 받아 둔 뒤 다시 열어요 (방금 올린 새 화면이 바로 보이게)
       case 'hardReload': {
         b.disabled = true;
-        const files = ['./', 'index.html', 'app.js', 'dash.js', 'dash.css', 'trainings.js', 'building3d.js', 'rooms.js', 'style.css'];
+        const files = ['./', 'index.html', 'app.js', 'dash.js', 'dash.css', 'trainings.js', 'clubs.js', 'building3d.js', 'rooms.js', 'style.css'];
         await Promise.allSettled(files.map((f) => fetch(f, { cache: 'reload' })));
         location.reload();
         break;

@@ -66,7 +66,7 @@ function kitBox(D) {
   const rows = k.rows.slice(0, 6).map((r) => `<a class="ob-kr" href="#kit" data-act="kitGo" data-v="${esc(r.key)}">
       <span class="nm">${esc(r.name)}</span><span class="n">${r.pads}</span><span class="n">${r.files}</span><span class="n">${r.links}</span>
       <span class="bar"><i style="width:${Math.round(((r.pads + r.files + r.links) / max) * 100)}%"></i></span></a>`).join('');
-  return box('s7 ob-kit', '연수 자료함 · 패들렛 · 첨부 파일 · 링크를 연수별로', `<span class="mono">연수 ${k.rows.length} · 패들렛 ${k.pads} · 파일 ${k.files}</span>`,
+  return box('s7 ob-kit', '연수 자료함 · 패들렛 · 첨부 파일 · 링크를 연수별로', `<span class="mono">폴더 ${k.rows.length} · 패들렛 ${k.pads} · 파일 ${k.files}</span>`,
     `<div class="ob-kt"><span>연수</span><span>패들렛</span><span>파일</span><span>링크</span><span></span></div>${rows || '<p class="ob-calm">연수 자료가 들어오면 여기에 모여요.</p>'}
      <a class="ob-cta" href="#kit">연수 자료함 열기</a>`);
 }
@@ -157,14 +157,14 @@ const low = (...a) => esc(a.join(' ').toLowerCase());
 
 export function kitView(K) {
   const nav = K.groups.map((g) => `<button type="button" class="kit-nav" data-act="kitGo" data-v="${esc(g.key)}">
-      <small>${esc(g.when ? md(g.when) : '')}${g.host ? ` · ${esc(g.host)}` : ''}</small><b>${esc(g.name)}</b>
-      <span class="kit-tags"><span class="${g.pads.length ? 'on' : ''}">패들렛 ${g.pads.length}</span><span class="${g.files.length ? 'on dark' : ''}">파일 ${g.files.length}</span><span>링크 ${g.links.length}</span></span></button>`).join('');
+      <small>${[g.when && md(g.when), g.host].filter(Boolean).map(esc).join(' · ')}</small><b>${esc(g.name)}</b>
+      <span class="kit-tags">${g.club ? `<span class="on">법령 · 지침 ${g.club.laws.length}</span><span>낱말 ${g.club.words.length}</span><span>뉴스 ${g.club.news.length}</span>` : ''}<span class="${g.pads.length ? 'on' : ''}">패들렛 ${g.pads.length}</span><span class="${g.files.length ? 'on dark' : ''}">파일 ${g.files.length}</span><span>링크 ${g.links.length}</span></span></button>`).join('');
   const chips = [['all', '모두'], ['pad', '패들렛만'], ['file', '파일만'], ['link', '링크만'], ['due', '마감 있는 것']]
     .map(([v, l]) => `<button type="button" class="kit-chip ${K.type === v ? 'on' : ''}" data-act="kitType" data-v="${v}">${l}</button>`).join('');
   return `<div class="ob kit" data-type="${esc(K.type)}">
     <header class="kit-head"><a href="#home">← 연구소 첫 화면</a><h1>연수 자료함</h1>
       <p>연수마다 패들렛 · 첨부 파일 · 링크를 모았어요. 연수 기록실 · 마스터교원 연수실 · 링크 서재 · AI 교육 연구실에 흩어진 카드를 연수 이름으로 묶어요.</p></header>
-    <div class="kit-kpi"><div><small>연수</small><b>${K.groups.length}</b></div><div><small>패들렛</small><b>${K.pads}</b><small>판</small></div><div><small>첨부 파일</small><b>${K.files}</b><small>개</small></div><div><small>링크</small><b>${K.links}</b><small>개</small></div></div>
+    <div class="kit-kpi"><div><small>연수</small><b>${K.groups.filter((g) => !g.club).length}</b></div><div><small>패들렛</small><b>${K.pads}</b><small>판</small></div><div><small>첨부 파일</small><b>${K.files}</b><small>개</small></div><div><small>링크</small><b>${K.links}</b><small>개</small></div></div>
     <div class="kit-bar"><label><span class="sr">연수 자료 찾기</span><input id="kitQ" type="search" placeholder="연수 이름 · 파일 이름 · 패들렛 칸 제목으로 찾기" value="${esc(K.q)}" autocomplete="off"></label><div class="kit-chips">${chips}</div></div>
     <div class="kit-two">
       <nav class="kit-left" aria-label="연수 목록">${nav}</nav>
@@ -174,6 +174,15 @@ export function kitView(K) {
   </div>`;
 }
 
+// 📁 교사연구회 폴더: 드라이브 · 근거 법령과 지침 · 관련 낱말 · 관련 뉴스 (clubs.js)
+function clubParts(g) {
+  const c = g.club; if (!c) return '';
+  const row = (t, sub, u) => `<div class="kit-link" data-s="${low(g.name, t, sub)}" data-k="link"><span>${esc(t)}<small>${esc(sub)}</small></span><a href="${esc(u)}" target="_blank" rel="noopener">열기</a></div>`;
+  return `<div class="kit-part" data-part="link"><h3>연구회 드라이브</h3><div class="kit-drive" data-s="${low(g.name, '드라이브 drive')}" data-k="link">${c.drive ? `<a class="ob-btn on" href="${esc(c.drive)}" target="_blank" rel="noopener">구글 드라이브 열기</a>` : ''}<button type="button" class="ob-btn" data-act="clubDrive" data-v="${esc(g.key)}">${c.drive ? '주소 바꾸기' : '드라이브 주소 넣기'}</button></div></div>
+    <div class="kit-part" data-part="link"><h3>근거 법령 · 지침 <small>${c.laws.length}</small></h3>${c.laws.map(([t, sub, u]) => row(t, sub, u)).join('')}</div>
+    <div class="kit-part" data-part="word"><h3>관련 낱말 <small>${c.words.length}</small></h3><dl class="kit-words">${c.words.map(([w, d]) => `<div data-s="${low(g.name, w, d)}" data-k="word"><dt>${esc(w)}</dt><dd>${esc(d)}</dd></div>`).join('')}</dl></div>
+    <div class="kit-part" data-part="link"><h3>관련 뉴스 <small>${c.news.length}</small></h3>${c.news.map(([d, t, by, u]) => row(t, `${d.replaceAll('-', '. ')}. · ${by}`, u)).join('')}</div>`;
+}
 function groupSec(g) {
   const pads = g.pads.map((p) => `<div class="kit-pad" data-s="${low(g.name, p.label, p.url, ...p.cards.map((c) => c.title))}" data-k="pad">
       <div class="r"><b>${esc(p.label)}</b><span class="mono">${p.cards.length}장</span></div>
@@ -190,7 +199,8 @@ function groupSec(g) {
   const links = g.links.map((l) => `<div class="kit-link" data-s="${low(g.name, l.title, l.url)}" data-k="link"><span>${esc(l.title)}</span><a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.url.replace(/^https?:\/\/(www\.)?/, '').slice(0, 48))}</a></div>`).join('');
   const dues = g.dues.map((d) => `<div class="kit-due" data-s="${low(g.name, d.title)}" data-k="due"><b class="mono ${d.n <= 3 ? 'coral' : ''}">${dd(d.n)}</b><span>${esc(d.title)}</span><small>${esc(md(d.date))}</small></div>`).join('');
   return `<section class="kit-sec" id="kit-${esc(g.key)}">
-    <div class="kit-sh"><small>${esc(g.when ? g.when.replaceAll('-', '. ') + '.' : '')}${g.host ? ` · ${esc(g.host)}` : ''} · 카드 ${g.cards}</small><h2>${esc(g.name)}</h2></div>
+    <div class="kit-sh"><small>${[g.when && g.when.replaceAll('-', '. ') + '.', g.host].filter(Boolean).map(esc).join(' · ')} · 카드 ${g.cards}</small><h2>${esc(g.name)}</h2></div>
+    ${clubParts(g)}
     ${dues ? `<div class="kit-part" data-part="due"><h3>마감 · 할 일</h3>${dues}</div>` : ''}
     ${pads ? `<div class="kit-part" data-part="pad"><h3>패들렛 <small>${g.pads.length}판</small></h3><div class="kit-pads">${pads}</div></div>` : ''}
     ${files ? `<div class="kit-part" data-part="file"><h3>첨부 파일 <small>원본 그대로 보관 중</small></h3>${files}</div>` : ''}

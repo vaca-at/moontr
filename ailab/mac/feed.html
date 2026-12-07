@@ -22,6 +22,7 @@
 //  - 🎓 내 연수 (2026-12-07, 레일 하치와레 판): 나이스 등록 카드마다 관련 공문을 이어서 my.list, 별표했지만 아직 나이스에 없는 공문은 my.plan (규칙은 mytrain.js)
 //      window.trainDoc({ id, k, on }): '이 공문 맞아요(true) · 아니에요(false)' → ailab_meta/traindoc.links → { t: 'trainDocDone', ok, id, k, on }
 //      window.trainMark({ id, st }): 이수(done) · 미이수(absent) · 되돌리기('') → 연수 대장 ailab_meta/ledger.marks (나이스에 있는 연수는 무조건 이수라 고르지 않아요) → { t: 'trainMarkDone', ok, id, st }
+//  - 📁 교사연구회 폴더 (clubs.js): kit 맨 앞, club { drive, laws, words, news }. window.clubDrive({ key, url }) → ailab_meta/folders.drive → { t: 'clubDriveDone', ok, key }
 //  - 💳 콘솔 크레딧: ailab_meta/desk(creditLeft · creditAsOf · creditExpires · creditPaid) - ailab_meta/usage.days
 //  - 🗞 window.briefNow(): 맥 앱 클로드 꾹 누르기 → 서버 briefNow 로 지금 브리핑 새로 쓰기
 //  - 🧑‍💼 사장님 · 친구 모습: ailab_meta/building (me · friend · gender · look) → 맥 바탕화면 캐릭터도 웹과 똑같이
@@ -33,6 +34,7 @@ import { getAuth, onAuthStateChanged, signOut } from 'https://www.gstatic.com/fi
 import { getFirestore, doc, onSnapshot, getDoc, collection, query, orderBy, limit, runTransaction, setDoc, deleteField, serverTimestamp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 import { firebaseConfig } from '../firebase-config.js';
 import { ROOMS } from '../rooms.js';
+import { CLUBS, clubOf, isDrive } from '../clubs.js';
 import { matchDocs, schoolYear, trainList } from './mytrain.js?v=2';   // mytrain.js 를 고치면 번호를 올려요 (예전 파일이 남지 않게)
 import { ledgerKey, trainingOf, trainingByKey, KIT_ROOMS, KIT_ALWAYS, padletBoard } from '../trainings.js';
 const app = initializeApp(firebaseConfig);   // 이름 없는 기본 앱 = moontr.site 관리자 로그인과 같아요
@@ -69,17 +71,18 @@ const roomName = (k) => ROOMS[k]?.name || '';
 function cardsDigest(cards) {
   const t = today(), in15 = (() => { const d = new Date(`${t}T00:00:00`); d.setDate(d.getDate() + 15); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; })();
   const sorted = cards.filter((c) => ROOMS[c.room]?.ai);
-  const map = new Map();
+  const map = new Map(CLUBS.map((x) => [x.key, []]));
   for (const c of cards) {
-    if (!KIT_ROOMS.includes(c.room)) continue;
-    let k = trainingOf(c);
+    const club = clubOf(c);
+    if (!club && !KIT_ROOMS.includes(c.room)) continue;
+    let k = club || trainingOf(c);
     if (!k) { if (!KIT_ALWAYS.includes(c.room)) continue; k = 'etc'; }
     if (!map.has(k)) map.set(k, []);
     map.get(k).push(c);
   }
   // 🐿 모몽가 연수 자료함 (2026-12-06 문쌤 '지금 정리가 안 됨'): 연수마다 패들렛 · 강의 자료(PDF · 한글 · PPT) · 링크 · 다가오는 날을 나눠서
   S.kit = [...map.entries()].map(([key, cs]) => {
-    const tr = trainingByKey(key), pads = new Map(), files = new Map(), links = new Map(), dues = new Map();
+    const club = CLUBS.find((x) => x.key === key), tr = club || trainingByKey(key), pads = new Map(), files = new Map(), links = new Map(), dues = new Map();
     let stored = 0;
     for (const c of cs) {
       const b = padletBoard(c.url), u = safeUrl(c.url);
@@ -95,10 +98,10 @@ function cardsDigest(cards) {
     }
     pads.forEach((p) => { if (!p.t) p.t = p.u.split('/').pop().replace(/-[a-z0-9]{10,}$/i, '').replace(/-/g, ' '); });
     const dates = cs.map((c) => c.date).filter(isDate).sort();
-    return { key, name: tr?.name || '그 밖의 연수 자료', host: tr?.host || '', when: tr?.when || dates[0] || '', n: cs.length, stored,
+    return { key, ...(club ? { club: { drive: isDrive(DRIVE[key]) ? DRIVE[key] : '', laws: club.laws, words: club.words, news: club.news } } : {}), name: tr?.name || '그 밖의 연수 자료', host: tr?.host || '', when: tr?.when || dates[0] || '', n: cs.length, stored,
       pads: [...pads.values()].sort((a, b) => b.n - a.n).slice(0, 12), files: [...files.values()].slice(0, 16), links: [...links.values()].slice(0, 12),
       dues: [...dues.values()].sort((a, b) => a.d.localeCompare(b.d)).slice(0, 4) };
-  }).sort((a, b) => (a.key === 'etc') - (b.key === 'etc') || (b.when || '').localeCompare(a.when || ''));
+  }).sort((a, b) => !!b.club - !!a.club || (a.key === 'etc') - (b.key === 'etc') || (b.when || '').localeCompare(a.when || ''));
   // 🐭 치이카와: 연구소에 넣은 공문 카드 중 AI · 창의미래교육과
   S.gongCards = cards.filter((c) => ROOMS[c.room]?.ai && (AI_RE.test(String(c.title || '')) || CMF_RE.test(fieldOf(c, '보낸 곳') + ' ' + String(c.summary || ''))))
     .slice(0, 40).map((c) => ({ t: String(c.title || '(제목 없음)').slice(0, 70), d: isDate(c.date) ? c.date : '', room: roomName(c.room), u: safeUrl(c.url), cmf: CMF_RE.test(fieldOf(c, '보낸 곳') + ' ' + String(c.summary || '')) }));
@@ -130,7 +133,7 @@ async function weather(loc) {
 }
 setInterval(() => { if (wxLoc && auth.currentUser) weather(wxLoc); }, 15 * 60000);
 // 🐭 치이카와 (2026-12-06 문쌤): 문서대장에서 제목에 AI 가 든 공문 · 창의미래교육과에서 온 공문 + ★ 별표 단 내 공문
-let REG = {}, STARS = {}, HIDES = {}, DONES = {}, CARDS = [], TLINK = {}, MARKS = {};
+let REG = {}, STARS = {}, HIDES = {}, DONES = {}, DRIVE = {}, CARDS = [], TLINK = {}, MARKS = {};
 function gong() {
   const all = Object.entries(REG).filter(([, r]) => r && r.title).map(([k, r]) => ({ k, s: !!STARS[k], e: !!DONES[k] && !STARS[k], h: !!HIDES[k] && !STARS[k] && !DONES[k], no: String(r.no || ''), t: String(r.title).slice(0, 90), d: isDate(r.date) ? r.date : '', dept: String(r.dept || '').slice(0, 30) }))
     .sort((a, b) => b.d.localeCompare(a.d) || Number(b.no) - Number(a.no));
@@ -171,6 +174,7 @@ onAuthStateChanged(auth, (u) => {
     REG = (s.exists() && s.data().rows) || {}; gong();
     send();
   }, fail));
+  unsubs.push(onSnapshot(doc(db, 'ailab_meta', 'folders'), (s) => { DRIVE = (s.exists() && s.data().drive) || {}; if (S.kit) { cardsDigest(CARDS); send(); } }, fail));
   unsubs.push(onSnapshot(doc(db, 'ailab_meta', 'gongstar'), (s) => { STARS = (s.exists() && s.data().stars) || {}; HIDES = (s.exists() && s.data().hides) || {}; DONES = (s.exists() && s.data().dones) || {}; gong(); send(); }, fail));
   unsubs.push(onSnapshot(doc(db, 'ailab_meta', 'traindoc'), (s) => { TLINK = (s.exists() && s.data().links) || {}; gong(); send(); }, fail));
   unsubs.push(onSnapshot(doc(db, 'ailab_meta', 'ledger'), (s) => { MARKS = (s.exists() && s.data().marks) || {}; gong(); send(); }, fail));
@@ -267,6 +271,13 @@ window.trainMark = async ({ id, st } = {}) => {
     await setDoc(doc(db, 'ailab_meta', 'ledger'), { marks: Object.fromEntries(t.gks.map((g) => [g, { st, at }])), updatedAt: serverTimestamp() }, { merge: true });
     post({ t: 'trainMarkDone', ok: true, id, st });
   } catch (e) { post({ t: 'trainMarkDone', ok: false, id, st, m: e.message || '저장하지 못했어요' }); }
+};
+window.clubDrive = async ({ key, url } = {}) => {
+  try {
+    if (!CLUBS.some((x) => x.key === key) || !isDrive(url)) throw new Error('구글 드라이브 주소가 아니에요');
+    await setDoc(doc(db, 'ailab_meta', 'folders'), { drive: { [key]: url }, updatedAt: serverTimestamp() }, { merge: true });
+    post({ t: 'clubDriveDone', ok: true, key });
+  } catch (e) { post({ t: 'clubDriveDone', ok: false, key, m: e.message || '저장하지 못했어요' }); }
 };
 window.checkNow = send;   // 맥 앱 메뉴 '지금 다시 받기'
 // 🗞 지금 브리핑 받기 (맥 앱에서 클로드를 꾹 누르면): 사장실 [지금 브리핑 받기]와 같은 서버 함수 briefNow
