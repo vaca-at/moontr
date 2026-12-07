@@ -1170,18 +1170,25 @@ function ledgerRows() {
   }).sort((a, b) => (a.d || '9').localeCompare(b.d || '9'));
   return rows;
 }
+// 📘 나이스에 등록된 연수 (종류 '나이스 등록' 카드, 2026-12-07): 이번 학년도(3월~다음 해 2월)에 끝난 것의 수와 시간 합
+function neisSum() {
+  const t = todayStr(), y = +t.slice(0, 4) - (t.slice(5, 7) < '03' ? 1 : 0), from = `${y}-03-01`, to = `${y + 1}-03-01`;
+  const list = cardsIn('train').filter((c) => c.kind === '나이스 등록' && (c.end_date || c.date) >= from && (c.end_date || c.date) < to);
+  const min = list.reduce((n, c) => { const m = ((c.fields || []).find((f) => f.label === '이수 시간')?.value || '').match(/(\d+)시간(?:\s*(\d+)분)?/); return n + (m ? +m[1] * 60 + +(m[2] || 0) : 0); }, 0);
+  return list.length ? { y, n: list.length, t: `${Math.floor(min / 60)}시간${min % 60 ? ` ${min % 60}분` : ''}` } : null;
+}
 const LEDGER_SUM = [['apply', '신청 · 결과 기다림'], ['pass', '선정'], ['fail', '미선정'], ['done', '이수'], ['absent', '불참']];
 const ledgerSum = (rows) => LEDGER_SUM.map(([v, t]) => [t, v === 'done' ? rows.filter((r) => r.my === 'done' || (!r.my && r.auto[0] === 'done')).length : rows.filter((r) => r.my === v).length]).filter(([, n]) => n);
 function ledgerView() {
   const rows = ledgerRows();
   if (!rows.length) return '<p class="empty">연수 기록실에 카드가 들어오면 여기에 한 줄씩 모여요.</p>';
   const md = (x) => (x ? `${+x.slice(5, 7)}.${+x.slice(8, 10)}` : '');
-  const cnt = (v) => rows.filter((r) => r.my === v).length;
+  const cnt = (v) => rows.filter((r) => r.my === v).length, neis = neisSum();
   const sum = [['apply', '신청 · 결과 기다림'], ['pass', '선정'], ['fail', '미선정'], ['done', '이수'], ['absent', '불참']].map(([v, t]) => [t, v === 'done' ? rows.filter((r) => r.my === 'done' || (!r.my && r.auto[0] === 'done')).length : cnt(v)]).filter(([, n]) => n);
   const pick = (r) => `<select class="my-st" data-act="ledgerst" data-k="${esc(r.gk)}">${MY_ST.map(([v, t]) => `<option value="${v}" ${v === r.my ? 'selected' : ''}>${v ? t : `${t} (${r.auto[1]})`}</option>`).join('')}</select>`;
   return `<p class="note">에듀파인 문서등록대장처럼 한 줄에 연수 하나예요. 같은 연수의 안내 · 대상자 · 이수증 카드는 한 줄로 묶여요. 자료 이름을 누르면 그 카드가 열려요.<br>
       <b>내 기록</b>에서 신청했는지 · 선정됐는지 · 이수했는지 · 불참했는지 골라 두면 상태와 남은 일이 따라 바뀌어요. '자동'은 카드로 짐작한 상태예요.</p>
-    ${sum.length ? `<p class="ledger-sum">${sum.map(([t, n]) => `<span>${esc(t)} <b>${n}</b></span>`).join('')}</p>` : ''}
+    ${sum.length ? `<p class="ledger-sum">${sum.map(([t, n]) => `<span>${esc(t)} <b>${n}</b></span>`).join('')}${neis ? `<span>나이스 ${neis.y}학년도 ${neis.n}건 <b>${neis.t}</b></span>` : ''}</p>` : ''}
     <div class="ledger"><table><thead><tr><th>번호</th><th>연수명</th><th>기간</th><th>시간</th><th>상태</th><th>내 기록</th><th>붙은 자료</th><th>남은 일</th></tr></thead><tbody>
     ${rows.map((r, i) => `<tr class="${r.my ? 'my-' + r.my : ''}"><td class="n">${todayStr().slice(0, 4)}-${String(i + 1).padStart(3, '0')}</td><td>${esc(r.title)}</td><td class="d">${md(r.d)}${r.e && r.e !== r.d ? ` ~ ${md(r.e)}` : ''}</td><td class="d">${esc(r.hours.slice(0, 14))}</td><td><span class="lst ${r.st[0]}">${r.st[1]}</span></td><td>${pick(r)}</td><td><div class="docs">${r.g.map((c) => `<button type="button" data-act="edit" data-id="${c.id}">${esc(c.kind || '자료')}</button>`).join('')}</div></td><td>${esc(r.todo)}</td></tr>`).join('')}
     </tbody></table></div>`;
@@ -1338,7 +1345,7 @@ function dashData() {
       days: [...Array(14)].map((_, i) => { const k = dayAdd(today, i - 13); return { d: k, v: days[k] || 0 }; }),
       proj: left != null && expDays != null && expDays >= 0 ? Math.max(0, left - (week / 7) * expDays) : null },
     coverage: S.registry ? regCoverage() : [],
-    ledger: { n: lr.length, sum: ledgerSum(lr), todo: lr.filter((r) => r.todo) },
+    ledger: { n: lr.length, neis: neisSum(), sum: ledgerSum(lr), todo: lr.filter((r) => r.todo) },
     gong: { mine: reg.filter((r) => r.star), rest: reg.filter((r) => !r.star).slice(0, 40) },
     radar: { total: reg.length, n14: r14.length, last: reg.map((r) => r.date).filter(isDate).sort().pop() || '', apply: r14.filter((r) => /신청|모집|공모|선발|참가/.test(r.title)).map((r) => r.title), submit: r14.filter((r) => /제출|보고|조사|회신|점검/.test(r.title)).map((r) => r.title) },
     kit: { rows: kit.groups.map((g) => ({ key: g.key, name: g.name, pads: g.pads.length, files: g.files.length, links: g.links.length })), pads: kit.pads, files: kit.files },

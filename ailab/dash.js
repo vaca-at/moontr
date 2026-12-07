@@ -102,7 +102,7 @@ function coverBox(D) {
 
 function ledgerBox(D) {
   const L = D.ledger;
-  const sum = L.sum.length ? `<div class="ob-chips">${L.sum.map(([t, n]) => `<span>${esc(t)} <b class="mono">${n}</b></span>`).join('')}</div>` : '';
+  const sum = L.sum.length || L.neis ? `<div class="ob-chips">${L.neis ? `<span class="neis">나이스 ${L.neis.y}학년도 ${L.neis.n}건 <b class="mono">${L.neis.t}</b></span>` : ''}${L.sum.map(([t, n]) => `<span>${esc(t)} <b class="mono">${n}</b></span>`).join('')}</div>` : '';
   const todo = L.todo.slice(0, 5).map((r) => `<li><span class="ob-st ${esc(r.st[0])}">${esc(r.st[1])}</span><span>${esc(r.title)}</span><small>${esc(r.todo)}</small></li>`).join('');
   return box('s5', '연수 신청 · 이수 기록', `<span class="mono">연수 ${L.n}</span>`,
     `${sum}${todo ? `<ul class="ob-list ob-ledger">${todo}</ul>` : '<p class="ob-calm">남은 일이 있는 연수가 없어요.</p>'}${go('#boss', '연수 대장')}`);

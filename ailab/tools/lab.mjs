@@ -72,6 +72,14 @@ function cleanCard(c, cap) {
 }
 
 const TYPES = { pdf: 'application/pdf', hwp: 'application/x-hwp', hwpx: 'application/haansofthwpx', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' };
+// 문서대장 줄 열쇠: 보통 문서번호. 문서번호는 해마다 1번부터 다시 시작하니, 다른 해 공문이 그 번호를 쓰고 있으면 '2026-9162' 처럼 해를 붙여요 (2026-12-07, 예전 공문을 덮지 않게)
+const yearOf = (r) => String(r?.date || '').slice(0, 4);
+const rowKey = (rows, r) => { const y = yearOf(r), o = rows[r.no]; return !o || !y || !yearOf(o) || yearOf(o) === y ? r.no : `${y}-${r.no}`; };
+// 번호가 잘려 안 보이는 목록: 제목과 해가 같고 날짜가 3일 안쪽인 줄이 이미 있으면 같은 공문으로 봐요
+const bare = (t) => String(t || '').replace(/[^가-힣A-Za-z0-9]/g, '');
+const sameDoc = (a, b) => bare(a.title) === bare(b.title) && Math.abs(new Date(a.date) - new Date(b.date)) <= 3 * 864e5;
+// 사람이 말한 문서번호 → 줄 열쇠 (같은 번호가 여러 해면 가장 새 공문, 해를 붙여 '2025-9162' 로 고를 수도 있어요)
+const findKey = (rows, q) => { const [, y, no] = String(q).match(/^(?:(d{4})-)?(d+)$/) || []; return Object.keys(rows).filter((k) => rows[k].no === no && (!y || yearOf(rows[k]) === y)).sort((a, b) => String(rows[b].date).localeCompare(String(rows[a].date)))[0] || (rows[q] ? q : ''); };
 // 원본 파일을 B1 원본 보관실(ailab/bundles/{번호}/n.확장자)에 올리고 기록(ailab_captures)을 남겨요
 async function keepFiles(files, label) {
   if (!files.length) return null;
@@ -118,6 +126,7 @@ const cmds = {
     console.log('확인: https://moontr.site/ailab/');
   },
   // 문서대장 JSON: { "search": { title, sender, from, to, total, page }, "rows": [{ no, title, dept, date, kind }] }
+  // 내가 기안한 목록처럼 '어디까지 올렸나'에 셀 검색이 아니면 search 에 "tag": "etc", "label": "내가 기안한 공문"
   async registry() {
     if (!args[0]) die('문서대장 JSON 파일을 적어 주세요');
     fb();
@@ -126,11 +135,25 @@ const cmds = {
     if (!rows.length) die('rows 가 비었어요');
     const cap = db.collection('ailab_captures').doc();
     const regSearch = { title: String(s.title || ''), sender: String(s.sender || ''), from: isDate(s.from) ? s.from : '', to: isDate(s.to) ? s.to : '', total: parseInt(s.total, 10) || 0, page: parseInt(s.page, 10) || 0 };
-    const map = Object.fromEntries(rows.map((r, i) => [r.no || `x${cap.id.slice(0, 6)}${i}`, { ...r, capId: cap.id, at: Date.now() }]));
+    const old = (await db.doc('ailab_meta/registry').get()).data()?.rows || {};
+    // 번호 없는 줄: 이미 있는 공문이면 새로 만들지 않아요. 번호 있는 줄: 예전에 번호 없이 넣은 같은 공문(x…)은 지우고 별표를 옮겨요
+    const known = rows.filter((r) => !r.no && Object.values(old).some((o) => sameDoc(o, r)));
+    const add = rows.filter((r) => !known.includes(r));
+    const map = Object.fromEntries(add.map((r, i) => [r.no ? rowKey(old, r) : `x${cap.id.slice(0, 6)}${i}`, { ...r, capId: cap.id, at: Date.now() }]));
+    const stars = (await db.doc('ailab_meta/gongstar').get()).data()?.stars || {}, move = {};
+    for (const [k, r] of Object.entries(map)) {
+      const x = r.no && Object.keys(old).find((o) => o.startsWith('x') && sameDoc(old[o], r));
+      if (!x) continue;
+      map[x] = admin.firestore.FieldValue.delete();
+      if (stars[x]) { move[k] = stars[x]; move[x] = admin.firestore.FieldValue.delete(); }
+    }
     const batch = db.batch();
-    batch.set(cap, { status: 'done', by: 'agent', name: `문서대장 ${regSearch.title || regSearch.sender || ''} ${rows.length}줄`.trim(), registryRows: rows.length, regSearch, cardCount: 0, createdAt: TS(), readAt: TS(), note: `문서대장 ${rows.length}줄을 넣었어요` });
+    if (Object.keys(move).length) batch.set(db.doc('ailab_meta/gongstar'), { stars: move, updatedAt: TS() }, { merge: true });
+    batch.set(cap, { status: 'done', by: 'agent', name: `문서대장 ${s.label || regSearch.title || regSearch.sender || ''} ${rows.length}줄`.trim(), registryRows: rows.length, regSearch, ...(s.tag ? { regTag: String(s.tag) } : {}), cardCount: 0, createdAt: TS(), readAt: TS(), note: `문서대장 ${rows.length}줄을 넣었어요` });
     batch.set(db.doc('ailab_meta/registry'), { rows: map, updatedAt: TS() }, { merge: true });
     await batch.commit();
+    if (known.length) console.log(`  · 번호가 없고 이미 있는 공문 ${known.length}줄은 그대로 뒀어요`);
+    add.filter((r) => !r.no).forEach((r) => console.log(`  + ${Object.keys(map).find((k) => map[k].title === r.title)}  ${r.date}  ${r.title}`));
     console.log(`✓ 문서대장 ${rows.length}줄 (${rows.map((r) => r.date).filter(Boolean).sort()[0] || '?'} ~ ${rows.map((r) => r.date).filter(Boolean).sort().pop() || '?'})`);
   },
   // ★ 내 공문: ailab_meta/gongstar.stars[문서번호]. 문서대장에 있는 공문에만 달아요
@@ -139,14 +162,15 @@ const cmds = {
     const rows = (await db.doc('ailab_meta/registry').get()).data()?.rows || {}, ref = db.doc('ailab_meta/gongstar');
     if (!args.length) {
       if (off) die('별표를 뺄 문서번호를 적어 주세요');
-      const ks = Object.keys((await ref.get()).data()?.stars || {}).sort((a, b) => b - a);
+      const ks = Object.keys((await ref.get()).data()?.stars || {}).sort((a, b) => String(rows[b]?.date).localeCompare(String(rows[a]?.date)));
       ks.forEach((k) => console.log(`★ ${k}  ${rows[k]?.date || ''}  ${rows[k]?.title || '(문서대장에 없음)'}`));
       return console.log(`${ks.length}건`);
     }
-    const miss = args.filter((k) => !off && !rows[k]);
+    const miss = args.filter((q) => !findKey(rows, q));
     if (miss.length) die(`문서대장에 없는 번호예요: ${miss.join(', ')}`);
-    await ref.set({ stars: Object.fromEntries(args.map((k) => [k, off ? admin.firestore.FieldValue.delete() : Date.now()])), updatedAt: TS() }, { merge: true });
-    args.forEach((k) => console.log(`${off ? '☆' : '★'} ${k}  ${rows[k]?.title || ''}`));
+    const keys = args.map((q) => findKey(rows, q));
+    await ref.set({ stars: Object.fromEntries(keys.map((k) => [k, off ? admin.firestore.FieldValue.delete() : Date.now()])), updatedAt: TS() }, { merge: true });
+    keys.forEach((k) => console.log(`${off ? '☆' : '★'} ${k}  ${rows[k]?.date || ''}  ${rows[k]?.title || ''}`));
   },
   unstar() { return cmds.star(true); },
   async credit() {
@@ -161,7 +185,7 @@ const cmds = {
     if (!q || !ok.includes(st)) die(`ledger "연수 이름 일부" ${ok.join('|')}`);
     fb();
     const cards = (await db.collection('ailab_cards').where('room', '==', 'train').get()).docs.map((d) => d.data()).filter((c) => (c.title || '').includes(q));
-    const keys = [...new Set(cards.map((c) => ledgerKey(c.title)).filter(Boolean))];
+    const same = cards.filter((c) => c.title === q), keys = [...new Set((same.length ? same : cards).map((c) => ledgerKey(c.title)).filter(Boolean))];   // 이름이 똑같은 연수가 있으면 그것
     if (keys.length !== 1) die(keys.length ? `여러 연수가 맞아요: ${cards.map((c) => c.title).join(' / ')} — 더 길게 적어 주세요` : '연수 기록실에서 그 이름을 찾지 못했어요');
     await db.doc('ailab_meta/ledger').set({ marks: { [keys[0]]: { st: st === 'auto' ? '' : st, at: Date.now() } }, updatedAt: TS() }, { merge: true });
     console.log(`✓ ${cards[0].title} → ${st}`);

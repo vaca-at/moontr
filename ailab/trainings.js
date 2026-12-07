@@ -40,7 +40,7 @@ export function trainingOf(c) {
 }
 
 // 연수 대장 한 줄의 열쇠 (같은 연수의 안내 · 대상자 · 이수증 카드를 한 줄로). ailab_meta/ledger.marks 의 열쇠라 바꾸지 않아요
-export const ledgerKey = (t) => String(t || '').replace(/20\d\d년?|[「」『』()[\]〔〕'"]/g, '').replace(/(신청|안내|대상자|선발|계획|및|직무연수|연수|중등|과정|신규|\s|·|-|–)/g, '').slice(0, 12);
+export const ledgerKey = (t) => String(t || '').replace(/20\d\d년?|[「」『』()[\]〔〕'"]/g, '').replace(/(복무 처리 협조 요청|확정|신청|안내|대상자|선발|계획|및|직무연수|연수|중등|과정|신규|\s|·|‧|,|\.|-|–)/g, '').slice(0, 12);
 
 // 패들렛 주소를 같은 판끼리 묶을 수 있게 (뒤쪽 ?…, #…, / 를 떼요)
 export const padletBoard = (u) => {

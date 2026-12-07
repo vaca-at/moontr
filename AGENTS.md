@@ -105,7 +105,7 @@
      - 패들렛 주소는 `url` 에 넣으면 연수 자료함의 '패들렛'에 모여요 (방은 보통 `master` 나 `links`)
   5. `node ailab/tools/lab.mjs put 카드.json 원본1.pdf 원본2.hwp` → 카드가 방에 들어가고 원본은 원본 보관실에 (연수 자료함 '첨부 파일')
   6. 문쌤께 "어느 방에 무엇을 넣었는지"와 https://moontr.site/ailab/ 을 알려 드려요
-- 그 밖에: 문서대장 캡쳐 → 줄을 옮겨 `registry 문서대장.json` (`{ "search": { "title", "sender", "from", "to", "total", "page" }, "rows": [{ "no", "title", "dept", "date", "kind" }] }`, 사람 이름은 옮기지 않아요) · '○○ 공문 별표해 줘'(★ 내 공문, 문쌤이 참여 · 신청 · 관련된 공문) → `star 문서번호…` · 빼기 `unstar 문서번호…` · 목록 `star` (문쌤이 말한 것만 달아요, 저장은 `ailab_meta/gongstar.stars`) · 콘솔 결제 화면 → `credit --left 프로모션남은값 --paid 구매크레딧 --exp 만료일` · 연수 결과 → `ledger "연수 이름 일부" apply|pass|fail|done|absent|skip` · 잘못 넣은 카드 → `del 카드번호` · 고치기 → `set 카드번호 '{"room":"train"}'`
+- 그 밖에: 문서대장 캡쳐 → 줄을 옮겨 `registry 문서대장.json` (`{ "search": { "title", "sender", "from", "to", "total", "page" }, "rows": [{ "no", "title", "dept", "date", "kind" }] }`, 사람 이름은 옮기지 않아요) · '○○ 공문 별표해 줘'(★ 내 공문, 문쌤이 참여 · 신청 · 관련된 공문) → `star 문서번호…`(같은 번호가 여러 해면 새 공문, 예전 해는 `star 2025-9162`) · 빼기 `unstar 문서번호…` · 목록 `star` (문쌤이 말한 것만 달아요, 저장은 `ailab_meta/gongstar.stars`) · 콘솔 결제 화면 → `credit --left 프로모션남은값 --paid 구매크레딧 --exp 만료일` · 나이스 연수 이수 목록 캡쳐 → `put` 으로 방 `train` · `kind` "나이스 등록" 카드(연수 하나에 한 장, `이수 시간` 은 "15시간 0분" 모양)를 넣고 `ledger "연수 이름" done` · 연수 결과 → `ledger "연수 이름 일부" apply|pass|fail|done|absent|skip` · 잘못 넣은 카드 → `del 카드번호` · 고치기 → `set 카드번호 '{"room":"train"}'`
 - 지킬 것: 대상자 명단 같은 **다른 사람 이름 목록은 카드에 옮기지 않고**, 명단만 있는 첨부 파일은 올리지 않아요. '외부 전파 금지' 보안 공문은 해야 할 일 · 기한만. 확실하지 않은 값은 비워 두고 문쌤께 여쭤요. 학생 개인정보는 넣지 않아요.
 
 ## Firebase
