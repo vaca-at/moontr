@@ -3,13 +3,13 @@ import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.14.1/fireba
 import { getAuth, GoogleAuthProvider, signInWithPopup, onAuthStateChanged, signOut } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js';
 import {
   getFirestore, collection, doc, setDoc, updateDoc, deleteDoc, onSnapshot, query, orderBy, where, getDocs, getDoc,
-  serverTimestamp, writeBatch,
+  serverTimestamp, writeBatch, deleteField,
 } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
 import { getStorage, ref, uploadBytesResumable, getDownloadURL, deleteObject } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-storage.js';
 import { getFunctions, httpsCallable } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-functions.js';
 import { APP_NAME, ROOMS, FLOORS } from './rooms.js';
 import { BOOKS, BOOKS_TITLE, VIDEOS } from './books.js';   // 지도안 연구실 책꽂이 · 자료집 (2026-12-03)
-import { dashView, kitView, kitFilter } from './dash.js';   // 🛰 첫 화면 · 📁 연수 자료함 (2026-12-03)
+import { dashView, kitView, kitFilter, starBtn } from './dash.js';   // 🛰 첫 화면 · 📁 연수 자료함 (2026-12-03)
 import { trainingByKey, trainingOf, KIT_ROOMS, KIT_ALWAYS, padletBoard, ledgerKey } from './trainings.js';
 
 const REGION = 'asia-northeast3';
@@ -185,6 +185,8 @@ function subscribe() {
   // 사장님 계기판: AI 가 쓴 값(서버가 부를 때마다 쌓아요) · 크레딧 · 할 일 · 메모
   unsubs.push(onSnapshot(doc(db, dbPath('meta/usage')), (s) => { S.usage = s.exists() ? s.data() : null; render(); }, denied));
   unsubs.push(onSnapshot(doc(db, dbPath('meta/registry')), (s) => { S.registry = s.exists() ? s.data() : null; render(); }, denied));
+  // ★ 내 공문: stars[문서대장 줄 열쇠(문서번호)] = 별표 단 시각. 문서대장을 다시 넣어도 별표가 남게 따로 둬요 (2026-12-07)
+  unsubs.push(onSnapshot(doc(db, dbPath('meta/gongstar')), (s) => { S.stars = (s.exists() && s.data().stars) || {}; render(); }, denied));
   // 연수 대장 '내 기록' (신청 · 선정 · 미선정 · 이수 · 불참 · 신청 안 함): marks[연수 묶음 열쇠] = { st, at }
   unsubs.push(onSnapshot(doc(db, dbPath('meta/ledger')), (s) => { S.ledger = s.exists() ? s.data() : {}; render(); }, denied));
   unsubs.push(onSnapshot(doc(db, dbPath('meta/desk')), (s) => { S.desk = s.exists() ? s.data() : {}; render(); creditFromLink(); }, denied));
@@ -231,9 +233,11 @@ function render() {
   if (home3d) {
     $('#view').innerHTML = '';
   } else {
+    const tops = [...document.querySelectorAll('.ob-g2 ul')].map((u) => [u.id, u.scrollTop]);   // ★ 별표를 눌러도 보던 자리 그대로
     $('#view').innerHTML = S.q ? searchView() : admin ? adminView() : ROOMS[r] ? floorView(r)
       : r === 'kit' ? kitView({ ...kitData(), q: S.kitQ || '', type: S.kitType || 'all' })
       : r === 'books' ? `<div class="ob obs-page"><a href="#home">← 연구소 첫 화면</a>${booksView()}</div>` : dashView(dashData());
+    tops.forEach(([id, y]) => { const u = document.getElementById(id); if (u) u.scrollTop = y; });
     if (r === 'kit' && !S.q) kitFilter($('#view'), S.kitQ, S.kitType || 'all');
   }
   if (B3) {
@@ -1045,24 +1049,32 @@ function bossRoom() {
 
 // --- 문서대장: 업무관리시스템 문서등록대장 캡쳐를 AI 가 줄마다 옮긴 표 (ailab_meta/registry) ---
 // 관심 키워드가 들어간 공문, 연구소에 이미 넣은 공문(같은 공문번호)을 표시해요
+// 문서대장 줄 + 줄 열쇠 k + 별표 star
+const regRows = () => Object.entries(S.registry?.rows || {}).map(([k, r]) => ({ ...r, k, star: !!S.stars?.[k] }));
+const byNewest = (a, b) => String(b.date).localeCompare(String(a.date)) || Number(b.no) - Number(a.no);
+async function toggleStar(k) {
+  const on = !S.stars?.[k];
+  await setDoc(doc(db, dbPath('meta/gongstar')), { stars: { [k]: on ? Date.now() : deleteField() }, updatedAt: serverTimestamp() }, { merge: true });
+}
 const REG_KEYS = ['AI', '인공지능', '디지털', '에듀테크', '바이브', '연수', '윤리', '인권', '독서', 'IB', '수업', '보안'];
 function registryView() {
-  const all = Object.values(S.registry?.rows || {});
+  const all = regRows();
   if (!all.length) return `<p class="empty">문서대장 캡쳐를 1층 접수처에 넣으면 여기에 한 줄씩 쌓여요. 키워드나 보낸 부서로 검색한 화면을 찍어 넣으면 돼요.</p>`;
   const got = new Set(S.captures.flatMap((c) => [c.name, ...(c.sources || []), ...(c.files || []).map((f) => f.name)]).map(docNo).filter(Boolean));
   const f = S.regf || {};
   const keyOf = (r) => REG_KEYS.filter((k) => new RegExp(k, 'i').test(r.title));
-  const rows = all.filter((r) => (!f.key || keyOf(r).includes(f.key)) && (!f.todo || !got.has(r.no)) && (!f.q || `${r.title} ${r.dept} ${r.no}`.includes(f.q)))
-    .sort((a, b) => String(b.date).localeCompare(String(a.date)) || Number(b.no) - Number(a.no));
+  const rows = all.filter((r) => (!f.key || keyOf(r).includes(f.key)) && (!f.todo || !got.has(r.no)) && (!f.star || r.star) && (!f.q || `${r.title} ${r.dept} ${r.no}`.includes(f.q)))
+    .sort(byNewest);
   const cnt = (k) => all.filter((r) => keyOf(r).includes(k)).length;
   return `<div class="reg-bar">
       <input id="regQ" placeholder="제목 · 부서 · 번호 찾기" value="${esc(f.q || '')}" autocomplete="off">
+      <button class="chipbtn ${f.star ? 'on' : ''}" data-act="regstar">★ 내 공문만 <small>${all.filter((r) => r.star).length}</small></button>
       <button class="chipbtn ${f.todo ? 'on' : ''}" data-act="regtodo">안 받은 것만</button>
       ${REG_KEYS.filter(cnt).map((k) => `<button class="chipbtn ${f.key === k ? 'on' : ''}" data-act="regkey" data-v="${esc(k)}">${esc(k)} <small>${cnt(k)}</small></button>`).join('')}
     </div>
     <p class="note">${all.length}건 · 보이는 것 ${rows.length}건 · ✓ = 연구소에 이미 넣은 공문 (파일 이름의 공문번호로 맞춰요)</p>
-    <div class="ledger"><table><thead><tr><th>번호</th><th>날짜</th><th>제목</th><th>보낸 곳</th><th>키워드</th><th>넣음</th></tr></thead><tbody>
-    ${rows.map((r) => `<tr><td class="n">${esc(r.no)}</td><td class="d">${esc(r.date ? fmtDate(r.date) : '')}</td><td>${esc(r.title)}</td><td>${esc(r.dept)}</td><td><div class="docs">${keyOf(r).map((k) => `<span class="kw">${esc(k)}</span>`).join('')}</div></td><td>${got.has(r.no) ? '<span class="lst done">✓</span>' : ''}</td></tr>`).join('')}
+    <div class="ledger"><table><thead><tr><th><span class="sr">별표</span></th><th>번호</th><th>날짜</th><th>제목</th><th>보낸 곳</th><th>키워드</th><th>넣음</th></tr></thead><tbody>
+    ${rows.map((r) => `<tr><td>${starBtn(r)}</td><td class="n">${esc(r.no)}</td><td class="d">${esc(r.date ? fmtDate(r.date) : '')}</td><td>${esc(r.title)}</td><td>${esc(r.dept)}</td><td><div class="docs">${keyOf(r).map((k) => `<span class="kw">${esc(k)}</span>`).join('')}</div></td><td>${got.has(r.no) ? '<span class="lst done">✓</span>' : ''}</td></tr>`).join('')}
     </tbody></table></div>`;
 }
 
@@ -1315,7 +1327,7 @@ function dashData() {
   const all = urgentAll(), shown = all.filter((x) => !notMine().includes(x.k));
   const lr = ledgerRows();
   // 공문 레이더: 문서대장 줄의 제목만 보고 셉니다 (자세한 분류는 radar/)
-  const reg = Object.values(S.registry?.rows || {}), r14 = reg.filter((r) => isDate(r.date) && r.date >= dayAdd(today, -13));
+  const reg = regRows().sort(byNewest), r14 = reg.filter((r) => isDate(r.date) && r.date >= dayAdd(today, -13));
   const kit = kitData();
   const weekAgo = Date.now() - 7 * 864e5;
   return {
@@ -1327,6 +1339,7 @@ function dashData() {
       proj: left != null && expDays != null && expDays >= 0 ? Math.max(0, left - (week / 7) * expDays) : null },
     coverage: S.registry ? regCoverage() : [],
     ledger: { n: lr.length, sum: ledgerSum(lr), todo: lr.filter((r) => r.todo) },
+    gong: { mine: reg.filter((r) => r.star), rest: reg.filter((r) => !r.star).slice(0, 40) },
     radar: { total: reg.length, n14: r14.length, last: reg.map((r) => r.date).filter(isDate).sort().pop() || '', apply: r14.filter((r) => /신청|모집|공모|선발|참가/.test(r.title)).map((r) => r.title), submit: r14.filter((r) => /제출|보고|조사|회신|점검/.test(r.title)).map((r) => r.title) },
     kit: { rows: kit.groups.map((g) => ({ key: g.key, name: g.name, pads: g.pads.length, files: g.files.length, links: g.links.length })), pads: kit.pads, files: kit.files },
     intake: { reading: S.uploading.size + S.captures.filter((c) => c.status === 'reading').length, review: S.cards.filter((c) => c.status === 'review').length,
@@ -2528,6 +2541,8 @@ document.addEventListener('click', async (e) => {
       }
       case 'furnclose': $('#furn').close(); break;
       case 'regkey': S.regf = { ...S.regf, key: S.regf?.key === b.dataset.v ? '' : b.dataset.v }; render(); break;
+      case 'star': await toggleStar(b.dataset.v); break;
+      case 'regstar': S.regf = { ...S.regf, star: !S.regf?.star }; render(); break;
       case 'regtodo': S.regf = { ...S.regf, todo: !S.regf?.todo }; render(); break;
       case 'notMine': hideNotMine(b.dataset.k); break;
       case 'notMineReset': saveDesk({ notMine: [] }); break;

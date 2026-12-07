@@ -14,6 +14,8 @@
 //  - 📌 급하게 할 일: ailab_meta/desk.pinned (연구소 방 화면이 계산해 둔 그대로)
 //  - ☀️ 아침 브리핑: ailab_meta/briefing (오늘 날짜일 때만 · 한 줄 요약 · 오늘 · 앞으로 2주)
 //  - 📡 공문 레이더: ailab_meta/registry.rows 에서 '신청해 볼 것'(★ 2개 이상) · '제출할 것' 최근 것 (레이더와 같은 낱말 규칙)
+//  - ★ 내 공문 (2026-12-07): ailab_meta/gongstar.stars[줄 열쇠] → gong.mine (별표 단 공문, 새 것부터) · gong.ai · gong.cmf 줄마다 k(줄 열쇠) · s(별표)
+//      window.gongStar({ k, on }): 맥 앱에서 별을 누르면 (on 을 안 주면 켜고 끄기) → { t: 'gongStarDone', ok, k, on }
 //  - 💳 콘솔 크레딧: ailab_meta/desk(creditLeft · creditAsOf · creditExpires · creditPaid) - ailab_meta/usage.days
 //  - 🗞 window.briefNow(): 맥 앱 클로드 꾹 누르기 → 서버 briefNow 로 지금 브리핑 새로 쓰기
 //  - 🧑‍💼 사장님 · 친구 모습: ailab_meta/building (me · friend · gender · look) → 맥 바탕화면 캐릭터도 웹과 똑같이
@@ -22,7 +24,7 @@
 //  - 🕹 교무실 타이쿤(같은 관리자 구글 계정의 책상): data/rail(시간표 요약, 타이쿤이 저장) · data/main(일정 · 디데이) · days/오늘(할 일) → ty
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
 import { getAuth, onAuthStateChanged, signOut } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
-import { getFirestore, doc, onSnapshot, getDoc, collection, query, orderBy, limit, runTransaction } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
+import { getFirestore, doc, onSnapshot, getDoc, collection, query, orderBy, limit, runTransaction, setDoc, deleteField, serverTimestamp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 import { firebaseConfig } from '../firebase-config.js';
 import { ROOMS } from '../rooms.js';
 import { trainingOf, trainingByKey, KIT_ROOMS, KIT_ALWAYS, padletBoard } from '../trainings.js';
@@ -118,6 +120,13 @@ async function weather(loc) {
   } catch (e) { wxAt = 0; }
 }
 setInterval(() => { if (wxLoc && auth.currentUser) weather(wxLoc); }, 15 * 60000);
+// 🐭 치이카와 (2026-12-06 문쌤): 문서대장에서 제목에 AI 가 든 공문 · 창의미래교육과에서 온 공문 + ★ 별표 단 내 공문
+let REG = {}, STARS = {};
+function gong() {
+  const all = Object.entries(REG).filter(([, r]) => r && r.title).map(([k, r]) => ({ k, s: !!STARS[k], no: String(r.no || ''), t: String(r.title).slice(0, 90), d: isDate(r.date) ? r.date : '', dept: String(r.dept || '').slice(0, 30) }))
+    .sort((a, b) => b.d.localeCompare(a.d) || Number(b.no) - Number(a.no));
+  S.gong = { mine: all.filter((r) => r.s).slice(0, 80), ai: all.filter((r) => AI_RE.test(r.t)).slice(0, 80), cmf: all.filter((r) => CMF_RE.test(r.dept) || CMF_RE.test(r.t)).slice(0, 80) };
+}
 let timer = null;
 const send = () => { clearTimeout(timer); timer = setTimeout(() => post({ t: 'feed', login: true, ...S, at: Date.now() }), 300); };
 let unsubs = [];
@@ -136,12 +145,10 @@ onAuthStateChanged(auth, (u) => {
   unsubs.push(onSnapshot(doc(db, 'ailab_meta', 'registry'), (s) => {
     const rows = Object.values((s.exists() && s.data().rows) || {}).filter((r) => r && r.title).map((r) => ({ k: `${r.no || ''}|${r.title}`, t: String(r.title).slice(0, 70), d: r.date || '', a: actOf(String(r.title)), st: stars(String(r.title)) }));
     S.radar = { apply: rows.filter((x) => x.a === '신청' && x.st >= 2).sort(byDate).slice(0, 5), submit: rows.filter((x) => x.a === '제출').sort(byDate).slice(0, 5) };
-    // 🐭 치이카와 (2026-12-06 문쌤): 문서대장에서 제목에 AI 가 든 공문 · 창의미래교육과에서 온 공문
-    const all = Object.values((s.exists() && s.data().rows) || {}).filter((r) => r && r.title).map((r) => ({ no: String(r.no || ''), t: String(r.title).slice(0, 90), d: isDate(r.date) ? r.date : '', dept: String(r.dept || '').slice(0, 30) }))
-      .sort((a, b) => b.d.localeCompare(a.d) || Number(b.no) - Number(a.no));
-    S.gong = { ai: all.filter((r) => AI_RE.test(r.t)).slice(0, 80), cmf: all.filter((r) => CMF_RE.test(r.dept) || CMF_RE.test(r.t)).slice(0, 80) };
+    REG = (s.exists() && s.data().rows) || {}; gong();
     send();
   }, fail));
+  unsubs.push(onSnapshot(doc(db, 'ailab_meta', 'gongstar'), (s) => { STARS = (s.exists() && s.data().stars) || {}; gong(); send(); }, fail));
   unsubs.push(onSnapshot(query(collection(db, 'ailab_cards'), orderBy('createdAt', 'desc'), limit(400)), (s) => { cardsDigest(s.docs.map((d) => ({ id: d.id, ...d.data() }))); send(); }, fail));
   // 🕹 교무실 타이쿤: 같은 로그인이 쓰는 책상 (구글 · 카카오를 합쳤으면 desk_links 가 알려 줘요)
   (async () => {
@@ -187,6 +194,15 @@ window.tyTodo = async ({ op, i, t } = {}) => {
     });
     post({ t: 'tyTodoDone', ok: true, op });
   } catch (e) { post({ t: 'tyTodoDone', ok: false, op, m: e.message || '저장하지 못했어요' }); }
+};
+// ★ 맥 앱에서 별을 누르면 연구소 · 레이더와 같은 곳에 적어요
+window.gongStar = async ({ k, on } = {}) => {
+  try {
+    if (!k || !REG[k]) throw new Error('그 공문을 문서대장에서 찾지 못했어요');
+    const v = on == null ? !STARS[k] : !!on;
+    await setDoc(doc(db, 'ailab_meta', 'gongstar'), { stars: { [k]: v ? Date.now() : deleteField() }, updatedAt: serverTimestamp() }, { merge: true });
+    post({ t: 'gongStarDone', ok: true, k, on: v });
+  } catch (e) { post({ t: 'gongStarDone', ok: false, k, m: e.message || '저장하지 못했어요' }); }
 };
 window.checkNow = send;   // 맥 앱 메뉴 '지금 다시 받기'
 // 🗞 지금 브리핑 받기 (맥 앱에서 클로드를 꾹 누르면): 사장실 [지금 브리핑 받기]와 같은 서버 함수 briefNow

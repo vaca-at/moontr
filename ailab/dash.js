@@ -10,6 +10,8 @@ const money = (n) => (n == null ? '—' : (+n).toFixed(2));
 const DOW = ['일', '월', '화', '수', '목', '금', '토'];
 
 const box = (cls, title, right, body) => `<section class="ob-box ${cls}"><div class="ob-h"><span>${title}</span>${right || ''}</div>${body}</section>`;
+// ★ 별표 단추: 누르면 내 공문에 넣고, 한 번 더 누르면 빼요 (r = { k 줄 열쇠, star, title })
+export const starBtn = (r) => `<button type="button" class="gstar ${r.star ? 'on' : ''}" data-act="star" data-v="${esc(r.k)}" aria-pressed="${!!r.star}" aria-label="${esc(r.title)} 별표" title="${r.star ? '별표 빼기' : '내 공문으로 별표'}">${r.star ? '★' : '☆'}</button>`;
 const go = (href, label) => `<a class="ob-more" href="${href}">${label} →</a>`;
 
 // ---------- 첫 화면 ----------
@@ -36,11 +38,11 @@ export function dashView(D) {
       ${creditBox(D)}
       ${coverBox(D)}
       ${ledgerBox(D)}
-      ${radarBox(D)}
-      ${inputBox(D)}
+      ${gongBox(D)}
       ${timelineBox(D)}
       ${recentBox(D)}
       ${roomsBox(D)}
+      ${inputBox(D)}
     </div>
   </div>`;
 }
@@ -106,13 +108,16 @@ function ledgerBox(D) {
     `${sum}${todo ? `<ul class="ob-list ob-ledger">${todo}</ul>` : '<p class="ob-calm">남은 일이 있는 연수가 없어요.</p>'}${go('#boss', '연수 대장')}`);
 }
 
-function radarBox(D) {
-  const r = D.radar;
-  const cell = (n, l, c = '') => `<div><b class="mono ${c}">${n}</b><span>${l}</span></div>`;
-  return box('s4', '공문 레이더 · 최근 14일', `<span class="mono">Σ ${r.total}</span>`,
-    `<div class="ob-3">${cell(r.n14, '새 공문')}${cell(r.apply.length, '신청 · 모집')}${cell(r.submit.length, '제출 · 보고', r.submit.length ? 'peach' : '')}</div>
-     ${[...r.apply.slice(0, 2), ...r.submit.slice(0, 2)].map((x) => `<p class="ob-line">${esc(x)}</p>`).join('')}
-     <p class="ob-note">문서대장에 있는 가장 새 공문 ${r.last ? esc(md(r.last)) : '없음'} · 새 캡쳐를 에이전트에게 주면 이어서 쌓여요</p>${go('radar/', '공문 레이더')}`);
+// ★ 내 공문 (2026-12-07): 왼쪽 = 별표 단 공문, 오른쪽 = 문서대장의 새 공문. ☆ 를 누르면 왼쪽으로 가요
+function gongBox(D) {
+  const r = D.radar, g = D.gong;
+  const li = (x) => `<li>${starBtn(x)}<span>${esc(x.title)}<small>${esc(md(x.date))} · ${esc(x.dept)}</small></span></li>`;
+  return box('s7 ob-gong', '★ 내 공문', `<span class="mono">${g.mine.length}</span>`,
+    `<div class="ob-g2">
+      <div><h3>별표 단 공문</h3>${g.mine.length ? `<ul id="gongMine">${g.mine.map(li).join('')}</ul>` : '<p class="ob-calm">새 공문 앞의 ☆ 를 누르면 여기에 모여요.</p>'}</div>
+      <div><h3>새 공문 <small>최근 14일 ${r.n14} · 신청 ${r.apply.length} · 제출 ${r.submit.length}</small></h3>${g.rest.length ? `<ul id="gongNew">${g.rest.map(li).join('')}</ul>` : '<p class="ob-calm">문서대장이 아직 비어 있어요.</p>'}</div>
+    </div>
+    ${go('radar/', `공문 레이더에서 ${r.total}건 모두 보기`)}`);
 }
 
 function inputBox(D) {
@@ -133,7 +138,7 @@ function timelineBox(D) {
 }
 
 function recentBox(D) {
-  return box('s8', '최근 들어온 자료', `<span class="mono">카드 ${D.cardsN}</span>`,
+  return box('s5', '최근 들어온 자료', `<span class="mono">카드 ${D.cardsN}</span>`,
     D.recent.length ? `<ul class="ob-list ob-recent">${D.recent.map((c) => `<li><b class="mono">${esc(c.at)}</b><a href="#${esc(c.room)}" data-act="edit" data-id="${esc(c.id)}">${esc(c.title)}</a><small>${esc(c.roomName)}${c.agent ? ' · 에이전트' : ''}</small></li>`).join('')}</ul>` : '<p class="ob-calm">아직 없어요.</p>');
 }
 

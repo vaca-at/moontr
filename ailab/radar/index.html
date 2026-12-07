@@ -63,7 +63,11 @@ a{color:inherit}
 .mc.rep{background:#FFE8F0;color:#B23A64}
 .mc.new{background:#E3F4EA;color:#1E7B4F}
 .mc.d{background:transparent;color:var(--ink2);padding:0}
-.star{color:#E0A800;font-size:.8rem;margin-left:auto;white-space:nowrap}
+.fit{color:#8A63D2;font-size:.6rem;letter-spacing:.1em;margin-left:auto;white-space:nowrap}
+.kc .tt{display:flex;gap:.2rem;align-items:flex-start}
+.kc .tt > span{flex:1;min-width:0;padding-top:.2rem}
+.gstar{flex:none;width:2rem;height:2rem;margin:-.1rem 0 0 -.35rem;padding:0;border:0;background:transparent;font-size:1.25rem;line-height:1;color:#A39E95}
+.gstar:hover,.gstar.on{color:#E0A800}
 .kc .ex{display:none;margin-top:.45rem;padding-top:.45rem;border-top:1px dashed var(--line);font-size:.8rem;color:#4F565B}
 .kc.open .ex{display:block}
 .kc .ex .row{display:flex;gap:.4rem;margin:.15rem 0}
@@ -92,13 +96,14 @@ a{color:inherit}
 /* =========================================================================
    📡 공문 레이더 (moontr.site/ailab/radar/)
    자료: 연구소 1층 접수처에 넣은 '공문 목록(문서등록대장)' 캡쳐를 AI가 한 줄씩 옮긴 표 → Firestore ailab_meta/registry 의 rows
-   여기서는 그 제목을 보고 ① 갈래 ② 주제 ③ 할 일(신청 · 제출 · 참고) ④ 해마다 오는 달 ⑤ 나와 맞는 정도(★)를 저절로 붙여요.
-   선생님이 고칠 곳: 아래 CATS(갈래 낱말) · TOPICS(주제 낱말) · LIKE(★ 낱말). 낱말만 더하거나 지우면 돼요.
+   여기서는 그 제목을 보고 ① 갈래 ② 주제 ③ 할 일(신청 · 제출 · 참고) ④ 해마다 오는 달 ⑤ 나와 맞는 정도(●)를 저절로 붙여요.
+   ★ 내 공문: 카드 앞 ☆ 를 누르면 별표 (Firestore ailab_meta/gongstar 의 stars, 연구소 첫 화면 · 맥 앱과 같이 써요).
+   선생님이 고칠 곳: 아래 CATS(갈래 낱말) · TOPICS(주제 낱말) · LIKE(● 낱말). 낱말만 더하거나 지우면 돼요.
    관리자 구글 계정으로만 열려요 (규칙 isTeacher). 주소 끝 ?demo (예시 공문)는 이 컴퓨터에서 시험할 때만 돼요.
    ========================================================================= */
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js';
 import { getAuth, GoogleAuthProvider, signInWithPopup, onAuthStateChanged, signOut } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js';
-import { getFirestore, doc, onSnapshot } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
+import { getFirestore, doc, onSnapshot, setDoc, deleteField, serverTimestamp } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
 import { firebaseConfig } from '../firebase-config.js';
 
 const ADMIN_EMAILS = ['bellachord@gmail.com', 'anstjsdud@sen.go.kr'];   // 관리자 구글 계정 (보안 규칙 isTeacher 와 같게)
@@ -135,11 +140,11 @@ const TOPICS = [
 ];
 /* ---------- ③ 할 일 ---------- */
 const actOf = t => /결과|보고|제출|정산|조사|회신|점검|실적|명단|설문|협조/.test(t) ? '제출' : /모집|공모|신청|참가|선발|대회|경진|해커톤|공고|추천|희망|연수/.test(t) ? '신청' : '참고';   // 결과 · 보고가 들어가면 제출이 먼저
-/* ---------- ⑤ 나와 맞는 정도 (★ 0~3): 문쌤 = 도덕 · AI 윤리 · 생성형 AI · 바이브코딩 ---------- */
+/* ---------- ⑤ 나와 맞는 정도 (● 0~3): 문쌤 = 도덕 · AI 윤리 · 생성형 AI · 바이브코딩 ---------- */
 const LIKE = [[/윤리|도덕|인권|철학/, 2], [/생성형|바이브|프롬프트|ChatGPT|GPT/i, 2], [/AI|인공지능|코딩|SW|에듀테크/i, 1], [/연수|연구회|선도교사|지원단|강사|공모/, 1]];
 
 const store = (k, v) => { try { if (v === undefined) return JSON.parse(localStorage.getItem('radar_' + k)); localStorage.setItem('radar_' + k, JSON.stringify(v)); } catch (e) { return null; } };
-const F = Object.assign({ off: ['디벗(학생 태블릿)', '로봇'], cats: [], year: '전체', dept: false, q: '', hide: [], lim: {} }, store('f') || {});
+const F = Object.assign({ off: ['디벗(학생 태블릿)', '로봇'], cats: [], year: '전체', dept: false, q: '', hide: [], mine: false, lim: {} }, store('f') || {});
 const save = () => store('f', F);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const toast = t => { const el = document.getElementById('toast'); el.textContent = t; el.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('on'), 1800); };
@@ -151,7 +156,7 @@ function enrich(rows) {
   const list = rows.filter(r => r && r.title).map(r => {
     const t = String(r.title), cat = CATS.find(c => c[2].test(t)), tp = TOPICS.filter(x => x[1].test(t)).map(x => x[0]);
     let st = LIKE.reduce((s, [re, n]) => s + (re.test(t) ? n : 0), 0); st = Math.min(3, st);
-    return { no: String(r.no || ''), t, dept: r.dept || '', d: r.date || '', kind: r.kind || '', cat: cat[0], c: cat[1], tp, a: actOf(t), st, k: keyOf(t) };
+    return { id: r.k || String(r.no || ''), no: String(r.no || ''), t, dept: r.dept || '', d: r.date || '', kind: r.kind || '', cat: cat[0], c: cat[1], tp, a: actOf(t), st, k: keyOf(t) };
   });
   /* 해마다: 같은 열쇠가 서로 다른 해에 2번 이상, 달이 1달 안쪽이면 '매년 ○월' */
   const by = {}; list.forEach(x => (by[x.k] = by[x.k] || []).push(x));
@@ -167,9 +172,10 @@ function enrich(rows) {
 }
 
 /* ---------- 화면 ---------- */
-let ALL = [], user = null;
+let ALL = [], user = null, STARS = {};   // STARS = { 문서대장 줄 열쇠: 별표 단 시각 }
 const curYear = String(new Date().getFullYear());
 function visible() {
+  if (F.mine) return ALL.filter(x => STARS[x.id] && (!F.q || `${x.t} ${x.dept} ${x.no}`.includes(F.q)));   // 내 공문만: 숨긴 주제 · 갈래와 상관없이 별표는 모두
   return ALL.filter(x => !x.tp.some(t => F.off.includes(t)) && (!F.cats.length || F.cats.includes(x.cat)) && (F.year === '전체' || x.d.startsWith(F.year))
     && (!F.dept || /창의미래/.test(x.dept)) && !F.hide.includes(x.no + x.t) && (!F.q || `${x.t} ${x.dept} ${x.no}`.includes(F.q)));
 }
@@ -188,9 +194,9 @@ function draw() {
   });
   const lanes = [
     ['soon', '📡 곧 올 공문', '해마다 이맘때 오던 공문 · 앞으로 3달', soon],
-    ['apply', '🎯 신청해 볼 것', '모집 · 공모 · 대회 중 ★ 2개 이상 · 최근 순', L.filter(x => x.a === '신청' && x.st >= 2).sort(byDate)],
+    ['apply', '🎯 신청해 볼 것', '모집 · 공모 · 대회 중 나와 맞는 것(●● 이상) · 최근 순', L.filter(x => x.a === '신청' && x.st >= 2).sort(byDate)],
     ['submit', '📝 제출할 것', '조사 · 보고 · 회신 · 최근 순', L.filter(x => x.a === '제출').sort(byDate)],
-    ['etc', '👀 참고 · 관심 낮음', '안내 · 행사, ★ 낮은 신청 · 최근 순', L.filter(x => x.a === '참고' || (x.a === '신청' && x.st < 2)).sort(byDate)]
+    ['etc', '👀 참고 · 관심 낮음', '안내 · 행사, 나와 덜 맞는 신청 · 최근 순', L.filter(x => x.a === '참고' || (x.a === '신청' && x.st < 2)).sort(byDate)]
   ];
   $app.innerHTML = head() + kpis(L, soon) + trend(L) + filters() + `<div class="kan">${lanes.map(([id, h, why, xs]) => {
     const lim = F.lim[id] || 30;
@@ -207,7 +213,7 @@ function head() {
 }
 function kpis(L, soon) {
   const k = (n, label) => `<div class="kpi"><b>${n}</b><small>${label}</small></div>`;
-  return `<div class="kpis">${k(L.length, `보이는 공문 · 전체 ${ALL.length}건`)}${k(L.filter(x => x.a === '신청').length, '신청할 수 있는 것')}${k(L.filter(x => x.a === '제출').length, '제출 · 보고')}${k(L.filter(x => x.st === 3).length, '⭐ 나에게 딱 (★★★)')}${k(new Set(L.filter(x => x.rep).map(x => x.k)).size, '해마다 오는 공문')}${k(soon.length, '📡 곧 올 공문')}</div>`;
+  return `<div class="kpis">${k(L.length, `보이는 공문 · 전체 ${ALL.length}건`)}${k(ALL.filter(x => STARS[x.id]).length, '★ 내 공문')}${k(L.filter(x => x.a === '신청').length, '신청할 수 있는 것')}${k(L.filter(x => x.a === '제출').length, '제출 · 보고')}${k(L.filter(x => x.st === 3).length, '나에게 딱 (●●●)')}${k(new Set(L.filter(x => x.rep).map(x => x.k)).size, '해마다 오는 공문')}${k(soon.length, '📡 곧 올 공문')}</div>`;
 }
 function trend(L) {
   const ys = [...new Set(ALL.map(x => x.d.slice(0, 4)).filter(Boolean))].sort(); if (ys.length < 2) return '';
@@ -219,21 +225,22 @@ function filters() {
   const n = (f) => ALL.filter(f).length;
   const years = ['전체', ...[...new Set(ALL.map(x => x.d.slice(0, 4)).filter(Boolean))].sort().reverse()];
   return `<div class="filters">
+    <div class="frow"><b>★ 내 공문</b><button class="chip ${F.mine ? 'on' : ''}" style="--c:#B98500" data-act="mine">★ 별표 단 공문만<small>${n(x => STARS[x.id])}</small></button><span class="note">카드 앞 ☆ 를 누르면 별표가 달려요</span></div>
     <div class="frow"><b>🙈 관심 없는 주제</b>${TOPICS.map(([tp]) => `<button class="chip ${F.off.includes(tp) ? 'off' : ''}" data-off="${esc(tp)}" title="누르면 ${F.off.includes(tp) ? '다시 보여요' : '숨겨요'}">${esc(tp)}<small>${n(x => x.tp.includes(tp))}</small></button>`).join('')}</div>
     <div class="frow"><b>🗂 갈래 (누르면 그것만)</b>${CATS.map(([c, col]) => `<button class="chip ${F.cats.includes(c) ? 'on' : ''}" style="--c:${col}" data-cat="${esc(c)}">${esc(c)}<small>${n(x => x.cat === c)}</small></button>`).join('')}${F.cats.length ? '<button class="chip" data-cat="">모두</button>' : ''}</div>
     <div class="frow"><b>📅 해 · 부서 · 찾기</b>${years.map(y => `<button class="chip ${F.year === y ? 'on' : ''}" data-year="${y}">${y}</button>`).join('')}
       <button class="chip ${F.dept ? 'on' : ''}" data-act="dept">창의미래교육과만</button>
       <input class="search" id="q" placeholder="제목 · 부서 · 번호 찾기" value="${esc(F.q)}" autocomplete="off">
       ${F.hide.length ? `<button class="chip" data-act="unhide">숨긴 공문 ${F.hide.length}건 되돌리기</button>` : ''}
-      <button class="chip" data-act="csv" title="지금 보이는 공문을 갈래 · 주제 · 할 일 · 반복 · ★ 와 함께 엑셀(CSV)로">📥 엑셀로 내려받기</button>
+      <button class="chip" data-act="csv" title="지금 보이는 공문을 갈래 · 주제 · 할 일 · 반복 · 별표와 함께 엑셀(CSV)로">📥 엑셀로 내려받기</button>
       <span class="note">칩 · 숨김은 이 기기에 기억돼요</span></div>
   </div>`;
 }
 function card(x, soon) {
   const sibs = x.sib.filter(y => y.d).sort(byDate);
   return `<article class="kc" style="--c:${x.c}" data-card="${esc(x.no + x.t)}">
-    <div class="tt">${soon ? `<b>${x.rep}월쯤</b> · ` : ''}${esc(soon ? x.t.replace(/20\d\d\s*(학년도|년도|년)?\s*/, '') : x.t)}</div>
-    <div class="cs"><span class="mc cat">${esc(x.cat)}</span>${x.tp.slice(0, 3).map(t => `<span class="mc">${esc(t)}</span>`).join('')}${x.rep ? `<span class="mc rep">매년 ${x.rep}월</span>` : x.sib.length ? '' : '<span class="mc new">처음</span>'}<span class="mc d">${soon ? `작년 ${esc(x.d.slice(5).replace('-', '/'))}` : esc(x.d.slice(2).replace(/-/g, '.'))}</span><span class="star">${'★'.repeat(x.st)}</span></div>
+    <div class="tt"><button class="gstar ${STARS[x.id] ? 'on' : ''}" data-star="${esc(x.id)}" aria-pressed="${!!STARS[x.id]}" aria-label="${esc(x.t)} 별표" title="${STARS[x.id] ? '별표 빼기' : '내 공문으로 별표'}">${STARS[x.id] ? '★' : '☆'}</button><span>${soon ? `<b>${x.rep}월쯤</b> · ` : ''}${esc(soon ? x.t.replace(/20\d\d\s*(학년도|년도|년)?\s*/, '') : x.t)}</span></div>
+    <div class="cs"><span class="mc cat">${esc(x.cat)}</span>${x.tp.slice(0, 3).map(t => `<span class="mc">${esc(t)}</span>`).join('')}${x.rep ? `<span class="mc rep">매년 ${x.rep}월</span>` : x.sib.length ? '' : '<span class="mc new">처음</span>'}<span class="mc d">${soon ? `작년 ${esc(x.d.slice(5).replace('-', '/'))}` : esc(x.d.slice(2).replace(/-/g, '.'))}</span><span class="fit" title="나와 맞는 정도">${'●'.repeat(x.st)}</span></div>
     <div class="ex">
       <div class="row"><b>할 일</b>${x.a}</div>
       <div class="row"><b>보낸 곳</b>${esc(x.dept) || '-'}</div>
@@ -249,13 +256,20 @@ document.addEventListener('click', async e => {
   const b = t.closest('button, [data-card]'); if (!b) return;
   if (b.dataset.act === 'login') { const p = new GoogleAuthProvider(); p.setCustomParameters({ prompt: 'select_account' }); try { await signInWithPopup(auth, p); } catch (err) { if (!/popup-closed|cancelled/.test(err.code || '')) toast('로그인하지 못했어요 (' + (err.code || err.message) + ')'); } return; }
   if (b.dataset.act === 'logout') { await signOut(auth); return; }
+  if (b.dataset.star) {   // ★ 내 공문
+    const k = b.dataset.star, on = !STARS[k];
+    if (DEMO) { if (on) STARS[k] = 1; else delete STARS[k]; return draw(); }
+    try { await setDoc(doc(db, 'ailab_meta', 'gongstar'), { stars: { [k]: on ? Date.now() : deleteField() }, updatedAt: serverTimestamp() }, { merge: true }); } catch (err) { toast('별표를 저장하지 못했어요 (' + (err.code || err.message) + ')'); }
+    return;
+  }
+  if (b.dataset.act === 'mine') { F.mine = !F.mine; save(); return draw(); }
   if (b.dataset.off !== undefined) { const v = b.dataset.off; F.off = F.off.includes(v) ? F.off.filter(x => x !== v) : [...F.off, v]; save(); return draw(); }
   if (b.dataset.cat !== undefined) { const v = b.dataset.cat; F.cats = !v ? [] : F.cats.includes(v) ? F.cats.filter(x => x !== v) : [...F.cats, v]; save(); return draw(); }
   if (b.dataset.year) { F.year = b.dataset.year; save(); return draw(); }
   if (b.dataset.act === 'dept') { F.dept = !F.dept; save(); return draw(); }
   if (b.dataset.act === 'csv') {   // 엑셀로: 보이는 공문 + 붙인 분류 (분류 낱말을 다듬을 때 Claude 에게 이 파일을 주면 돼요)
-    const rows = [['날짜', '공문번호', '제목', '보낸 곳', '갈래', '주제', '할 일', '매년', '별', '다른 해 같은 공문 수']]
-      .concat(visible().sort(byDate).map(x => [x.d, x.no, x.t, x.dept, x.cat, x.tp.join(' / '), x.a, x.rep ? x.rep + '월' : '', x.st, x.sib.length]));
+    const rows = [['날짜', '공문번호', '제목', '보낸 곳', '갈래', '주제', '할 일', '매년', '맞는 정도', '내 공문', '다른 해 같은 공문 수']]
+      .concat(visible().sort(byDate).map(x => [x.d, x.no, x.t, x.dept, x.cat, x.tp.join(' / '), x.a, x.rep ? x.rep + '월' : '', x.st, STARS[x.id] ? '★' : '', x.sib.length]));
     const csv = '\ufeff' + rows.map(r => r.map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(',')).join('\r\n');
     const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' })), download: `공문레이더_${new Date().toISOString().slice(0, 10)}.csv` });
     a.click(); toast(`${rows.length - 1}건을 내려받았어요`); return;
@@ -279,17 +293,19 @@ if (DEMO) {
   draw();
 } else {
   gate('불러오는 중…');
-  let unsub = null, pinOff = null;
+  let unsub = null, pinOff = null, starOff = null;
   const pin = (l) => import('../pin.js').then((m) => m.renderPin(l, { base: '../' }));   // 📌 급하게 할 일 (연구소가 남긴 목록)
   onAuthStateChanged(auth, u => {
     if (unsub) { unsub(); unsub = null; }
     if (pinOff) { pinOff(); pinOff = null; } pin([]);
+    if (starOff) { starOff(); starOff = null; } STARS = {};
     user = u;
     document.body.classList.toggle('guest', !u || !ADMIN_EMAILS.includes(u.email));   // 로그인 전에는 🔍 찾기 창을 숨겨요 (search.js)
     if (!u) return gate();
     if (!ADMIN_EMAILS.includes(u.email)) { signOut(auth); return gate('관리자 구글 계정으로 로그인해 주세요.'); }   // 다른 계정은 바로 나가요 (다른 앱 관리자 로그인이 막히지 않게)
     pinOff = onSnapshot(doc(db, 'ailab_meta', 'desk'), (d) => pin((d.data() || {}).pinned || []), () => {});
-    unsub = onSnapshot(doc(db, 'ailab_meta', 'registry'), s => { ALL = enrich(Object.values((s.exists() && s.data().rows) || {})); draw(); },
+    starOff = onSnapshot(doc(db, 'ailab_meta', 'gongstar'), s => { STARS = (s.exists() && s.data().stars) || {}; if (ALL.length) draw(); }, () => {});
+    unsub = onSnapshot(doc(db, 'ailab_meta', 'registry'), s => { ALL = enrich(Object.entries((s.exists() && s.data().rows) || {}).map(([k, r]) => ({ ...r, k }))); draw(); },
       err => gate(err.code === 'permission-denied' ? '이 계정으로는 볼 수 없어요. 관리자 구글 계정으로 로그인해 주세요.' : '불러오지 못했어요 (' + err.code + ')'));
   });
 }

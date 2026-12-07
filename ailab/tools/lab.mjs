@@ -12,6 +12,8 @@
 //   node ailab/tools/lab.mjs find 낱말 [낱말…]              이미 들어 있는 카드 찾기 (겹치지 않게 먼저 확인)
 //   node ailab/tools/lab.mjs put 카드.json [원본 파일…]      카드 넣기 (+ 원본 PDF · 한글 · 사진을 보관실에)
 //   node ailab/tools/lab.mjs registry 문서대장.json          문서대장(공문 목록) 줄 넣기
+//   node ailab/tools/lab.mjs star [문서번호…]                공문에 별표 달기 (★ 내 공문) · 번호 없이 쓰면 별표 목록
+//   node ailab/tools/lab.mjs unstar 문서번호 [문서번호…]      별표 빼기
 //   node ailab/tools/lab.mjs credit --left 63.42 [--paid 4.84] [--exp 2026-12-18] [--asof 2026-12-04]
 //   node ailab/tools/lab.mjs ledger "연수 이름 일부" apply|pass|fail|done|absent|skip|auto
 //   node ailab/tools/lab.mjs del 카드번호 [카드번호…]
@@ -131,6 +133,22 @@ const cmds = {
     await batch.commit();
     console.log(`✓ 문서대장 ${rows.length}줄 (${rows.map((r) => r.date).filter(Boolean).sort()[0] || '?'} ~ ${rows.map((r) => r.date).filter(Boolean).sort().pop() || '?'})`);
   },
+  // ★ 내 공문: ailab_meta/gongstar.stars[문서번호]. 문서대장에 있는 공문에만 달아요
+  async star(off = false) {
+    fb();
+    const rows = (await db.doc('ailab_meta/registry').get()).data()?.rows || {}, ref = db.doc('ailab_meta/gongstar');
+    if (!args.length) {
+      if (off) die('별표를 뺄 문서번호를 적어 주세요');
+      const ks = Object.keys((await ref.get()).data()?.stars || {}).sort((a, b) => b - a);
+      ks.forEach((k) => console.log(`★ ${k}  ${rows[k]?.date || ''}  ${rows[k]?.title || '(문서대장에 없음)'}`));
+      return console.log(`${ks.length}건`);
+    }
+    const miss = args.filter((k) => !off && !rows[k]);
+    if (miss.length) die(`문서대장에 없는 번호예요: ${miss.join(', ')}`);
+    await ref.set({ stars: Object.fromEntries(args.map((k) => [k, off ? admin.firestore.FieldValue.delete() : Date.now()])), updatedAt: TS() }, { merge: true });
+    args.forEach((k) => console.log(`${off ? '☆' : '★'} ${k}  ${rows[k]?.title || ''}`));
+  },
+  unstar() { return cmds.star(true); },
   async credit() {
     const n = (k) => (opt(k) != null ? Number(opt(k)) : undefined), left = n('left'), paid = n('paid'), exp = opt('exp'), asof = opt('asof') || today();
     if (left == null && paid == null) die('--left (프로모션 남은 값) 또는 --paid (구매 크레딧) 를 적어 주세요');
