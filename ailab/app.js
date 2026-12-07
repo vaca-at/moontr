@@ -11,7 +11,7 @@ import { APP_NAME, ROOMS, FLOORS } from './rooms.js';
 import { BOOKS, BOOKS_TITLE, VIDEOS } from './books.js';   // 지도안 연구실 책꽂이 · 자료집 (2026-12-03)
 import { dashView, kitView, kitFilter, starBtn } from './dash.js';   // 🛰 첫 화면 · 📁 연수 자료함 (2026-12-03)
 import { sameName } from './mac/mytrain.js?v=3';
-import { CLUBS, clubOf, isDrive } from './clubs.js';   // 📁 교사연구회 폴더 (2026-12-07)
+import { CLUBS, clubOf, isDrive } from './clubs.js?v=2';   // 📁 교사연구회 폴더 (2026-12-07)
 import { trainingByKey, trainingOf, KIT_ROOMS, KIT_ALWAYS, padletBoard, ledgerKey } from './trainings.js';
 
 const REGION = 'asia-northeast3';
