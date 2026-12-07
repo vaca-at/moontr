@@ -79,7 +79,7 @@ const rowKey = (rows, r) => { const y = yearOf(r), o = rows[r.no]; return !o || 
 const bare = (t) => String(t || '').replace(/[^가-힣A-Za-z0-9]/g, '');
 const sameDoc = (a, b) => bare(a.title) === bare(b.title) && Math.abs(new Date(a.date) - new Date(b.date)) <= 3 * 864e5;
 // 사람이 말한 문서번호 → 줄 열쇠 (같은 번호가 여러 해면 가장 새 공문, 해를 붙여 '2025-9162' 로 고를 수도 있어요)
-const findKey = (rows, q) => { const [, y, no] = String(q).match(/^(?:(d{4})-)?(d+)$/) || []; return Object.keys(rows).filter((k) => rows[k].no === no && (!y || yearOf(rows[k]) === y)).sort((a, b) => String(rows[b].date).localeCompare(String(rows[a].date)))[0] || (rows[q] ? q : ''); };
+const findKey = (rows, q) => { const [, y, no] = String(q).match(/^(?:(\d{4})-)?(\d+)$/) || []; return Object.keys(rows).filter((k) => rows[k].no === no && (!y || yearOf(rows[k]) === y)).sort((a, b) => String(rows[b].date).localeCompare(String(rows[a].date)))[0] || (rows[q] ? q : ''); };
 // 원본 파일을 B1 원본 보관실(ailab/bundles/{번호}/n.확장자)에 올리고 기록(ailab_captures)을 남겨요
 async function keepFiles(files, label) {
   if (!files.length) return null;
