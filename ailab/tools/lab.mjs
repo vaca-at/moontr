@@ -71,7 +71,7 @@ function cleanCard(c, cap) {
   };
 }
 
-const TYPES = { pdf: 'application/pdf', hwp: 'application/x-hwp', hwpx: 'application/haansofthwpx', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' };
+const TYPES = { odt: 'application/vnd.oasis.opendocument.text', pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation', zip: 'application/zip', pdf: 'application/pdf', hwp: 'application/x-hwp', hwpx: 'application/haansofthwpx', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' };
 // 문서대장 줄 열쇠: 보통 문서번호. 문서번호는 해마다 1번부터 다시 시작하니, 다른 해 공문이 그 번호를 쓰고 있으면 '2026-9162' 처럼 해를 붙여요 (2026-12-07, 예전 공문을 덮지 않게)
 const yearOf = (r) => String(r?.date || '').slice(0, 4);
 const rowKey = (rows, r) => { const y = yearOf(r), o = rows[r.no]; return !o || !y || !yearOf(o) || yearOf(o) === y ? r.no : `${y}-${r.no}`; };
