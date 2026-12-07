@@ -279,6 +279,18 @@ window.clubDrive = async ({ key, url } = {}) => {
     post({ t: 'clubDriveDone', ok: true, key });
   } catch (e) { post({ t: 'clubDriveDone', ok: false, key, m: e.message || '저장하지 못했어요' }); }
 };
+// ✅ 맥 앱에서 사장실 '아직 안 한 일'에 체크
+window.deskTodo = async ({ txt } = {}) => {
+  try {
+    const ref = doc(db, 'ailab_meta', 'desk');
+    await runTransaction(db, async (tx) => {
+      const s = await tx.get(ref), todos = [...((s.exists() && s.data().todos) || [])], i = todos.findIndex((x) => !x.done && String(x.t || '').slice(0, 80) === txt);
+      if (i < 0) throw new Error('그 할 일을 찾지 못했어요');
+      todos[i] = { ...todos[i], done: true }; tx.set(ref, { todos, updatedAt: serverTimestamp() }, { merge: true });
+    });
+    post({ t: 'deskTodoDone', ok: true, txt });
+  } catch (e) { post({ t: 'deskTodoDone', ok: false, txt, m: e.message || '저장하지 못했어요' }); }
+};
 window.checkNow = send;   // 맥 앱 메뉴 '지금 다시 받기'
 // 🗞 지금 브리핑 받기 (맥 앱에서 클로드를 꾹 누르면): 사장실 [지금 브리핑 받기]와 같은 서버 함수 briefNow
 window.briefNow = async () => {
