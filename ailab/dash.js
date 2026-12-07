@@ -158,14 +158,14 @@ const low = (...a) => esc(a.join(' ').toLowerCase());
 export function kitView(K) {
   const nav = K.groups.map((g) => `<button type="button" class="kit-nav" data-act="kitGo" data-v="${esc(g.key)}">
       <small>${[g.when && md(g.when), g.host].filter(Boolean).map(esc).join(' · ')}</small><b>${esc(g.name)}</b>
-      <span class="kit-tags">${g.club ? `<span class="on">법령 · 지침 ${g.club.laws.length}</span><span>낱말 ${g.club.words.length}</span><span>뉴스 ${g.club.news.length}</span>` : ''}<span class="${g.pads.length ? 'on' : ''}">패들렛 ${g.pads.length}</span><span class="${g.files.length ? 'on dark' : ''}">파일 ${g.files.length}</span><span>링크 ${g.links.length}</span></span></button>`).join('');
+      <span class="kit-tags">${g.club ? `<span class="on">법령 · 지침 ${g.club.laws.length}</span><span>뉴스 ${g.club.news.length}</span>` : ''}<span class="${g.pads.length ? 'on' : ''}">패들렛 ${g.pads.length}</span><span class="${g.files.length ? 'on dark' : ''}">파일 ${g.files.length}</span><span>링크 ${g.links.length}</span></span></button>`).join('');
   const chips = [['all', '모두'], ['pad', '패들렛만'], ['file', '파일만'], ['link', '링크만'], ['due', '마감 있는 것']]
     .map(([v, l]) => `<button type="button" class="kit-chip ${K.type === v ? 'on' : ''}" data-act="kitType" data-v="${v}">${l}</button>`).join('');
   return `<div class="ob kit" data-type="${esc(K.type)}">
     <header class="kit-head"><a href="#home">← 연구소 첫 화면</a><h1>연수 자료함</h1>
       <p>연수마다 패들렛 · 첨부 파일 · 링크를 모았어요. 연수 기록실 · 마스터교원 연수실 · 링크 서재 · AI 교육 연구실에 흩어진 카드를 연수 이름으로 묶어요.</p></header>
     <div class="kit-kpi"><div><small>연수</small><b>${K.groups.filter((g) => !g.club).length}</b></div><div><small>패들렛</small><b>${K.pads}</b><small>판</small></div><div><small>첨부 파일</small><b>${K.files}</b><small>개</small></div><div><small>링크</small><b>${K.links}</b><small>개</small></div></div>
-    <div class="kit-bar"><label><span class="sr">연수 자료 찾기</span><input id="kitQ" type="search" placeholder="연수 이름 · 파일 이름 · 패들렛 칸 제목으로 찾기" value="${esc(K.q)}" autocomplete="off"></label><div class="kit-chips">${chips}</div></div>
+    <div class="kit-bar"><label><span class="sr">연수 자료 찾기</span><input id="kitQ" type="search" placeholder="연수 이름 · 파일 이름 · 패들렛으로 찾기" value="${esc(K.q)}" autocomplete="off"></label><div class="kit-chips">${chips}</div></div>
     <div class="kit-two">
       <nav class="kit-left" aria-label="연수 목록">${nav}</nav>
       <div class="kit-right">${K.groups.map(groupSec).join('') || '<p class="ob-calm">연수 자료가 아직 없어요.</p>'}</div>
@@ -174,21 +174,19 @@ export function kitView(K) {
   </div>`;
 }
 
-// 📁 교사연구회 폴더: 드라이브 · 근거 법령과 지침 · 관련 낱말 · 관련 뉴스 (clubs.js)
+// 📁 교사연구회 폴더: 드라이브 · 근거 법령과 지침 · 관련 뉴스 (clubs.js)
 function clubParts(g) {
   const c = g.club; if (!c) return '';
   const row = (t, sub, u) => `<div class="kit-link" data-s="${low(g.name, t, sub)}" data-k="link"><span>${esc(t)}<small>${esc(sub)}</small></span><a href="${esc(u)}" target="_blank" rel="noopener">열기</a></div>`;
   return `<div class="kit-part" data-part="link"><h3>연구회 드라이브</h3><div class="kit-drive" data-s="${low(g.name, '드라이브 drive')}" data-k="link">${c.drive ? `<a class="ob-btn on" href="${esc(c.drive)}" target="_blank" rel="noopener">구글 드라이브 열기</a>` : ''}<button type="button" class="ob-btn" data-act="clubDrive" data-v="${esc(g.key)}">${c.drive ? '주소 바꾸기' : '드라이브 주소 넣기'}</button></div></div>
     <div class="kit-part" data-part="link"><h3>근거 법령 · 지침 <small>${c.laws.length}</small></h3>${c.laws.map(([t, sub, u]) => row(t, sub, u)).join('')}${c.base ? `<details class="kit-law" data-s="${low(g.name, c.base.title, ...c.base.laws.flatMap((l) => [l[0], ...l[2]]))}" data-k="link"><summary>${esc(c.base.title)} · 조문 ${c.base.laws.length}개 펼치기</summary>${c.base.laws.map(([n, u, ps]) => `<h4>${esc(n)} <a href="${esc(u)}" target="_blank" rel="noopener">원문</a></h4>${ps.map((p) => `<p class="${/^[0-9-]/.test(p) ? 'ho' : ''}">${esc(p).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>')}</p>`).join('')}`).join('')}<p class="src">${esc(c.base.by)} · <a href="${esc(c.base.url)}" target="_blank" rel="noopener">보도자료</a></p></details>` : ''}</div>
-    <div class="kit-part" data-part="word"><h3>관련 낱말 <small>${c.words.length}</small></h3><dl class="kit-words">${c.words.map(([w, d]) => `<div data-s="${low(g.name, w, d)}" data-k="word"><dt>${esc(w)}</dt><dd>${esc(d)}</dd></div>`).join('')}</dl></div>
     <div class="kit-part" data-part="link"><h3>관련 뉴스 <small>${c.news.length}</small></h3>${c.news.map(([d, t, by, u]) => row(t, `${d.replaceAll('-', '. ')}. · ${by}`, u)).join('')}</div>`;
 }
 function groupSec(g) {
   const pads = g.pads.map((p) => `<div class="kit-pad" data-s="${low(g.name, p.label, p.url, ...p.cards.map((c) => c.title))}" data-k="pad">
-      <div class="r"><b>${esc(p.label)}</b><span class="mono">${p.cards.length}장</span></div>
+      <div class="r"><b>${esc(p.label)}</b></div>
       <a class="u" href="${esc(p.url)}" target="_blank" rel="noopener">${esc(p.url.replace(/^https:\/\//, ''))}</a>
       <div class="r btns"><a class="ob-btn on" href="${esc(p.url)}" target="_blank" rel="noopener">열기</a><button type="button" class="ob-btn" data-act="copy" data-v="${esc(p.url)}">주소 복사</button></div>
-      <details><summary>카드 ${p.cards.length}장 펼치기</summary><ul>${p.cards.map((c) => `<li><a href="#${esc(c.room)}" data-act="edit" data-id="${esc(c.id)}">${esc(c.title)}</a>${c.posts ? `<small> · 글 ${c.posts}</small>` : ''}</li>`).join('')}</ul></details>
     </div>`).join('');
   const fileRow = (f) => `<div class="kit-file" data-s="${low(g.name, f.name, f.from)}" data-k="file">
       <span class="ext ${EXT(f.name) === 'PDF' ? 'pdf' : EXT(f.name) === 'HWP' ? 'hwp' : ''}">${EXT(f.name)}</span>

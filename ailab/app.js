@@ -11,7 +11,7 @@ import { APP_NAME, ROOMS, FLOORS } from './rooms.js';
 import { BOOKS, BOOKS_TITLE, VIDEOS } from './books.js';   // 지도안 연구실 책꽂이 · 자료집 (2026-12-03)
 import { dashView, kitView, kitFilter, starBtn } from './dash.js';   // 🛰 첫 화면 · 📁 연수 자료함 (2026-12-03)
 import { sameName } from './mac/mytrain.js?v=3';
-import { CLUBS, clubOf, isDrive } from './clubs.js?v=2';   // 📁 교사연구회 폴더 (2026-12-07)
+import { CLUBS, clubOf, isDrive } from './clubs.js?v=3';   // 📁 교사연구회 폴더 (2026-12-07)
 import { trainingByKey, trainingOf, KIT_ROOMS, KIT_ALWAYS, padletBoard, ledgerKey } from './trainings.js';
 
 const REGION = 'asia-northeast3';
@@ -1411,7 +1411,7 @@ function kitData() {
         const p = pads.get(board);
         if (!p.label && c.padlet && c.category) p.label = c.category;
         p.cards.push({ id: c.id, room: c.room, title: c.title || '(제목 없음)', posts: c.posts?.length || 0 });
-        (c.posts || []).filter((x) => x.f && x.u).forEach((x) => files.set(x.u, { url: x.u, name: x.h || '패들렛 첨부', from: `패들렛 · ${c.title || ''}` }));
+        // 패들렛은 판 링크만 (2026-12-07 문쌤): 게시물 제목 · 글에 붙은 첨부는 자료함에 늘어놓지 않아요
       } else if (url && !links.has(url)) links.set(url, { title: c.title || url, url });
       if (c.captureId) capFiles(c.captureId, c.storagePath).filter((f) => isDocFile(f.name || f.path)).forEach((f) => { if (!files.has(f.path)) files.set(f.path, { path: f.path, name: f.name || f.path.split('/').pop(), from: c.title || '' }); });
       // 시작 전이면 시작일, 이미 시작했으면 끝나는 날
