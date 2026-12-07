@@ -90,8 +90,28 @@ function wx(m){
 
 /* ── 로그인 ── */
 const IN_APP = /KAKAOTALK|Instagram|FBAN|FBAV|Line\/|NAVER\(inapp|DaumApps/i.test(navigator.userAgent);
+/* 카톡 · 네이버 같은 앱 안의 화면에서는 구글이 로그인을 막아요 → 바깥 브라우저로 여는 길 (2026-12-07)
+   카톡은 저절로 바깥으로, 안드로이드는 크롬으로 열고, 안 열리면 안내 창에서 주소를 복사해요 */
+function outside(){
+  const ua = navigator.userAgent, url = 'https://moontr.site/maum/', kakao = /KAKAOTALK/i.test(ua), droid = /Android/i.test(ua);
+  const app = kakao ? '카카오톡' : /NAVER/i.test(ua) ? '네이버 앱' : /Instagram/i.test(ua) ? '인스타그램' : /FBAN|FBAV/i.test(ua) ? '페이스북' : /Line\//i.test(ua) ? '라인' : '이 앱', way = droid ? '다른 브라우저로 열기' : 'Safari로 열기';
+  sheet(`<b class="unz" style="font-size:28px">${droid ? '크롬' : 'Safari'}에서 열어 주세요</b>
+    <p style="margin:0">${app} 안에서는 구글이 보안 때문에 로그인을 막아 두었어요.</p>
+    <div class="box"><p style="margin:0"><b>방법 1.</b> 화면 구석의 메뉴(⋯ 또는 ⋮)에서 <b>[${way}]</b>를 눌러요.</p>
+    <p style="margin:10px 0 0"><b>방법 2.</b> 주소를 복사해서 ${droid ? '크롬' : 'Safari'} 주소 칸에 붙여 넣어요.</p></div>
+    ${kakao || droid ? `<button class="btn main" id="outGo">${droid && !kakao ? '크롬으로 열기' : '바깥 브라우저로 열기'}</button>` : ''}
+    <button class="btn${kakao || droid ? '' : ' main'}" id="outCopy">주소 복사 (moontr.site/maum)</button>`);
+  const go = () => { location.href = kakao ? 'kakaotalk://web/openExternal?url=' + encodeURIComponent(url) : 'intent://moontr.site/maum/#Intent;scheme=https;package=com.android.chrome;end'; };
+  if ($('#outGo')) { $('#outGo').onclick = go; go(); }
+  $('#outCopy').onclick = () => copyText(url);
+}
+async function copyText(s){
+  try { await navigator.clipboard.writeText(s); }
+  catch { const i = document.createElement('textarea'); i.value = s; document.body.appendChild(i); i.select(); document.execCommand('copy'); i.remove(); }
+  toast('주소를 복사했어요');
+}
 async function login(kind){
-  if (IN_APP) return toast('카톡 같은 앱 안에서는 로그인이 막혀요. ⋯ 메뉴에서 [Safari로 열기]를 눌러 주세요');
+  if (IN_APP) return outside();
   const p = kind === 'google' ? new firebase.auth.GoogleAuthProvider() : new firebase.auth.OAuthProvider(kind === 'kakao' ? 'oidc.kakao' : 'apple.com');
   if (kind === 'google') p.setCustomParameters({ prompt: 'select_account' });
   try { await auth.signInWithPopup(p); }
@@ -203,10 +223,10 @@ const dayOfYear = () => Math.floor((dayStart() - new Date(new Date().getFullYear
 // 메뉴 차례 (2026-11-25 문쌤: 단순하게 · 한 줄씩 · 사용 설명서 → 문의하기 → 힘들 때 도움 받을 곳, 앱 ☰ 메뉴와 같은 차례)
 // 2026-11-26: 앱 ☰ 메뉴(MeView.swift MenuItems)와 같은 차례 — 마음 보고서 · 검사 결과지 · 기록 보관함 · 백업 · 보관 · 출력 | 사용 설명서 · 문의하기 · 힘들 때 도움 받을 곳
 const NAV = [['home', '홈'], ['write', '마음 기록'], ['ai', 'AI 마음 티쳐'], ['breath', '마음근력'], ['test', '테스트'], ['dex', '숨은 마음 도감']];
-const MENU = [[['report', '마음 보고서', 'chart', 'navy'], ['reports', '검사 결과지', 'doc', 'clay'], ['vault', '기록 보관함', 'archive', 'green'], ['backup', '백업 · 보관 · 출력', 'drive', 'sky']],
+const MENU = [[['look', '모양 고르기', 'sun', 'lavender'], ['report', '마음 보고서', 'chart', 'navy'], ['reports', '검사 결과지', 'doc', 'clay'], ['vault', '기록 보관함', 'archive', 'green'], ['backup', '백업 · 보관 · 출력', 'drive', 'sky']],
               [['guide', '사용 설명서', 'book', 'gray'], ['ask', '문의하기', 'chat', 'lavender'], ['help', '힘들 때 도움 받을 곳', 'heart', 'clay']]];
 /* 📖 사용 설명서 — 앱 GuideView.swift 와 같은 글 (고칠 땐 둘 다) */
-const GUIDE = [{"title": "홈 · 아래 탭", "lines": ["아래 탭: 테스트 · 마음근력 · 가운데 [홈] · AI 티쳐 · 도감.", "홈 모양은 8가지예요(앱). 맨 위 번호를 누르거나 ◀ ▶ 로 넘겨 나에게 맞는 홈을 골라요. 바탕 색은 ☰ › 모양 고르기에서 바꿔요.", "홈을 위에서 아래로 당기면 AI 마음 티쳐가 오늘 문장을 새로 써 줘요."]}, {"title": "오늘 마음 남기기", "lines": ["홈의 마음 날씨(맑음 ~ 소나기)를 누르면 기록 창이 열려요. 까닭 태그를 고르고 좋았던 점이나 나를 위로하는 한 줄을 남겨요.", "까닭 태그는 [＋ 더하기]로 직접 만들 수 있어요.", "하루에 한 번 남기는 출석부예요. 다시 누르면 오늘 기록을 고쳐요."]}, {"title": "오늘 해 볼 것 · 내려놓을 것", "lines": ["날마다 세 개씩 골라 줘요. 테스트를 하면 나에게 맞는 것으로 골라요.", "체크 칸을 누르면 체크, 화살표 단추로 다른 세 개로 바꿔요."]}, {"title": "AI 마음 티쳐", "lines": ["마음 풀기: 내 마음을 적으면 '마음의 말'로 풀어 주고, '그 사람 이해하기'는 숨은 마음 도감에서도 찾아 줘요.", "답은 '지난 기록'에 쌓이고, 고치거나 지울 수 있어요. 쓰던 글은 저절로 임시 저장돼요.", "AI 마음 티쳐는 상담 선생님이 아니에요. 많이 힘들 땐 도움 받을 곳(109 · 1388)을 이용해 주세요."]}, {"title": "마음근력", "lines": ["내 3D 캐릭터가 먼저 보여 주고 따라 해요: 발바닥 느끼기 · 얼굴 풀기 · 목 · 어깨 풀기 · 1분 호흡 등.", "감사 한 줄 · 나에게 다정하게 한 줄도 여기서 써요. 하루에 여러 번 해도 돼요."]}, {"title": "테스트", "lines": ["타고난 기질 → 살면서 다듬은 성격 → 16가지 유형 → 9가지 유형 → 마음 결 → 행동 스타일, 그리고 짧은 테스트 · 밸런스 게임.", "9가지 유형은 '1w2'처럼 보여 줘요: 앞 숫자가 바탕 번호, w 뒤가 날개 번호예요.", "다시 하면 다른 문항으로 묻고, 지난번과 얼마나 비슷한지 보여 줘요.", "위쪽 사람 칩에서 가족 · 학생을 고르면 그 사람을 떠올리며 답하고, 결과는 그 사람 칸에 따로 저장돼요. 둘 다 하면 '닮은 점 · 다른 점'을 볼 수 있어요.", "표준화된 심리검사나 진단이 아니에요."]}, {"title": "숨은 마음 도감", "lines": ["'내 주변엔 마음은 여린데 겉으로는 세 보이는 사람이 있어'처럼 적으면 그 사람의 숨은 마음을 도감에서 찾아 보고서로 알려 줘요.", "못 찾은 칸을 누르면 힌트가 나와요. 찾은 마음에는 내 메모를 남길 수 있어요."]}, {"title": "홈 화면 위젯", "lines": ["아이폰 홈 화면을 꾹 눌러 [편집] › [위젯 추가]에서 '마음한편'을 골라요.", "위젯을 누르면 앱이 열려요. 아래 점을 누르면 오늘 마음 · 오늘 해 볼 것 · 오늘의 문장 · 캐릭터 한마디로 넘어가요. 날씨를 누르면 바로 기록하고, 체크 칸은 위젯에서 바로 체크해요."]}, {"title": "마음 보고서", "lines": ["홈 맨 위 마음 보고서 카드를 누르거나 ☰ › 마음 보고서에서 봐요.", "이번 주 총평(AI 마음 티쳐) · 나는 어떤 사람? · 연속 출석 · 숨은 마음 · 마음근력 · 이번 주 마음 날씨 · 지금까지 쌓인 기분(신호등)을 한 화면에 모았어요.", "[한 달 기록 미리 보기 · 출력]으로 프린트하거나 PDF 로 저장해요."]}, {"title": "검사 결과지", "lines": ["☰ › 검사 결과지: 상담센터 · 병원 · 학교에서 받은 결과지 사진이나 PDF 를 올리면 AI 가 점수를 읽어 표로 만들어요 (12장까지).", "저장하기 전에 표가 결과지와 같은지 꼭 확인해요. 결과지 사진 · PDF 는 저장하지 않아요.", "[AI 로 풀어 보기]는 이름 없이 관계(아이 · 학생 등)와 점수만 보내 쉬운 말로 풀어 줘요. 같은 검사를 다시 받으면 '104 → 108'처럼 견줘 보여요.", "진단이 아니에요. 검사한 선생님 · 기관의 설명이 먼저예요."]}, {"title": "담임 도구 (교사 모드)", "lines": ["내 계정 › 나 소개에서 교사 › '담임이에요'를 켜고 반(예: 1학년 10반)을 적으면, 교사 모드의 홈과 테스트 탭에 담임 도구가 보여요.", "우리반 명단: 일번이 ~ 삼십번이를 한 번에 만들어요. 번호 = 명단 차례예요.", "성격 유형 입력: 학생마다 네 칸(E/I · S/N · T/F · J/P)을 눌러 넣어요. 학기 초 · 2학기 · 오늘로 나눠 'ISFJ → ESFJ'처럼 보여요.", "우리반 검사 결과지: 반 전체 결과지를 올리면 번호별 표로 정리해요. 글자로 된 PDF 는 이 기기에서 학생 이름을 지운 뒤 보내요.", "반 전체 친구 관계: 학생마다 여섯 가지 힘(먼저 다가가기 · 마음 열기 · 잘 들어 주기 · 갈등 풀기 · 도움 주고받기 · 내 마음 말하기)을 낮음 · 보통 · 높음으로 빠르게 적거나, 테스트 탭에서 학생을 떠올리며 친구 관계 지도를 답하면 반 평균 · 잘 쓰는 힘 · 함께 키울 힘을 보여 줘요.", "성향 묶음 · 모둠 짜기 · 나와 우리반(닮은 점 · 다른 점)도 있어요. 성격 유형은 아이를 이해하는 실마리일 뿐, 나누는 기준이 아니에요."]}, {"title": "백업 · 보관 · 출력", "lines": ["☰ › 백업 · 보관 · 출력: 기록 전부를 백업 파일(.json)로 내려받고, 그 파일로 되살릴 수 있어요. 되살리기는 지금 기록은 그대로 두고 백업의 기록을 더해요.", "아이폰 앱에서 만든 백업 파일도 웹에서 되살릴 수 있어요.", "기록 출력(한 달 · 석 달 · 전체): 마음 날씨 · 테스트 · 검사 결과 · 감사 한 줄을 프린트하거나 PDF 로 저장해요."]}, {"title": "내 계정 · 여러 기기", "lines": ["같은 로그인이면 아이폰 · 아이패드 · 웹(moontr.site/maum)에서 같은 기록이 보여요.", "구글 · 카카오 · Apple 로그인을 한 계정으로 이을 수 있어요 (내 계정 › 로그인 방법).", "별명 · 나 소개 · 캐릭터는 내 계정에서 고쳐요."]}, {"title": "힘들 때", "lines": ["☰ › 힘들 때 도움 받을 곳: 109 · 1388 · Wee클래스 등. 위험한 말이 보이면 AI로 보내지 않고 도움 받을 곳을 먼저 보여 줘요.", "학교폭력이 걱정되면 117 신고와 증거 남기는 법을 알려 줘요."]}, {"title": "문의하기", "lines": ["☰ › 문의하기: 쓰는 법 · 고칠 점을 남기면 AI 가 먼저 답하고, 만든 선생님도 확인해서 답해요."]}];
+const GUIDE = [{"title": "홈 · 아래 탭", "lines": ["아래 탭: 테스트 · 마음근력 · 가운데 [홈] · AI 티쳐 · 도감.", "메뉴 › 모양 고르기에서 그림 디자인(마음 풍경 · 종이 포스터)이나 단순한 바탕을 골라요. 홈 모양 8가지는 앱에서 골라요.", "홈을 위에서 아래로 당기면 AI 마음 티쳐가 오늘 문장을 새로 써 줘요."]}, {"title": "오늘 마음 남기기", "lines": ["홈의 마음 날씨(맑음 ~ 소나기)를 누르면 기록 창이 열려요. 까닭 태그를 고르고 좋았던 점이나 나를 위로하는 한 줄을 남겨요.", "까닭 태그는 [＋ 더하기]로 직접 만들 수 있어요.", "하루에 한 번 남기는 출석부예요. 다시 누르면 오늘 기록을 고쳐요."]}, {"title": "오늘 해 볼 것 · 내려놓을 것", "lines": ["날마다 세 개씩 골라 줘요. 테스트를 하면 나에게 맞는 것으로 골라요.", "체크 칸을 누르면 체크, 화살표 단추로 다른 세 개로 바꿔요."]}, {"title": "AI 마음 티쳐", "lines": ["마음 풀기: 내 마음을 적으면 '마음의 말'로 풀어 주고, '그 사람 이해하기'는 숨은 마음 도감에서도 찾아 줘요.", "답은 '지난 기록'에 쌓이고, 고치거나 지울 수 있어요. 쓰던 글은 저절로 임시 저장돼요.", "AI 마음 티쳐는 상담 선생님이 아니에요. 많이 힘들 땐 도움 받을 곳(109 · 1388)을 이용해 주세요."]}, {"title": "마음근력", "lines": ["내 3D 캐릭터가 먼저 보여 주고 따라 해요: 발바닥 느끼기 · 얼굴 풀기 · 목 · 어깨 풀기 · 1분 호흡 등.", "감사 한 줄 · 나에게 다정하게 한 줄도 여기서 써요. 하루에 여러 번 해도 돼요."]}, {"title": "테스트", "lines": ["타고난 기질 → 살면서 다듬은 성격 → 16가지 유형 → 9가지 유형 → 마음 결 → 행동 스타일, 그리고 짧은 테스트 · 밸런스 게임.", "9가지 유형은 '1w2'처럼 보여 줘요: 앞 숫자가 바탕 번호, w 뒤가 날개 번호예요.", "다시 하면 다른 문항으로 묻고, 지난번과 얼마나 비슷한지 보여 줘요.", "위쪽 사람 칩에서 가족 · 학생을 고르면 그 사람을 떠올리며 답하고, 결과는 그 사람 칸에 따로 저장돼요. 둘 다 하면 '닮은 점 · 다른 점'을 볼 수 있어요.", "표준화된 심리검사나 진단이 아니에요."]}, {"title": "내 카드", "lines": ["테스트를 하면 카드가 한 장씩 모여요. 테스트 화면 위 [내 카드]에서 봐요.", "결과 화면의 [내 카드 보내기]로 보내거나 사진으로 저장해요. 모양은 세 가지예요.", "종합 카드는 여러 결과를 한 장에 모아요. 넣을 결과를 여섯 개까지 골라요.", "카드에는 별명 · 캐릭터 · 결과만 들어가요. 별명은 뺄 수 있고, 가족 · 학생 결과는 카드로 만들지 않아요."]}, {"title": "숨은 마음 도감", "lines": ["'내 주변엔 마음은 여린데 겉으로는 세 보이는 사람이 있어'처럼 적으면 그 사람의 숨은 마음을 도감에서 찾아 보고서로 알려 줘요.", "못 찾은 칸을 누르면 힌트가 나와요. 찾은 마음에는 내 메모를 남길 수 있어요."]}, {"title": "홈 화면 위젯", "lines": ["아이폰 홈 화면을 꾹 눌러 [편집] › [위젯 추가]에서 '마음한편'을 골라요.", "위젯을 누르면 앱이 열려요. 아래 점을 누르면 오늘 마음 · 오늘 해 볼 것 · 오늘의 문장 · 캐릭터 한마디로 넘어가요. 날씨를 누르면 바로 기록하고, 체크 칸은 위젯에서 바로 체크해요."]}, {"title": "마음 보고서", "lines": ["홈 맨 위 마음 보고서 카드를 누르거나 ☰ › 마음 보고서에서 봐요.", "이번 주 총평(AI 마음 티쳐) · 나는 어떤 사람? · 연속 출석 · 숨은 마음 · 마음근력 · 이번 주 마음 날씨 · 지금까지 쌓인 기분(신호등)을 한 화면에 모았어요.", "[한 달 기록 미리 보기 · 출력]으로 프린트하거나 PDF 로 저장해요."]}, {"title": "검사 결과지", "lines": ["☰ › 검사 결과지: 상담센터 · 병원 · 학교에서 받은 결과지 사진이나 PDF 를 올리면 AI 가 점수를 읽어 표로 만들어요 (12장까지).", "저장하기 전에 표가 결과지와 같은지 꼭 확인해요. 결과지 사진 · PDF 는 저장하지 않아요.", "[AI 로 풀어 보기]는 이름 없이 관계(아이 · 학생 등)와 점수만 보내 쉬운 말로 풀어 줘요. 같은 검사를 다시 받으면 '104 → 108'처럼 견줘 보여요.", "진단이 아니에요. 검사한 선생님 · 기관의 설명이 먼저예요."]}, {"title": "담임 도구 (교사 모드)", "lines": ["내 계정 › 나 소개에서 교사 › '담임이에요'를 켜고 반(예: 1학년 10반)을 적으면, 교사 모드의 홈과 테스트 탭에 담임 도구가 보여요.", "우리반 명단: 일번이 ~ 삼십번이를 한 번에 만들어요. 번호 = 명단 차례예요.", "성격 유형 입력: 학생마다 네 칸(E/I · S/N · T/F · J/P)을 눌러 넣어요. 학기 초 · 2학기 · 오늘로 나눠 'ISFJ → ESFJ'처럼 보여요.", "우리반 검사 결과지: 반 전체 결과지를 올리면 번호별 표로 정리해요. 글자로 된 PDF 는 이 기기에서 학생 이름을 지운 뒤 보내요.", "반 전체 친구 관계: 학생마다 여섯 가지 힘(먼저 다가가기 · 마음 열기 · 잘 들어 주기 · 갈등 풀기 · 도움 주고받기 · 내 마음 말하기)을 낮음 · 보통 · 높음으로 빠르게 적거나, 테스트 탭에서 학생을 떠올리며 친구 관계 지도를 답하면 반 평균 · 잘 쓰는 힘 · 함께 키울 힘을 보여 줘요.", "성향 묶음 · 모둠 짜기 · 나와 우리반(닮은 점 · 다른 점)도 있어요. 성격 유형은 아이를 이해하는 실마리일 뿐, 나누는 기준이 아니에요."]}, {"title": "백업 · 보관 · 출력", "lines": ["☰ › 백업 · 보관 · 출력: 기록 전부를 백업 파일(.json)로 내려받고, 그 파일로 되살릴 수 있어요. 되살리기는 지금 기록은 그대로 두고 백업의 기록을 더해요.", "아이폰 앱에서 만든 백업 파일도 웹에서 되살릴 수 있어요.", "기록 출력(한 달 · 석 달 · 전체): 마음 날씨 · 테스트 · 검사 결과 · 감사 한 줄을 프린트하거나 PDF 로 저장해요."]}, {"title": "내 계정 · 여러 기기", "lines": ["같은 로그인이면 아이폰 · 아이패드 · 웹(moontr.site/maum)에서 같은 기록이 보여요.", "구글 · 카카오 · Apple 로그인을 한 계정으로 이을 수 있어요 (내 계정 › 로그인 방법).", "별명 · 나 소개 · 캐릭터는 내 계정에서 고쳐요."]}, {"title": "힘들 때", "lines": ["☰ › 힘들 때 도움 받을 곳: 109 · 1388 · Wee클래스 등. 위험한 말이 보이면 AI로 보내지 않고 도움 받을 곳을 먼저 보여 줘요.", "학교폭력이 걱정되면 117 신고와 증거 남기는 법을 알려 줘요."]}, {"title": "문의하기", "lines": ["☰ › 문의하기: 쓰는 법 · 고칠 점을 남기면 AI 가 먼저 답하고, 만든 선생님도 확인해서 답해요."]}];
 function render(){
   if (!S.user) return;
   if (!S.loaded.has('settings')) { $('#view').innerHTML = '<p class="sub" style="padding:40px">기록을 불러오고 있어요…</p>'; return; }
@@ -225,6 +245,7 @@ function render(){
   const pos = keep && typeof ae.selectionStart === 'number' ? ae.selectionStart : null;
   $('#view').innerHTML = f();
   bind(v);
+  if (A && v === 'home' && !S.demo && !ls.get('designAsked', false)) { ls.set('designAsked', true); setTimeout(() => { if ($('#sheet').hidden) openLook(true); }, 1200); }   // 새 디자인 안내는 한 번만
   if (keep && $('#' + keep)) { const el = $('#' + keep); el.focus(); if (pos != null) try { el.selectionStart = el.selectionEnd = pos; } catch {} }
 }
 function go(v, sub){ S.view = v; S.sub = sub || {}; location.hash = '#/' + v; render(); window.scrollTo(0, 0); }
@@ -255,20 +276,57 @@ function renderSetup(){
   };
 }
 
+/* 🎨 모양: scene(마음 풍경) · poster(종이 포스터) · plain(단순한 바탕) — 앱처럼 기기마다 따로 골라요 (그림은 art.js) */
+const A = window.MaumArt;
+const tone = () => A ? ls.get('tone', 'scene') : 'plain';
+const paintTone = () => { document.body.dataset.tone = tone(); };
+function openLook(first){
+  const art = (k, n) => `<button class="lookcard${tone() === k ? ' on' : ''}" data-tone-pick="${k}"${tone() === k ? ' aria-pressed="true"' : ''}><span class="pic">${A.home(k, 4, 8)}<img src="/maum/card/me.webp" alt=""></span><b>${tone() === k ? '✓ ' : ''}${n}</b></button>`;
+  sheet(`<b class="unz" style="font-size:30px">${first ? '새 디자인이 나왔어요' : '모양 고르기'}</b>
+    <p style="margin:0">마음에 드는 쪽을 골라요. 메뉴의 모양 고르기에서 언제든 바꿀 수 있고, 기록은 그대로예요.</p>
+    <div class="looks">${art('scene', '마음 풍경')}${art('poster', '종이 포스터')}</div>
+    <button class="btn" data-tone-pick="plain" style="justify-content:center">${tone() === 'plain' ? '✓ ' : ''}그림 없이 단순한 바탕</button>`);
+  document.querySelectorAll('[data-tone-pick]').forEach(b => b.onclick = () => { ls.set('tone', b.dataset.tonePick); paintTone(); closeSheet(); render(); });
+}
+/* 그림 홈 (앱 ArtHome): 오늘 마음이 그림 날씨가 되고, 마음 풍경은 이어서 남긴 날만큼 꽃이 피어요 */
+function artTop(t, today, days, dateText, modeSel){
+  const po = tone() === 'poster', w = days.filter(Boolean).map(c => c.mood), m = today ? today.mood : w.length ? Math.round(w.reduce((a, b) => a + b, 0) / w.length) : 4, st = streak();
+  const wd = ['일', '월', '화', '수', '목', '금', '토'], day = i => { const x = new Date(); x.setDate(x.getDate() - (6 - i)); return i === 6 ? '오늘' : wd[x.getDay()]; };
+  return `<div class="ahero${po || m === 1 ? ' light' : ''}">${A.home(tone(), m, Math.min(14, Math.max(1, st)))}<img class="who" src="/maum/card/me.webp" alt="">
+      <div class="atext"><div class="row" style="justify-content:space-between"><b>${dateText}</b>${modeSel}</div><div class="w">${esc(t.weather)}</div></div></div>
+    <div class="box"><div class="row" style="justify-content:space-between"><b style="font-size:17px">이번 주 마음</b><span class="sub small">${st ? (po ? `${st}일째` : `꽃 ${Math.min(14, st)}송이 · ${st}일째`) : '오늘부터 시작해요'}</span></div>
+      ${po ? `<div class="pbars">${days.map((c, i) => `<div title="${c ? moodName(c.mood) : '기록 없음'}"><i class="${c ? '' : 'none'}" style="${c ? `height:${14 + c.mood * 14}px;background:${A.BAR[c.mood]}` : `height:${i === 6 ? 56 : 18}px`}"></i>${day(i)}</div>`).join('')}</div>`
+        : `<div class="week awx">${days.map((c, i) => `<div title="${c ? moodName(c.mood) : '기록 없음'}">${A.wx(c ? c.mood : 0)}${day(i)}</div>`).join('')}</div>`}
+      <div class="eyebrow" style="margin-top:16px">오늘 마음 ${today ? '· ' + esc(moodName(today.mood)) + ' (눌러서 고치기)' : '남기기'}</div>
+      <div class="moods awx" style="margin-top:8px">${[5, 4, 3, 2, 1].map(k => `<button data-mood="${k}" class="${today && today.mood === k ? 'on' : ''}" aria-label="${moodName(k)}">${A.wx(k)}<span>${moodName(k)}</span></button>`).join('')}</div>
+      <p style="margin:14px 0 10px">${esc(t.body)}</p><button class="btn small" id="reLine">다른 문장</button></div>
+    ${cardBar()}`;
+}
+/* 테스트 탭 위 그림 (앱 TestMap): 마음 풍경 = 섬 지도 · 종이 포스터 = 색 조각. 누르면 결과, 안 했으면 바로 시작 */
+function testMap(){
+  const val = k => { const r = myTest(k); try { return r ? K.short(r, T) : '해 보기'; } catch { return '결과 보기'; } };
+  const got = Object.fromEntries(cardGot().map(r => [r.kind, r])), hk = ['type16', 'nine', 'disc', 'temper'].find(k => got[k]), hd = hk && K.info(got[hk], T), head = hd ? hd.name : '나는 어떤 사람?';
+  const pc = (v, all) => (v / all * 100).toFixed(2) + '%', n = ['temper', 'character', 'type16', 'nine', 'mind', 'disc'].filter(k => myTest(k)).length;
+  if (tone() === 'poster') return `<div class="tmap po">${A.mosaic()}<img src="/maum/card/me.webp" alt="" style="left:47.5%;top:7.6%;width:43%"><div class="th"><small>나는 이런 사람</small><b>${esc(head)}</b></div>
+    ${A.TILES.map(([k, nm, x, y, w, h, c, z]) => `<button data-map="${k}" style="left:${pc(x, 390)};top:${pc(y, 502)};width:${pc(w, 390)};height:${pc(h, 502)};color:${c}"><small>${nm}</small><b style="font-size:${(z / 3.9).toFixed(2)}cqw">${esc(val(k))}</b></button>`).join('')}</div>`;
+  return `<div class="tmap">${A.island()}<img src="/maum/card/me.webp" alt="" style="left:40.3%;top:40.2%;width:20%"><div class="th"><b>${esc(head)}</b><small>${n === 6 ? '여섯 곳을 모두 다녀왔어요' : `여섯 곳 가운데 ${n}곳을 다녀왔어요`}</small></div>
+    ${A.PLACES.map(([k, nm, x, y]) => `<button data-map="${k}" class="${myTest(k) ? '' : 'yet'}" style="left:${pc(x, 390)};top:${pc(y, 512)}"><small>${nm}</small><b>${esc(val(k))}</b></button>`).join('')}</div>`;
+}
+
 /* 홈: 한눈에 보는 대시보드 */
 function vHome(){
   const t = todayLine(), today = todayCheckin(), p = plan() || { todo: [], letgo: [], done: [] };
   const all = checkins(), red = all.filter(c => c.mood <= 2).length, yel = all.filter(c => c.mood === 3).length, grn = all.filter(c => c.mood >= 4).length;
   const care = C.safety && C.safety.needsCare && C.safety.needsCare(all.map(c => ({ day: ymd(fromSec(c.day)), at: c.at, mood: c.mood, reasons: c.reasons })), riskDays());
   const days = lastDays(7), wd = ['일', '월', '화', '수', '목', '금', '토'];
-  const d = new Date();
+  const d = new Date(), art = tone() !== 'plain', dateText = `${d.getMonth() + 1}.${d.getDate()} ${wd[d.getDay()]}요일 · ${new Set(all.map(c => ymd(fromSec(c.day)))).size}쪽`;
+  const modeSel = `<select id="modeSel" class="chip" aria-label="모드">${[['all', '전체 보기'], ['student', '학생 모드'], ['parent', '부모 모드'], ['worker', '직장인 모드'], ['teacher', '교사 모드']].map(([k, n]) => `<option value="${k}"${mode() === k ? ' selected' : ''}>${n}</option>`).join('')}</select>`;
   return `<div class="stack fade-in">
-    <div class="row sub small" style="justify-content:space-between"><span>${d.getMonth() + 1}.${d.getDate()} ${wd[d.getDay()]}요일 · ${new Set(all.map(c => ymd(fromSec(c.day)))).size}쪽</span>
-      <select id="modeSel" class="chip" aria-label="모드">${[['all', '전체 보기'], ['student', '학생 모드'], ['parent', '부모 모드'], ['worker', '직장인 모드'], ['teacher', '교사 모드']].map(([k, n]) => `<option value="${k}"${mode() === k ? ' selected' : ''}>${n}</option>`).join('')}</select></div>
+    ${art ? artTop(t, today, days, dateText, modeSel) : `<div class="row sub small" style="justify-content:space-between"><span>${dateText}</span>${modeSel}</div>`}
     ${care ? `<div class="care"><span>요즘 많이 힘든 날이 이어졌어요. 혼자 견디지 않아도 돼요.</span><button class="btn small" data-go="help">도움 받을 곳</button></div>` : ''}
-    ${reportTeaser()}
+    ${art ? '' : reportTeaser()}
     ${mode() === 'teacher' && isHomeroom() ? `<div>${listHead('교실 마음 · 담임 도구', homeroomLabel())}${classRows()}</div>` : ''}
-    <div class="grid21">
+    ${art ? '' : `<div class="grid21">
       <div class="today"><div><div class="eyebrow">오늘의 마음 날씨${t.ai ? ' · AI 마음 티쳐' : ''}</div><div class="w">${esc(t.weather)}</div><div class="sub">${esc(t.body)}</div>
         <button class="btn small" id="reLine" style="margin-top:10px">다른 문장</button></div><img src="/maum/character.png" alt=""></div>
       <div class="box"><div class="eyebrow">오늘 마음 ${today ? '· ' + esc(moodName(today.mood)) : ''}</div>
@@ -276,13 +334,14 @@ function vHome(){
         <div class="sub small" style="margin-top:6px">${today ? '눌러서 고칠 수 있어요' : '날씨를 누르면 까닭 · 한 줄을 써요'} · 연속 ${streak()}일</div>
         <div class="eyebrow" style="margin-top:12px">지금까지 쌓인 기분 · ${all.length}일</div>
         <div class="lights"><div><b style="background:var(--red)">${red}</b>힘든 날</div><div><b style="background:var(--yellow)">${yel}</b>그저 그런</div><div><b style="background:var(--green)">${grn}</b>좋은 날</div></div></div>
-    </div>
+    </div>${cardBar()}`}
     <div class="grid2 keep">
       <div class="box"><div class="eyebrow">오늘 해 볼 것</div>${p.todo.map(s => `<button class="chk${p.done.includes(s) ? ' on' : ''}" data-plan="${esc(s)}"><span class="sq"></span><span>${esc(s)}</span></button>`).join('')}</div>
       <div class="box"><div class="eyebrow">내려놓을 것</div>${p.letgo.map(s => `<button class="chk${p.done.includes(s) ? ' on' : ''}" data-plan="${esc(s)}"><span class="sq"></span><span>${esc(s)}</span></button>`).join('')}</div>
     </div>
-    <div class="grid2">
-      <div class="box"><div class="eyebrow">이번 주 마음</div><div class="week">${days.map((c, i) => { const x = new Date(); x.setDate(x.getDate() - (6 - i)); return `<div>${c ? wx(c.mood) : '<div class="none"></div>'}${wd[x.getDay()]}</div>`; }).join('')}</div></div>
+    ${art ? reportTeaser() : ''}
+    <div class="${art ? 'stack' : 'grid2'}">
+      ${art ? '' : `<div class="box"><div class="eyebrow">이번 주 마음</div><div class="week">${days.map((c, i) => { const x = new Date(); x.setDate(x.getDate() - (6 - i)); return `<div>${c ? wx(c.mood) : '<div class="none"></div>'}${wd[x.getDay()]}</div>`; }).join('')}</div></div>`}
       <div class="box"><div class="eyebrow">AI 마음 티쳐에게</div><button class="askbox" data-go="ai" style="margin-top:8px">요즘 마음에 걸리는 일을 적어 보세요<b>↑</b></button>
         <div class="row" style="margin-top:8px"><button class="chip" data-ai="translate">내 마음 풀어 보기</button><button class="chip" data-ai="other">그 사람 이해하기</button></div></div>
     </div></div>`;
@@ -430,11 +489,13 @@ function vTest(){
   let cards = []; try { cards = T.list(mode(), who ? { name: who.name, role: who.role } : null) || []; } catch (e) { console.warn(e); }
   const doneK = new Set(tests().filter(t => (t.who || '') === (who ? who.key : '')).map(t => t.kind));
   const groups = []; for (const c of cards) { const g = c.group || ''; let G = groups.find(x => x.g === g); if (!G) groups.push(G = { g, items: [] }); G.items.push(c); }
+  const map = !who && K && tone() !== 'plain';
   return `<div class="stack fade-in"><h2 class="title">테스트</h2>
     <div class="row"><button class="chip${who ? '' : ' on'}" data-who="">나</button>${members().map(m => `<button class="chip${who && who.key === m.key ? ' on' : ''}" data-who="${m.key}">${esc(m.name)}</button>`).join('')}<button class="chip" id="addMember">＋ 가족 · 학생 더하기</button></div>
     ${mode() === 'teacher' ? homeroomCard() : ''}
+    ${who ? '' : map ? '' : cardBar()}
     ${who ? `<div class="sub small">${esc(who.name)}을(를) 떠올리며 답해요. 결과는 ${esc(who.name)} 칸에 따로 저장돼요.${tests().some(t => !t.who) && tests().some(t => t.who === who.key) ? ` <button class="btn small" id="showMatch">나와 ${esc(who.name)} 닮은 점 · 다른 점</button>` : ''}</div>` : ''}
-    ${groups.map(G => `${G.g ? `<div class="eyebrow">${esc(G.g)}</div>` : ''}<div class="tcards">${G.items.map(c => `<button class="tcard" data-kind="${esc(c.kind)}"><b>${esc(c.title)}</b><small>${esc(c.sub || '')}</small>${c.minutes ? `<small>${c.minutes}분쯤</small>` : ''}${doneK.has(c.kind) ? `<span class="done t-${testTint(c.kind)}">✓ 해 봤어요 · 결과 보기</span>` : ''}</button>`).join('')}</div>`).join('')}</div>`;
+    <div class="${map ? 'tmapgrid' : 'stack'}">${map ? `<div class="stack">${testMap()}${cardBar()}</div>` : ''}<div class="stack">${groups.map(G => `${G.g ? `<div class="eyebrow">${esc(G.g)}</div>` : ''}<div class="tcards">${G.items.map(c => `<button class="tcard" data-kind="${esc(c.kind)}"><b>${esc(c.title)}</b><small>${esc(c.sub || '')}</small>${c.minutes ? `<small>${c.minutes}분쯤</small>` : ''}${doneK.has(c.kind) ? `<span class="done t-${testTint(c.kind)}">✓ 해 봤어요 · 결과 보기</span>` : ''}</button>`).join('')}</div>`).join('')}</div></div></div>`;
 }
 function startTest(kind){
   const who = S.sub.who ? members().find(m => m.key === S.sub.who) : null;
@@ -457,6 +518,61 @@ async function answer(v){
   let sc; try { sc = T.score(R.kind, R.ans, R.set); } catch (e) { console.warn(e); return toast('점수를 내지 못했어요'); }
   const rec = { kind: R.kind, scores: sc.scores || [], code: sc.code || '', at: sec(new Date()), who: R.who || '', set: sc.set ?? R.set ?? 0 };
   const key = uuid(); S.sub = { who: S.sub.who, result: key }; await put('tests', key, rec);
+}
+/* 📮 내 카드 (cards.js, 앱 ShareCard.swift 와 같게): 내 결과만 · 직접 적은 유형(set -1)은 빼요 */
+const K = window.MaumCards;
+const cardMine = r => K && !r.who && r.set !== -1 && K.can(r.kind);
+function cardGot(){   // 검사마다 가장 새 결과, 앱과 같은 차례
+  const m = new Map(); for (const r of tests()) if (cardMine(r) && (!m.has(r.kind) || m.get(r.kind).at < r.at)) m.set(r.kind, r);
+  return cardKinds().filter(k => m.has(k)).map(k => m.get(k));
+}
+function cardKinds(){
+  const got = new Set(tests().filter(cardMine).map(r => r.kind)), ok = (x, k) => mode() === 'all' || x.modes.includes('all') || x.modes.includes(mode()) || got.has(k), D = T.data;
+  return ['temper', 'character', 'type16', 'nine', 'mind', 'disc', ...D.balance.filter(b => ok(b, 'balance-' + b.id)).map(b => 'balance-' + b.id), ...D.simple.filter(s => K.can('simple-' + s.id) && ok(s, 'simple-' + s.id)).map(s => 'simple-' + s.id)];
+}
+const cardBar = () => K && T ? `<div class="row"><button class="btn main" data-card="all">종합 카드 보내기</button><button class="btn" data-card="shelf">내 카드 ${cardGot().length}장</button></div>` : '';
+const cardSeg = st => `<div class="row">${K.STYLES.map(([k, n]) => `<button class="chip${st === k ? ' on' : ''}" data-cst="${k}">${n}</button>`).join('')}</div>`;
+function openCard(kind){
+  if (kind === 'shelf') return cardShelf();
+  const got = cardGot(); if (kind === 'all' && got.length < 2) { toast('테스트를 두 개 하면 종합 카드가 열려요'); return cardShelf(); }
+  let st = ls.get('cardStyle', tone() === 'poster' ? 'poster' : 'scene'), nickOn = ls.get('cardNick', true), picks = got.slice(0, 6).map(r => r.kind), blob = null, turn = 0;
+  const paint = async () => {
+    const all = kind === 'all', c = all ? K.summary(got.filter(r => picks.includes(r.kind)), T) : K.info(got.find(r => r.kind === kind) || {}, T), me = ++turn; blob = null;
+    sheet(`<b class="unz" style="font-size:26px">${all ? '종합 카드 보내기' : '내 카드 보내기'}</b>
+      <div style="display:grid;place-items:center;min-height:380px">${c ? '<img id="cImg" alt="내 카드" style="height:min(52vh,470px);aspect-ratio:318/566;border-radius:14px;box-shadow:0 8px 24px rgba(20,24,30,.2)">' : '<p class="sub">결과를 두 개 이상 골라 주세요.</p>'}</div>
+      ${cardSeg(st)}
+      ${all ? `<div class="row">${got.map(r => `<button class="chip${picks.includes(r.kind) ? ' on' : ''}" data-cp="${esc(r.kind)}">${esc(T.title(r.kind))}</button>`).join('')}</div>` : ''}
+      <label class="small" style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="cNick"${nickOn ? ' checked' : ''}> 별명 넣기</label>
+      <div class="row"><button class="btn main" id="cSend">보내기</button><button class="btn" id="cSave">사진 저장</button><button class="btn" id="cLink">주소 복사</button></div>
+      <p class="sub small" style="margin:0">카드에 보이는 것만 보내요. 일기와 기록은 들어가지 않아요. 카드를 길게 눌러 저장할 수도 있어요.</p>`);
+    document.querySelectorAll('[data-cst]').forEach(b => b.onclick = () => { st = b.dataset.cst; ls.set('cardStyle', st); paint(); });
+    document.querySelectorAll('[data-cp]').forEach(b => b.onclick = () => { const k = b.dataset.cp; if (picks.includes(k)) picks = picks.filter(x => x !== k); else if (picks.length < 6) picks.push(k); else return toast('여섯 개까지 넣을 수 있어요'); paint(); });
+    $('#cNick').onchange = e => { nickOn = e.target.checked; ls.set('cardNick', nickOn); paint(); };
+    $('#cLink').onclick = () => copyText(K.URL);
+    const save = () => { if (!blob) return toast('카드를 그리는 중이에요'); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = '마음한편-카드.png'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); };
+    $('#cSave').onclick = save;
+    $('#cSend').onclick = async () => {
+      if (!blob) return toast('카드를 그리는 중이에요');
+      const f = new File([blob], 'maum-card.png', { type: 'image/png' });
+      if (navigator.canShare && navigator.canShare({ files: [f] })) { try { await navigator.share({ files: [f] }); } catch (e) { if (e.name !== 'AbortError') save(); } }
+      else { save(); toast('카드를 저장했어요. 카톡에서 사진으로 보내면 돼요'); }
+    };
+    if (!c) return;
+    try { const cv = await K.draw(document.createElement('canvas'), c, st, nickOn ? S.set.nickname : ''); if (me !== turn || !$('#cImg')) return; $('#cImg').src = cv.toDataURL('image/png'); cv.toBlob(b => { if (me === turn) blob = b; }, 'image/png'); }
+    catch (e) { console.warn(e); toast('카드를 그리지 못했어요. 다시 눌러 주세요'); }
+  };
+  paint();
+}
+/* 내 카드 모으기 */
+async function cardShelf(){
+  const got = cardGot(), kinds = cardKinds(), st = ls.get('cardStyle', tone() === 'poster' ? 'poster' : 'scene'), by = Object.fromEntries(got.map(r => [r.kind, r]));
+  const cell = (k, name, on) => `<button data-cell="${esc(k)}" style="border:0;background:none;padding:0;font:inherit;color:inherit;cursor:pointer;display:grid;gap:5px">${on ? `<canvas data-cv="${esc(k)}" style="width:100%;aspect-ratio:318/566;border-radius:9px;background:var(--box)"></canvas>`
+    : `<span style="width:100%;aspect-ratio:318/566;border-radius:9px;box-sizing:border-box;border:1.5px dashed ${K.TH[K.theme(k)].hill[1]};background:${K.TH[K.theme(k)].hill[1]}33;display:grid;place-items:center;font-weight:700;font-size:14px">해 보기</span>`}<small style="font-weight:600">${esc(name)}</small></button>`;
+  sheet(`<b class="unz" style="font-size:28px">내 카드</b><p style="margin:0"><b>${got.length}</b> / ${kinds.length} 카드를 모았어요. 테스트를 하면 한 장씩 모여요.</p>${cardSeg(st)}
+    <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px 10px">${got.length > 1 ? cell('all', '종합 카드', true) : ''}${kinds.map(k => cell(k, T.title(k), !!by[k])).join('')}</div>`);
+  document.querySelectorAll('[data-cst]').forEach(b => b.onclick = () => { ls.set('cardStyle', b.dataset.cst); cardShelf(); });
+  document.querySelectorAll('[data-cell]').forEach(b => b.onclick = () => { const k = b.dataset.cell; if (k === 'all' || by[k]) return openCard(k); closeSheet(); if (location.hash !== '#/test') location.hash = '#/test'; setTimeout(() => { S.sub = {}; startTest(k); }, 60); });
+  for (const cv of document.querySelectorAll('[data-cv]')) { const k = cv.dataset.cv, c = k === 'all' ? K.summary(got, T) : K.info(by[k], T); if (c) try { await K.draw(cv, c, st, S.set.nickname, 1.5); } catch (e) { console.warn(e); } }
 }
 /* 결과 조각 (tests.js 의 섹션 모양: note · box[text · strong · caption · bar · para · axis · big · chips]) */
 function itemHTML(it){
@@ -489,7 +605,7 @@ function vResult(){
   return `<div class="stack fade-in" style="max-width:760px"><button class="btn small" id="backTests" style="justify-self:start">‹ 테스트 목록</button>
     <div class="today" style="grid-template-columns:1fr"><div><div class="eyebrow">${esc(H.small || R.title || '')}${who ? ' · ' + esc(who.name) : ''}</div><div class="w">${esc(H.big || R.nickname || '')}</div>${H.text ? `<div class="sub">${esc(H.text)}</div>` : ''}${H.foot ? `<div class="sub small" style="margin-top:6px">${esc(H.foot)}</div>` : ''}</div></div>
     ${(R.sections || []).map(secHTML).join('')}
-    <div class="row"><button class="btn" id="again">다른 문항으로 다시 하기</button></div></div>`;
+    <div class="row">${cardMine(r) ? `<button class="btn main" data-card="${esc(r.kind)}">내 카드 보내기</button>` : ''}<button class="btn" id="again">다른 문항으로 다시 하기</button></div></div>`;
 }
 function vMatch(m){
   const ms = t => ({ ...t, at: t.at * 1000 });
@@ -1452,6 +1568,7 @@ function bindMore(v){
 /* ── 단추 잇기 ── */
 function bind(v){
   document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => go(b.dataset.go));
+  document.querySelectorAll('[data-card]').forEach(b => b.onclick = () => openCard(b.dataset.card));   // 📮 내 카드
   document.querySelectorAll('[data-dex]').forEach(b => b.onclick = () => go('dex', { no: +b.dataset.dex }));
   if (v === 'home') {
     $('#modeSel').onchange = e => saveSet({ mode: e.target.value });
@@ -1484,6 +1601,7 @@ function bind(v){
     document.querySelectorAll('[data-a]').forEach(b => b.onclick = () => answer(+b.dataset.a));
     if ($('#qPrev')) $('#qPrev').onclick = () => { S.sub.run.i = Math.max(0, S.sub.run.i - 1); render(); };
     if ($('#qOut')) $('#qOut').onclick = () => { if (confirm('테스트를 그만둘까요? 답한 것은 저장되지 않아요.')) { S.sub = { who: S.sub.who }; render(); } };
+    document.querySelectorAll('[data-map]').forEach(b => b.onclick = () => { const r = myTest(b.dataset.map); if (r) { S.sub = { result: r.key }; render(); scrollTo(0, 0); } else startTest(b.dataset.map); });
     if ($('#backTests')) $('#backTests').onclick = () => { S.sub = { who: S.sub.who }; render(); };
     if ($('#again')) $('#again').onclick = () => { const r = S.col.tests[S.sub.result]; S.sub = { who: r.who || null }; startTest(r.kind); };
   }
@@ -1515,6 +1633,7 @@ function bind(v){
 
 /* ── 시작 ── */
 function shell(){
+  paintTone();
   const nav = NAV.map(([k, n]) => `<a class="nav" href="#/${k}" data-v="${k}">${n}</a>`).join('');
   const more = MENU.map(g => g.map(([k, n]) => `<a class="nav" href="#/${k}" data-v="${k}">${n}</a>`).join('')).join('<hr>');
   $('#app').innerHTML = `<aside class="side"><a class="logo" href="#/home">마음한편</a>${nav}<hr><span id="sideClass"></span>${more}
@@ -1541,7 +1660,8 @@ function openMenu(){
 function logout(){ if (S.demo) return toast('둘러보기에서는 로그아웃이 없어요'); if (confirm('로그아웃할까요? 기록은 계정에 그대로 있어요.')) auth.signOut(); }
 function fromHash(){ const v = (location.hash.match(/^#\/(\w+)/) || [])[1];
   if (v === 'ask') { history.replaceState(null, '', '#/' + S.view); if (window.moontrHelp) window.moontrHelp.open(); else toast('문의 창을 불러오는 중이에요'); return; }
-  if (v && v !== S.view) { S.view = v; S.sub = {}; if (v === 'write') { openWrite(); S.view = 'home'; } render(); }
+  if (v === 'look') { history.replaceState(null, '', '#/' + S.view); if (A) openLook(); return; }
+  if (v && v !== S.view) { S.view = v; S.sub = {}; if (v === 'write') { openWrite(); S.view = 'home'; } render(); scrollTo(0, 0); }
   const [, tl, tb] = location.hash.match(/^#\/class\/(\w+)(?:\/(\d))?/) || [];   // #/class/friends = 담임 도구 안 화면 바로 열기 (#/class/friends/1 = 둘째 탭)
   if (tl && S.sub.tool !== tl) { S.sub = { tool: tl, frTab: +(tb || 0) }; render(); } }
 function boot(){
