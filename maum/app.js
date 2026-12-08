@@ -252,7 +252,7 @@ function render(){
 function go(v, sub){ S.view = v; S.sub = sub || {}; location.hash = '#/' + v; render(); window.scrollTo(0, 0); }
 
 function renderConsent(){
-  $('#view').innerHTML = `<div class="gate fade-in"><img src="/admin/app-maum.jpg" alt=""><b class="unz" style="font-size:30px">마음한편에 오신 걸 환영해요</b>
+  $('#view').innerHTML = `<div class="gate fade-in"><img src="/admin/app-maum.jpg?v=3" alt=""><b class="unz" style="font-size:30px">마음한편에 오신 걸 환영해요</b>
     <p class="sub">기록은 내 로그인 계정에만 저장되고 나만 볼 수 있어요. 운영자도 보지 않아요.</p>
     <p class="small"><a href="/maum/terms.html" target="_blank">이용약관</a> · <a href="/maum/privacy.html" target="_blank">개인정보 처리방침</a>을 읽었고, 만 14세 이상이에요.</p>
     <button class="btn main" id="agree">동의하고 시작하기</button></div>`;
