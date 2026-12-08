@@ -126,7 +126,7 @@ async function login(kind){
 
 /* ── AI 마음 티쳐 ── */
 async function ai(task, payload){
-  if (S.demo) return { error: '둘러보기에서는 AI 마음 티쳐를 쓸 수 없어요. 로그인하면 바로 써요.' };
+  if (S.demo || S.guest) return { error: 'AI 마음 티쳐는 로그인하면 바로 써요.' };
   try {
     const idToken = await S.user.getIdToken();
     const care = C.safety && C.safety.needsCare ? !!C.safety.needsCare(checkins().map(c => ({ day: ymd(fromSec(c.day)), at: c.at, mood: c.mood, reasons: c.reasons })), riskDays()) : false;
@@ -245,7 +245,8 @@ function render(){
   const pos = keep && typeof ae.selectionStart === 'number' ? ae.selectionStart : null;
   $('#view').innerHTML = f();
   bind(v);
-  if (A && v === 'home' && !S.demo && !ls.get('designAsked', false)) { ls.set('designAsked', true); setTimeout(() => { if ($('#sheet').hidden) openLook(true); }, 1200); }   // 새 디자인 안내는 한 번만
+  if (S.askMove && S.loaded.has('tests') && S.loaded.has('checkins')) { S.askMove = false; setTimeout(askMove, 500); }
+  if (A && v === 'home' && !S.demo && !S.guest && !ls.get('designAsked', false)) { ls.set('designAsked', true); setTimeout(() => { if ($('#sheet').hidden) openLook(true); }, 1200); }   // 새 디자인 안내는 한 번만
   if (keep && $('#' + keep)) { const el = $('#' + keep); el.focus(); if (pos != null) try { el.selectionStart = el.selectionEnd = pos; } catch {} }
 }
 function go(v, sub){ S.view = v; S.sub = sub || {}; location.hash = '#/' + v; render(); window.scrollTo(0, 0); }
@@ -566,7 +567,7 @@ async function cardShelf(){
   const got = cardGot(), kinds = cardKinds(), st = ls.get('cardStyle', tone() === 'poster' ? 'poster' : 'scene'), by = Object.fromEntries(got.map(r => [r.kind, r]));
   const cell = (k, name, on) => `<button data-cell="${esc(k)}" style="border:0;background:none;padding:0;font:inherit;color:inherit;cursor:pointer;display:grid;gap:5px">${on ? `<canvas data-cv="${esc(k)}" style="width:100%;aspect-ratio:318/566;border-radius:9px;background:var(--box)"></canvas>`
     : `<span style="width:100%;aspect-ratio:318/566;border-radius:9px;box-sizing:border-box;border:1.5px dashed ${K.TH[K.theme(k)].hill[1]};background:${K.TH[K.theme(k)].hill[1]}33;display:grid;place-items:center;font-weight:700;font-size:14px">해 보기</span>`}<small style="font-weight:600">${esc(name)}</small></button>`;
-  sheet(`<b class="unz" style="font-size:28px">내 카드</b><p style="margin:0"><b>${got.length}</b> / ${kinds.length} 카드를 모았어요. 테스트를 하면 한 장씩 모여요.</p>${cardSeg(st)}
+  sheet(`<div class="dollrow"><img src="/maum/shop/doll.webp" alt=""><div><b class="unz" style="font-size:28px">${got.length ? '내 카드' : '첫 카드를 만들어 볼까요?'}</b><p style="margin:0">${got.length ? `<b>${got.length}</b> / ${kinds.length} 카드를 모았어요. ` : ''}테스트를 하면 한 장씩 모여요.</p></div></div>${cardSeg(st)}
     <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px 10px">${got.length > 1 ? cell('all', '종합 카드', true) : ''}${kinds.map(k => cell(k, T.title(k), !!by[k])).join('')}</div>`);
   document.querySelectorAll('[data-cst]').forEach(b => b.onclick = () => { ls.set('cardStyle', b.dataset.cst); cardShelf(); });
   document.querySelectorAll('[data-cell]').forEach(b => b.onclick = () => { const k = b.dataset.cell; if (k === 'all' || by[k]) return openCard(k); closeSheet(); if (location.hash !== '#/test') location.hash = '#/test'; setTimeout(() => { S.sub = {}; startTest(k); }, 60); });
@@ -603,6 +604,7 @@ function vResult(){
   return `<div class="stack fade-in" style="max-width:760px"><button class="btn small" id="backTests" style="justify-self:start">‹ 테스트 목록</button>
     <div class="today" style="grid-template-columns:1fr"><div><div class="eyebrow">${esc(H.small || R.title || '')}${who ? ' · ' + esc(who.name) : ''}</div><div class="w">${esc(H.big || R.nickname || '')}</div>${H.text ? `<div class="sub">${esc(H.text)}</div>` : ''}${H.foot ? `<div class="sub small" style="margin-top:6px">${esc(H.foot)}</div>` : ''}</div></div>
     ${(R.sections || []).map(secHTML).join('')}
+    ${cardMine(r) && !prev ? '<div class="dollrow"><img src="/maum/shop/doll.webp" alt=""><b class="unz" style="font-size:26px">새 카드가 생겼어요!</b></div>' : ''}
     <div class="row">${cardMine(r) ? `<button class="btn main" data-card="${esc(r.kind)}">내 카드 보내기</button>` : ''}<button class="btn" id="again">다른 문항으로 다시 하기</button></div></div>`;
 }
 function vMatch(m){
@@ -875,7 +877,7 @@ const moveWeek = () => weekCount(MOVES);
 function reviewText(){ const r = String(ls.get('aiReview', '')), p = ymd() + '|'; return r.startsWith(p) ? r.slice(p.length) : null; }
 let reviewAsked = false;
 function askReview(){   // 이번 주 총평: 숫자만 보내 AI 마음 티쳐에게 받기 (하루 한 번, 앱과 같은 task 'review')
-  if (reviewAsked || reviewText() || S.demo || !S.user || !S.loaded.has('checkins') || !S.loaded.has('tests')) return;
+  if (reviewAsked || reviewText() || S.demo || S.guest || !S.user || !S.loaded.has('checkins') || !S.loaded.has('tests')) return;
   if (!lastDays(7).some(Boolean)) return;
   reviewAsked = true;
   const types = [], m = list('minds').sort((a, b) => b.at - a.at)[0], t16 = myTest('type16');
@@ -1645,10 +1647,10 @@ function shell(){
   $('#app').innerHTML = `<aside class="side"><a class="logo" href="#/home">마음한편</a>${nav}<hr><span id="sideClass"></span>${more}
       <a class="me" href="#/me"><img src="/maum/character.png" alt=""><div><b id="meName"></b><small id="meSub"></small></div></a>
       <div class="sidefoot"><a href="/maum/privacy.html" target="_blank">개인정보 처리방침</a><a href="/maum/terms.html" target="_blank">이용약관</a><button id="sideOut">로그아웃</button></div></aside>
-    <div><div class="mtop"><span class="t">마음한편</span><button id="menuBtn" aria-label="메뉴">☰</button></div><main id="view"></main></div>
+    <div><div class="mtop"><span class="t">마음한편</span><button id="menuBtn" aria-label="메뉴">☰</button></div>${S.guest ? `<div class="guestbar"><span>로그인하지 않았어요. 카드는 이 브라우저에만 남아요.</span><button class="btn small main" id="gLogin">로그인</button></div>` : ''}<main id="view"></main></div>
     ${S.demo ? `<div class="tourbar"><b>둘러보기 중</b><span>예시 기록이에요. 마음껏 눌러 보세요 (저장되지 않아요)</span><a class="btn small main" href="/maum/">로그인하고 시작하기</a></div>` : ''}
     <nav class="tabs"><a href="#/test" data-v="test">테스트</a><a href="#/breath" data-v="breath">마음근력</a><a href="#/home" data-v="home" class="plus" aria-label="홈">홈</a><a href="#/ai" data-v="ai">AI 티쳐</a><a href="#/dex" data-v="dex">도감</a></nav>`;
-  $('#sideOut').onclick = logout;
+  $('#sideOut').onclick = logout; if (S.guest) { $('#sideOut').textContent = '처음 화면으로'; $('#gLogin').onclick = loginSheet; }
   $('#menuBtn').onclick = openMenu;
 }
 /* ☰ 메뉴 (앱 MenuItems 차례: 내 계정 | 마음 보고서 · 검사 결과지 · 기록 보관함 · 백업 · 보관 · 출력 | 사용 설명서 · 문의하기 · 힘들 때 | 약관 | 로그아웃 · 계정 지우기) */
@@ -1661,9 +1663,10 @@ function openMenu(){
     <div class="mlist"><button class="mrow" id="mOut">${tile('out', 'gray')}<span class="mt"><b>로그아웃</b></span></button><button class="mrow" id="mDel">${tile('trash', 'clay')}<span class="mt"><b>계정 지우기</b><small>아이폰 앱의 ☰ › 계정 지우기에서 해요</small></span></button></div>`);
   document.querySelectorAll('#sheet a').forEach(a => a.addEventListener('click', closeSheet));
   $('#mOut').onclick = () => { closeSheet(); logout(); };
+  if (S.guest) { $('#mOut b').textContent = '처음 화면으로'; $('#mDel b').textContent = '여기 모은 것 지우기'; $('#mDel small').textContent = '이 브라우저에 남긴 카드 · 기록을 모두 지워요'; $('#mDel').onclick = () => { if (confirm('이 브라우저에 모은 카드와 기록을 모두 지울까요? 되돌릴 수 없어요.')) { guestClear(); closeSheet(); leaveGuest(); } }; return; }
   $('#mDel').onclick = () => toast('계정 지우기는 아이폰 앱의 ☰ › 계정 지우기에서 할 수 있어요. 지우면 모든 기기의 기록이 함께 지워져요');
 }
-function logout(){ if (S.demo) return toast('둘러보기에서는 로그아웃이 없어요'); if (confirm('로그아웃할까요? 기록은 계정에 그대로 있어요.')) auth.signOut(); }
+function logout(){ if (S.guest) return leaveGuest(); if (S.demo) return toast('둘러보기에서는 로그아웃이 없어요'); if (confirm('로그아웃할까요? 기록은 계정에 그대로 있어요.')) auth.signOut(); }
 function fromHash(){ const v = (location.hash.match(/^#\/(\w+)/) || [])[1];
   if (v === 'ask') { history.replaceState(null, '', '#/' + S.view); if (window.moontrHelp) window.moontrHelp.open(); else toast('문의 창을 불러오는 중이에요'); return; }
   if (v === 'look') { history.replaceState(null, '', '#/' + S.view); if (A) openLook(); return; }
@@ -1673,10 +1676,13 @@ function fromHash(){ const v = (location.hash.match(/^#\/(\w+)/) || [])[1];
 function boot(){
   if (/admin/.test(location.hash) || new URLSearchParams(location.search).has('admin')) return;   // 관리자 화면은 index.html 의 관리자 코드가 해요
   app = firebase.apps.find(a => a.name === 'maum') || firebase.initializeApp(FB, 'maum');   // 이름 붙은 앱: 관리자 로그인과 섞이지 않게
-  auth = app.auth(); db = app.firestore();
+  auth = app.auth(); db = realDb = app.firestore();
   auth.getRedirectResult().catch(() => {});
-  document.querySelectorAll('[data-login]').forEach(b => b.onclick = () => login(b.dataset.login));
+  bindShop();
   auth.onAuthStateChanged(u => {
+    if (!u && S.guest) return;                       // 손님으로 쓰는 중
+    if (u && S.guest) { unsub.forEach(f => f()); unsub = []; S.col = Object.fromEntries(COLS.map(c => [c, {}])); S.set = {}; S.sub = {}; S.loaded.clear(); }
+    if (u) { S.guest = false; db = realDb; closeSheet(); S.askMove = true; }
     S.user = u;
     document.body.classList.toggle('app-on', !!u);
     $('#intro').hidden = !!u; $('#app').hidden = !u;
@@ -1684,6 +1690,52 @@ function boot(){
     else { unsub.forEach(f => f()); unsub = []; S.col = Object.fromEntries(COLS.map(c => [c, {}])); S.set = {}; S.loaded.clear(); }
   });
   addEventListener('hashchange', fromHash);
+}
+/* 🧸 손님 (2026-12-08): 로그인 없이 테스트하고 카드를 모아요. 기록은 이 브라우저(localStorage maum.guest)에만 있고 서버로 보내지 않아요.
+   로그인하면 모아 둔 것을 내 계정으로 옮길지 물어봐요(askMove). AI 마음 티쳐는 로그인해야 써요 */
+let realDb = null;
+const GUEST = 'maum_users/guest/', guestAll = () => ls.get('guest', {}), guestClear = () => { try { localStorage.removeItem('maum.guest'); } catch {} };
+const guestList = c => Object.entries(guestAll()).filter(([k]) => k.startsWith(GUEST + c + '/')).map(([k, v]) => { try { return [c, k.split('/').pop(), JSON.parse(v.j)]; } catch { return null; } }).filter(Boolean);
+function guestDb(){
+  const mem = guestAll(), subs = new Set(), fire = () => [...subs].forEach(f => f()), keep = () => ls.set('guest', mem);
+  const snap = path => { const docs = Object.entries(mem).filter(([k]) => k.startsWith(path + '/')).map(([k, v]) => ({ id: k.split('/').pop(), data: () => v })); return { forEach: f => docs.forEach(f) }; };
+  const on = f => { subs.add(f); f(); return () => subs.delete(f); };
+  return { collection: path => ({ onSnapshot: cb => on(() => cb(snap(path))) }),
+           doc: path => ({ onSnapshot: cb => on(() => cb({ exists: !!mem[path], data: () => mem[path] })), set: async v => { mem[path] = { j: v.j }; keep(); fire(); }, delete: async () => { delete mem[path]; keep(); fire(); } }) };
+}
+function enterGuest(view, kind){
+  if (S.user) return;
+  const me = GUEST + 'settings/me', all = guestAll(); if (!all[me]) { all[me] = { j: JSON.stringify({ consentAt: 1, nickname: '손님' }) }; ls.set('guest', all); }
+  S.guest = true; db = guestDb(); S.user = { uid: 'guest', providerData: [], getIdToken: async () => '' }; S.view = view || 'test'; S.sub = {};
+  document.body.classList.add('app-on'); $('#intro').hidden = true; $('#app').hidden = false;
+  shell(); listen('guest'); history.pushState(null, '', '#/' + S.view);
+  if (kind === 'write') openWrite(); else if (kind === 'shelf') cardShelf(); else if (kind) startTest(kind);
+  render(); scrollTo(0, 0);
+}
+function leaveGuest(){ unsub.forEach(f => f()); unsub = []; S.guest = false; S.user = null; S.col = Object.fromEntries(COLS.map(c => [c, {}])); S.set = {}; S.sub = {}; S.loaded.clear(); db = realDb;
+  document.body.classList.remove('app-on'); $('#app').hidden = true; $('#intro').hidden = false; history.replaceState(null, '', location.pathname); bindShop(); scrollTo(0, 0); }
+function loginSheet(why){
+  sheet(`<b class="unz" style="font-size:30px">로그인</b><p class="sub" style="margin:0">${typeof why === 'string' ? esc(why) : '카드와 기록을 내 계정에 모아 두고, 아이폰 앱에서도 이어서 봐요.'}</p>
+    <div class="lbtns">${$('#loginBtns').innerHTML}</div><p class="sub small" style="margin:0"><a href="/maum/terms.html" target="_blank">이용약관</a> · <a href="/maum/privacy.html" target="_blank">개인정보 처리방침</a> · 만 14세 이상</p>`);
+  document.querySelectorAll('#sheet [data-login]').forEach(b => b.onclick = () => login(b.dataset.login));
+}
+function bindShop(){
+  if ($('#shopLogin')) $('#shopLogin').onclick = loginSheet;
+  document.querySelectorAll('[data-try]').forEach(b => b.onclick = () => enterGuest('test', b.dataset.try));
+  document.querySelectorAll('[data-shop]').forEach(b => b.onclick = () => { const k = b.dataset.shop; if (k === 'ai') return loginSheet('AI 마음 티쳐는 로그인하면 써요.'); if (k === 'write') return enterGuest('home', 'write'); enterGuest('test'); });
+  const n = new Set(guestList('tests').filter(([, , r]) => !r.who && r.set !== -1 && window.MaumCards && MaumCards.can(r.kind)).map(([, , r]) => r.kind)).size, m = $('#shopMine');
+  if (m) { m.hidden = !n; m.textContent = `내 카드 ${n}장`; m.onclick = () => enterGuest('test', 'shelf'); }
+}
+function askMove(){
+  if (S.guest || S.demo || !S.user) return;
+  const days = new Set(checkins().map(c => ymd(fromSec(c.day)))), L = ['tests', 'members', 'practices', 'found'].flatMap(guestList).concat(guestList('checkins').filter(([, , r]) => !days.has(ymd(fromSec(r.day)))));   // 같은 날 마음 기록이 계정에 있으면 계정 것을 둬요
+  if (!L.length) return guestClear();
+  if (!$('#sheet').hidden) return void setTimeout(askMove, 1500);
+  const n = L.filter(([c]) => c === 'tests').length;
+  sheet(`<div class="dollrow"><img src="/maum/shop/doll.webp" alt=""><b class="unz" style="font-size:28px">모아 둔 것을 내 계정으로 옮길까요?</b></div><p style="margin:0">로그인하기 전에 이 브라우저에 남긴 ${n ? `테스트 결과 ${n}개${L.length > n ? '와 기록 ' + (L.length - n) + '개' : ''}` : `기록 ${L.length}개`}가 있어요.</p>
+    <div class="row"><button class="btn main" id="mvOk">내 계정으로 옮기기</button><button class="btn" id="mvNo">나중에</button></div>`);
+  $('#mvNo').onclick = closeSheet;
+  $('#mvOk').onclick = async () => { $('#mvOk').disabled = true; try { await putMany(L); guestClear(); closeSheet(); toast('내 계정으로 옮겼어요'); } catch (e) { $('#mvOk').disabled = false; toast('옮기지 못했어요. 잠시 뒤 다시 해 주세요'); } };
 }
 /* 👀 둘러보기 (moontr.site/maum/?demo): 로그인 · 서버 없이 예시 기록으로 모든 화면을 눌러 봐요.
    쓴 것은 이 탭 메모리에만 있고 새로고침하면 사라져요. AI 마음 티쳐는 로그인해야 써요 */
