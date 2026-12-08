@@ -35,6 +35,7 @@ import { getAuth, onAuthStateChanged, signOut } from 'https://www.gstatic.com/fi
 import { getFirestore, doc, onSnapshot, getDoc, collection, query, orderBy, limit, runTransaction, setDoc, deleteDoc, deleteField, serverTimestamp, arrayUnion, arrayRemove } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 import { firebaseConfig } from '../firebase-config.js';
 import { ROOMS } from '../rooms.js';
+import { isSent } from '../works.js';   // 내가 보낸 것(기안 · 교데통)은 '온 공문'에 넣지 않아요
 import { CLUBS, clubOf, isDrive } from '../clubs.js?v=3';
 import { matchDocs, schoolYear, trainList } from './mytrain.js?v=3';   // mytrain.js 를 고치면 번호를 올려요 (예전 파일이 남지 않게)
 import { ledgerKey, trainingOf, trainingByKey, KIT_ROOMS, KIT_ALWAYS, padletBoard } from '../trainings.js';
@@ -136,7 +137,7 @@ setInterval(() => { if (wxLoc && auth.currentUser) weather(wxLoc); }, 15 * 60000
 // 🐭 치이카와 (2026-12-06 문쌤): 문서대장에서 제목에 AI 가 든 공문 · 창의미래교육과에서 온 공문 + ★ 별표 단 내 공문
 let REG = {}, STARS = {}, HIDES = {}, DONES = {}, DRIVE = {}, CARDS = [], TLINK = {}, MARKS = {};
 function gong() {
-  const all = Object.entries(REG).filter(([, r]) => r && r.title).map(([k, r]) => ({ k, s: !!STARS[k], e: !!DONES[k] && !STARS[k], h: !!HIDES[k] && !STARS[k] && !DONES[k], no: String(r.no || ''), t: String(r.title).slice(0, 90), d: isDate(r.date) ? r.date : '', dept: String(r.dept || '').slice(0, 30) }))
+  const all = Object.entries(REG).filter(([k, r]) => r && r.title && (!isSent(r) || STARS[k])).map(([k, r]) => ({ k, s: !!STARS[k], e: !!DONES[k] && !STARS[k], h: !!HIDES[k] && !STARS[k] && !DONES[k], no: String(r.no || ''), t: String(r.title).slice(0, 90), d: isDate(r.date) ? r.date : '', dept: String(r.dept || '').slice(0, 30) }))
     .sort((a, b) => b.d.localeCompare(a.d) || Number(b.no) - Number(a.no));
   myTrain(all);
   const L = { mine: all.filter((r) => r.s), ai: all.filter((r) => !r.h && AI_RE.test(r.t)), cmf: all.filter((r) => !r.h && (CMF_RE.test(r.dept) || CMF_RE.test(r.t))), hid: all.filter((r) => r.h).sort((a, b) => HIDES[b.k] - HIDES[a.k]) };
@@ -179,7 +180,7 @@ onAuthStateChanged(auth, (u) => {
     send();
   }, fail));
   unsubs.push(onSnapshot(doc(db, 'ailab_meta', 'registry'), (s) => {
-    const rows = Object.values((s.exists() && s.data().rows) || {}).filter((r) => r && r.title).map((r) => ({ k: `${r.no || ''}|${r.title}`, t: String(r.title).slice(0, 70), d: r.date || '', a: actOf(String(r.title)), st: stars(String(r.title)) }));
+    const rows = Object.values((s.exists() && s.data().rows) || {}).filter((r) => r && r.title && !isSent(r)).map((r) => ({ k: `${r.no || ''}|${r.title}`, t: String(r.title).slice(0, 70), d: r.date || '', a: actOf(String(r.title)), st: stars(String(r.title)) }));
     S.radar = { apply: rows.filter((x) => x.a === '신청' && x.st >= 2).sort(byDate).slice(0, 5), submit: rows.filter((x) => x.a === '제출').sort(byDate).slice(0, 5) };
     REG = (s.exists() && s.data().rows) || {}; gong();
     send();

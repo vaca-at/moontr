@@ -11,6 +11,7 @@ import { APP_NAME, ROOMS, FLOORS } from './rooms.js';
 import { BOOKS, BOOKS_TITLE, VIDEOS } from './books.js';   // 지도안 연구실 책꽂이 · 자료집 (2026-12-03)
 import { dashView, kitView, kitFilter, starBtn } from './dash.js';   // 🛰 첫 화면 · 📁 연수 자료함 (2026-12-03)
 import { sameName } from './mac/mytrain.js?v=3';
+import { isSent } from './works.js';   // 내 업무: 내가 보낸 것(기안 · 교데통)은 새 공문으로 세지 않아요 (2026-12-09)
 import { CLUBS, clubOf, isDrive } from './clubs.js?v=3';   // 📁 교사연구회 폴더 (2026-12-07)
 import { trainingByKey, trainingOf, KIT_ROOMS, KIT_ALWAYS, padletBoard, ledgerKey } from './trainings.js';
 
@@ -1092,18 +1093,19 @@ const regGot = () => new Set(S.captures.flatMap((c) => [c.name, ...(c.sources ||
 const regKeyOf = (r) => REG_KEYS.filter((k) => new RegExp(k, 'i').test(r.title));
 function regShown(got = regGot()) {
   const f = S.regf || {};
-  return regRows().filter((r) => (!f.key || regKeyOf(r).includes(f.key)) && (!f.todo || !got.has(r.no)) && (!f.star || r.star) && (!f.done || r.done) && !!f.hid === r.hid && (!f.q || `${r.title} ${r.dept} ${r.no}`.includes(f.q))).sort(byNewest);
+  return regRows().filter((r) => (!f.key || regKeyOf(r).includes(f.key)) && (!f.todo || !got.has(r.no)) && (!f.star || r.star) && (!f.done || r.done) && (!f.work || r.work) && !!f.hid === r.hid && (!f.q || `${r.title} ${r.dept} ${r.no}`.includes(f.q))).sort(byNewest);
 }
 const REG_KEYS = ['AI', '인공지능', '디지털', '에듀테크', '바이브', '연수', '윤리', '인권', '독서', 'IB', '수업', '보안'];
 function registryView() {
   const all = regRows();
   if (!all.length) return `<p class="empty">문서대장 캡쳐를 1층 접수처에 넣으면 여기에 한 줄씩 쌓여요. 키워드나 보낸 부서로 검색한 화면을 찍어 넣으면 돼요.</p>`;
   const got = regGot(), f = S.regf || {}, keyOf = regKeyOf, rows = regShown(got);
-  const bulk = f.hid || ((f.q || f.key || f.todo) && !f.star && !f.done) ? regBulk().length : 0;   // 찾거나 골랐을 때만 (실수로 전체를 숨기지 않게)
+  const bulk = f.hid || ((f.q || f.key || f.todo) && !f.star && !f.done && !f.work) ? regBulk().length : 0;   // 찾거나 골랐을 때만 (실수로 전체를 숨기지 않게)
   const cnt = (k) => all.filter((r) => keyOf(r).includes(k)).length;
   return `<div class="reg-bar">
       <input id="regQ" placeholder="제목 · 부서 · 번호 찾기" value="${esc(f.q || '')}" autocomplete="off">
       <button class="chipbtn ${f.star ? 'on' : ''}" data-act="regstar">★ 내 공문만 <small>${all.filter((r) => r.star).length}</small></button>
+      <button class="chipbtn ${f.work ? 'on' : ''}" data-act="regwork">내 업무 <small>${all.filter((r) => r.work).length}</small></button>
       <button class="chipbtn ${f.done ? 'on' : ''}" data-act="regdone">이수 <small>${all.filter((r) => r.done).length}</small></button>
       <button class="chipbtn ${f.hid ? 'on' : ''}" data-act="reghid">숨긴 공문 <small>${all.filter((r) => r.hid).length}</small></button>
       <button class="chipbtn ${f.todo ? 'on' : ''}" data-act="regtodo">안 받은 것만</button>
@@ -1392,7 +1394,7 @@ function dashData() {
   const all = urgentAll(), shown = all.filter((x) => !notMine().includes(x.k));
   const lr = ledgerRows();
   // 공문 레이더: 문서대장 줄의 제목만 보고 셉니다 (자세한 분류는 radar/)
-  const reg = regRows().sort(byNewest), r14 = reg.filter((r) => !r.hid && isDate(r.date) && r.date >= dayAdd(today, -13));
+  const reg = regRows().sort(byNewest), r14 = reg.filter((r) => !r.hid && !isSent(r) && isDate(r.date) && r.date >= dayAdd(today, -13));
   const kit = kitData();
   const weekAgo = Date.now() - 7 * 864e5;
   return {
@@ -1404,7 +1406,7 @@ function dashData() {
       proj: left != null && expDays != null && expDays >= 0 ? Math.max(0, left - (week / 7) * expDays) : null },
     coverage: S.registry ? regCoverage() : [],
     ledger: { n: lr.length, neis: neisSum(), sum: ledgerSum(lr), todo: lr.filter((r) => r.todo) },
-    gong: { mine: reg.filter((r) => r.star), rest: reg.filter((r) => !r.star && !r.hid && !r.done).slice(0, 40) },
+    gong: { mine: reg.filter((r) => r.star), rest: reg.filter((r) => !r.star && !r.hid && !r.done && !isSent(r)).slice(0, 40) },
     radar: { total: reg.length, n14: r14.length, last: reg.map((r) => r.date).filter(isDate).sort().pop() || '', apply: r14.filter((r) => /신청|모집|공모|선발|참가/.test(r.title)).map((r) => r.title), submit: r14.filter((r) => /제출|보고|조사|회신|점검/.test(r.title)).map((r) => r.title) },
     kit: { rows: kit.groups.map((g) => ({ key: g.key, name: g.name, pads: g.pads.length, files: g.files.length, links: g.links.length })), pads: kit.pads, files: kit.files },
     intake: { reading: S.uploading.size + S.captures.filter((c) => c.status === 'reading').length, review: S.cards.filter((c) => c.status === 'review').length,
@@ -2612,12 +2614,13 @@ document.addEventListener('click', async (e) => {
       case 'furnclose': $('#furn').close(); break;
       case 'regkey': S.regf = { ...S.regf, key: S.regf?.key === b.dataset.v ? '' : b.dataset.v }; render(); break;
       case 'star': await markGong(b.dataset.v, 'stars'); break;
-      case 'regstar': S.regf = { ...S.regf, star: !S.regf?.star, hid: false, done: false }; render(); break;
-      case 'reghid': S.regf = { ...S.regf, hid: !S.regf?.hid, star: false, done: false }; render(); break;
+      case 'regstar': S.regf = { ...S.regf, star: !S.regf?.star, hid: false, done: false, work: false }; render(); break;
+      case 'reghid': S.regf = { ...S.regf, hid: !S.regf?.hid, star: false, done: false, work: false }; render(); break;
       case 'ghide': await markGong(b.dataset.v, 'hides'); break;
       case 'regbulk': await bulkHide(); break;
       case 'gdone': await markGong(b.dataset.v, 'dones'); break;
-      case 'regdone': S.regf = { ...S.regf, done: !S.regf?.done, star: false, hid: false }; render(); break;
+      case 'regwork': S.regf = { ...S.regf, work: !S.regf?.work, star: false, hid: false, done: false }; render(); break;   // 내 업무 (받음 · 기안 · 교데통)
+      case 'regdone': S.regf = { ...S.regf, done: !S.regf?.done, star: false, hid: false, work: false }; render(); break;
       case 'regtodo': S.regf = { ...S.regf, todo: !S.regf?.todo }; render(); break;
       case 'notMine': hideNotMine(b.dataset.k); break;
       case 'notMineReset': saveDesk({ notMine: [] }); break;

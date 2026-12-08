@@ -80,6 +80,8 @@ a{color:inherit}
 .mc{display:inline-flex;align-items:center;gap:5px;border-radius:6px;padding:0 7px;font-size:.74rem;line-height:1.6;white-space:nowrap;border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.07);color:rgba(240,244,246,.86)}
 .mc i{width:7px;height:7px;border-radius:50%;background:var(--c)}
 .mc.rep{background:rgba(255,180,138,.16);border-color:rgba(255,180,138,.4);color:#FFD0B4}
+.mc.wk{background:rgba(124,196,255,.16);border-color:rgba(124,196,255,.45);color:#CBE7FF}
+.wh{margin:0;padding:16px 20px 8px;border-top:1px solid var(--line);font-size:1rem;font-weight:700}.wh small{margin-left:10px;font-size:.8rem;font-weight:400;color:var(--ink2)}
 .mc.dn{background:#1F8F6A;border-color:#1F8F6A;color:#fff}
 .fit{color:var(--accent);font-size:.6rem;letter-spacing:.1em;white-space:nowrap}
 .gstar,.geye{width:34px;height:34px;padding:0;border:0;border-radius:9px;background:transparent;color:rgba(240,244,246,.6);line-height:1}
@@ -124,6 +126,7 @@ import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.14.1/fireba
 import { getAuth, GoogleAuthProvider, signInWithPopup, onAuthStateChanged, signOut } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js';
 import { getFirestore, doc, onSnapshot, setDoc, deleteField, serverTimestamp } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
 import { firebaseConfig } from '../firebase-config.js';
+import { WORKS, WORK_NAME, isSent, workOf } from '../works.js';   // 내 업무 묶음 낱말
 
 const ADMIN_EMAILS = ['bellachord@gmail.com', 'anstjsdud@sen.go.kr'];   // 관리자 구글 계정 (보안 규칙 isTeacher 와 같게)
 const app = initializeApp(firebaseConfig), auth = getAuth(app), db = getFirestore(app);
@@ -175,7 +178,7 @@ function enrich(rows) {
   const list = rows.filter(r => r && r.title).map(r => {
     const t = String(r.title), cat = CATS.find(c => c[2].test(t)), tp = TOPICS.filter(x => x[1].test(t)).map(x => x[0]);
     let st = LIKE.reduce((s, [re, n]) => s + (re.test(t) ? n : 0), 0); st = Math.min(3, st);
-    return { id: r.k || String(r.no || ''), no: String(r.no || ''), t, dept: r.dept || '', d: r.date || '', kind: r.kind || '', cat: cat[0], c: cat[1], tp, a: actOf(t), st, k: keyOf(t) };
+    return { id: r.k || String(r.no || ''), no: String(r.no || ''), t, dept: r.dept || '', d: r.date || '', kind: r.kind || '', work: r.work || '', cat: cat[0], c: cat[1], tp, a: actOf(t), st, k: keyOf(t) };
   });
   /* 해마다: 같은 열쇠가 서로 다른 해에 2번 이상, 달이 1달 안쪽이면 '매년 ○월' */
   const by = {}; list.forEach(x => (by[x.k] = by[x.k] || []).push(x));
@@ -202,8 +205,8 @@ async function moveOldHides() {
 }
 const curYear = String(new Date().getFullYear());
 const has = x => !F.q || `${x.t} ${x.dept} ${x.no}`.includes(F.q), done = x => !!DONES[x.id] && !STARS[x.id];
-/* 내 공문 · 이수 · 숨김 탭은 숨긴 주제 · 갈래와 상관없이 모두 보여요 */
-const PICK = { mine: x => STARS[x.id], done, hid };
+/* 내 공문 · 내 업무 · 이수 · 숨김 탭은 숨긴 주제 · 갈래와 상관없이 모두 보여요 */
+const PICK = { mine: x => STARS[x.id], work: x => x.work && !hid(x), done, hid };
 function visible() {
   if (PICK[F.tab]) return ALL.filter(x => PICK[F.tab](x) && has(x));
   return filtered();
@@ -226,25 +229,26 @@ function draw() {
   });
   const pick = k => ALL.filter(x => PICK[k](x) && has(x)).sort(byDate);
   const tabs = [
-    ['apply', '신청해 볼 것', '모집 · 공모 · 대회 · 연수 중 나와 맞는 것(●● 이상)이에요. 최근 순', L.filter(x => x.a === '신청' && x.st >= 2).sort(byDate)],
-    ['submit', '제출할 것', '조사 · 보고 · 회신이에요. 최근 순', L.filter(x => x.a === '제출').sort(byDate)],
+    ['apply', '신청해 볼 것', '모집 · 공모 · 대회 · 연수 중 나와 맞는 것(●● 이상)이에요. 최근 순', L.filter(x => x.a === '신청' && x.st >= 2 && !isSent(x)).sort(byDate)],
+    ['submit', '제출할 것', '조사 · 보고 · 회신이에요. 최근 순', L.filter(x => x.a === '제출' && !isSent(x)).sort(byDate)],
     ['soon', '곧 올 공문', '해마다 이맘때 오던 공문이에요. 앞으로 3달', soon],
-    ['etc', '참고', '안내 · 행사, 나와 덜 맞는 신청이에요. 최근 순', L.filter(x => x.a === '참고' || (x.a === '신청' && x.st < 2)).sort(byDate)],
+    ['etc', '참고', '안내 · 행사, 나와 덜 맞는 신청이에요. 최근 순', L.filter(x => !isSent(x) && (x.a === '참고' || (x.a === '신청' && x.st < 2))).sort(byDate)],
     ['all', '전체', '거르고 남은 공문 모두예요. 최근 순', [...L].sort(byDate)],
     ['mine', '★ 내 공문', '별표한 공문이에요. 거르기와 상관없이 모두 보여요', pick('mine')],
+    ['work', '내 업무', '담당으로 받은 공문, 내가 기안한 공문, 교데통에 제출한 것을 업무별로 모았어요. 거르기와 상관없이 보여요', pick('work')],
     ['done', '이수', '문서대장에서 이수로 고른 공문이에요', pick('done')],
     ['hid', '숨김', '숨긴 공문이에요. 눈을 누르면 다시 보여요', pick('hid')]
   ], T = tabs.find(t => t[0] === F.tab) || tabs[0], lim = F.lim[T[0]] || 50, y = document.querySelector('.rail')?.scrollTop || 0;
   const d14 = new Date(Date.now() - 13 * 864e5).toLocaleDateString('sv'), fresh = xs => { const n = xs.filter(x => x.d >= d14).length; return n ? `최근 2주 ${n}건` : '최근 2주에는 없어요'; };
   const tile = (k, sub) => { const t = tabs.find(x => x[0] === k); return `<button class="tile glass" data-tab="${k}" aria-pressed="${T[0] === k}"><span>${t[1]}</span><b>${num(t[3].length)}</b><small>${sub(t[3])}</small></button>`; };
   $app.innerHTML = head() + `<div class="page">${rail()}<div class="main">
-    <div class="tiles">${tile('apply', fresh)}${tile('submit', fresh)}${tile('soon', () => '앞으로 3달')}${tile('mine', () => `이수 ${num(tabs[6][3].length)} · 숨김 ${num(tabs[7][3].length)}`)}</div>
-    <div class="charts">${months(L)}${trend(L)}</div>
+    <div class="tiles">${tile('apply', fresh)}${tile('submit', fresh)}${tile('soon', () => '앞으로 3달')}${tile('mine', () => `내 업무 ${num(pick('work').length)} · 이수 ${num(pick('done').length)}`)}</div>
+    <div class="charts">${months(L.filter(x => !isSent(x)))}${trend(L.filter(x => !isSent(x)))}</div>
     <section class="list glass"><div class="lh" role="group" aria-label="공문 묶음">${tabs.map(t => `<button class="chip ${T[0] === t[0] ? 'on' : ''}" data-tab="${t[0]}" aria-pressed="${T[0] === t[0]}">${t[1]}<small>${num(t[3].length)}</small></button>`).join('')}
       <input class="search" id="q" aria-label="공문 찾기" placeholder="제목 · 부서 · 번호 찾기" value="${esc(F.q)}" autocomplete="off"></div>
       <p class="why">${T[2]}</p>
-      ${T[3].slice(0, lim).map(x => card(x, T[0] === 'soon')).join('') || '<p class="empty">없어요</p>'}
-      ${T[3].length > lim ? `<button class="more" data-more="${T[0]}">${num(T[3].length - lim)}건 더 보기</button>` : ''}</section></div></div>`;
+      ${T[0] === 'work' ? workList(T[3]) : T[3].slice(0, lim).map(x => card(x, T[0] === 'soon')).join('') || '<p class="empty">없어요</p>'}
+      ${T[0] !== 'work' && T[3].length > lim ? `<button class="more" data-more="${T[0]}">${num(T[3].length - lim)}건 더 보기</button>` : ''}</section></div></div>`;
   const r = document.querySelector('.rail'); if (r) { r.scrollTop = y; r.addEventListener('toggle', () => { F.rail = r.open; save(); }); }
 }
 const byDate = (a, b) => String(b.d).localeCompare(String(a.d)) || b.st - a.st;
@@ -252,6 +256,10 @@ function head() {
   return `<div class="top"><a class="btn" href="../village/">← 마을</a><h1>공문 레이더</h1>
     ${DEMO ? '<span class="demo-badge">예시 공문으로 보는 중</span>' : ''}<span class="sp"></span>
     <a class="btn" href="../">연구소</a>${DEMO ? '<a class="btn" href="./">진짜 공문 보기</a>' : user ? `<button class="btn" data-act="logout">나가기</button>` : ''}</div>`;
+}
+/* 내 업무: 업무 묶음마다 최근 순 (묶음 낱말은 ../works.js) */
+function workList(l) {
+  return WORKS.map(([w]) => [w, l.filter(x => workOf(x.t) === w)]).filter(g => g[1].length).map(([w, g]) => `<h3 class="wh">${esc(w)}<small>${[['접수', '받음'], ['기안', '기안'], ['교데통', '교데통']].map(([k, n]) => [n, g.filter(x => x.work === k).length]).filter(x => x[1]).map(x => x.join(' ')).join(' · ')}</small></h3>${g.map(x => card(x)).join('')}`).join('') || '<p class="empty">없어요</p>';
 }
 /* 달마다 온 공문 (최근 12달, 거른 것만) */
 function months(L) {
@@ -281,7 +289,7 @@ function card(x, soon) {
   const sibs = x.sib.filter(y => y.d).sort(byDate);
   return `<article class="kc ${OPENC.has(x.id) ? 'open' : ''}" style="--c:${x.c}" data-card="${esc(x.id)}">
     <div class="kr"><button class="gstar ${STARS[x.id] ? 'on' : ''}" data-star="${esc(x.id)}" aria-pressed="${!!STARS[x.id]}" aria-label="${esc(x.t)} 별표" title="${STARS[x.id] ? '별표 빼기' : '내 공문으로 별표'}">${STARS[x.id] ? '★' : '☆'}</button>
-      <div><div class="t">${esc(soon ? x.t.replace(/20\d\d\s*(학년도|년도|년)?\s*/, '') : x.t)}</div><div class="cs">${done(x) ? '<span class="mc dn">이수</span>' : ''}<span class="mc"><i></i>${esc(x.cat)}</span>${x.tp.slice(0, 3).map(t => `<span class="mc">${esc(t)}</span>`).join('')}${x.rep ? `<span class="mc rep">매년 ${x.rep}월</span>` : ''}</div></div>
+      <div><div class="t">${esc(soon ? x.t.replace(/20\d\d\s*(학년도|년도|년)?\s*/, '') : x.t)}</div><div class="cs">${done(x) ? '<span class="mc dn">이수</span>' : ''}${x.work ? `<span class="mc wk">${WORK_NAME[x.work] || ''}</span>` : ''}<span class="mc"><i></i>${esc(x.cat)}</span>${x.tp.slice(0, 3).map(t => `<span class="mc">${esc(t)}</span>`).join('')}${x.rep ? `<span class="mc rep">매년 ${x.rep}월</span>` : ''}</div></div>
       <span class="dp">${esc(x.dept)}</span><span class="d">${soon ? `작년 ${esc(x.d.slice(5).replace('-', '/'))}` : esc(x.d.slice(2).replace(/-/g, '.'))}</span><span class="fit" title="나와 맞는 정도 (셋이 가장 잘 맞아요)">${'●'.repeat(x.st)}</span>
       <button class="geye" data-hide="${esc(x.id)}" aria-label="${esc(x.t)} ${hid(x) ? '다시 보이기' : '숨기기'}" title="${hid(x) ? '다시 보이기' : '숨기기'}">${EYE(!hid(x))}</button></div>
     <div class="ex">

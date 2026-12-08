@@ -131,11 +131,12 @@ const cmds = {
   },
   // 문서대장 JSON: { "search": { title, sender, from, to, total, page }, "rows": [{ no, title, dept, date, kind }] }
   // 내가 기안한 목록처럼 '어디까지 올렸나'에 셀 검색이 아니면 search 에 "tag": "etc", "label": "내가 기안한 공문"
+  // 내 업무 공문이면 search 에 "work": "접수"(담당으로 받음) · "기안"(내가 씀) · "교데통"(교데통에 제출) → 공문 레이더 '내 업무' 탭에 모여요. 이미 있는 줄에도 붙어요
   async registry() {
     if (!args[0]) die('문서대장 JSON 파일을 적어 주세요');
     fb();
     const j = readJSON(args[0]), s = j.search || {};
-    const rows = (j.rows || []).filter((r) => r.title).map((r) => ({ no: String(r.no || '').replace(/\D/g, ''), title: r.title, dept: r.dept || '', date: isDate(r.date) ? r.date : '', kind: r.kind || '' }));
+    const rows = (j.rows || []).filter((r) => r.title).map((r) => ({ no: String(r.no || '').replace(/\D/g, ''), title: r.title, dept: r.dept || '', date: isDate(r.date) ? r.date : '', kind: r.kind || '', ...(['접수', '기안', '교데통'].includes(s.work) ? { work: s.work } : {}) }));
     if (!rows.length) die('rows 가 비었어요');
     const cap = db.collection('ailab_captures').doc();
     const regSearch = { title: String(s.title || ''), sender: String(s.sender || ''), from: isDate(s.from) ? s.from : '', to: isDate(s.to) ? s.to : '', total: parseInt(s.total, 10) || 0, page: parseInt(s.page, 10) || 0 };
@@ -144,11 +145,13 @@ const cmds = {
     const known = rows.filter((r) => !r.no && Object.values(old).some((o) => sameDoc(o, r)));
     const add = rows.filter((r) => !known.includes(r));
     const map = Object.fromEntries(add.map((r, i) => [r.no ? rowKey(old, r) : `x${cap.id.slice(0, 6)}${i}`, { ...r, capId: cap.id, at: Date.now() }]));
+    for (const r of known) if (r.work) map[Object.keys(old).find((k) => sameDoc(old[k], r))] = { work: r.work };   // 이미 있는 줄에는 '내 업무' 표시만
     const stars = (await db.doc('ailab_meta/gongstar').get()).data()?.stars || {}, move = {};
     for (const [k, r] of Object.entries(map)) {
       const x = r.no && Object.keys(old).find((o) => o.startsWith('x') && sameDoc(old[o], r));
       if (!x) continue;
       map[x] = admin.firestore.FieldValue.delete();
+      if (old[x].work && !r.work) r.work = old[x].work;
       if (stars[x]) { move[k] = stars[x]; move[x] = admin.firestore.FieldValue.delete(); }
     }
     const batch = db.batch();
