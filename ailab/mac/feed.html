@@ -32,7 +32,7 @@
 //  - 🕹 교무실 타이쿤(같은 관리자 구글 계정의 책상): data/rail(시간표 요약, 타이쿤이 저장) · data/main(일정 · 디데이) · days/오늘(할 일) → ty
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
 import { getAuth, onAuthStateChanged, signOut } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
-import { getFirestore, doc, onSnapshot, getDoc, collection, query, orderBy, limit, runTransaction, setDoc, deleteField, serverTimestamp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
+import { getFirestore, doc, onSnapshot, getDoc, collection, query, orderBy, limit, runTransaction, setDoc, deleteDoc, deleteField, serverTimestamp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 import { firebaseConfig } from '../firebase-config.js';
 import { ROOMS } from '../rooms.js';
 import { CLUBS, clubOf, isDrive } from '../clubs.js?v=3';
@@ -294,6 +294,27 @@ window.deskTodo = async ({ txt } = {}) => {
   } catch (e) { post({ t: 'deskTodoDone', ok: false, txt, m: e.message || '저장하지 못했어요' }); }
 };
 window.guideSave = async ({ html, rail, v } = {}) => { try { if (!html || !rail || html.length + rail.length > 800000) throw new Error('설명서가 비었거나 너무 커요'); await setDoc(doc(db, 'ailab_meta', 'guide'), { html, rail, v, updatedAt: serverTimestamp() }); } catch (e) { post({ t: 'log', m: '설명서 ' + (e.code || e.message) }); } };
+// 📸 레일의 '화면 찍어 연구소로' (2026-12-09): 사진 그대로 원본 보관실에(AI 로 읽지 않게 captures 가 아니라 bundles 자리) + 사장실 책상에 보여요. 답은 { ok, id, m }
+const store = async () => { if (!isAdmin(auth.currentUser?.email)) throw new Error('연구소에 로그인해 주세요'); const m = await import('https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js'); return { ...m, st: m.getStorage(app) }; };
+window.screenPut = async ({ b64 } = {}) => {
+  try {
+    const { st, ref, uploadString, deleteObject } = await store(), cap = doc(collection(db, 'ailab_captures')), path = `ailab/bundles/${cap.id}/1.jpg`, d = new Date();
+    const name = `화면 ${d.getMonth() + 1}월 ${d.getDate()}일 ${pad(d.getHours())}:${pad(d.getMinutes())}`, r = ref(st, path);
+    await uploadString(r, b64, 'base64', { contentType: 'image/jpeg' });
+    try { await setDoc(cap, { status: 'done', bundle: true, screen: true, by: 'rail', name, files: [{ path, name: `${name}.jpg`, type: 'image/jpeg' }], sources: [name], storagePath: path, createdAt: serverTimestamp(), readAt: serverTimestamp() }); }
+    catch (e) { await deleteObject(r).catch(() => {}); throw e; }
+    return { ok: true, id: cap.id };
+  } catch (e) { return { ok: false, m: String(e.message || '연구소에 넣지 못했어요').slice(0, 80) }; }
+};
+// 방금 레일에서 넣은 화면 지우기 (레일이 넣은 화면만)
+window.screenDel = async ({ id } = {}) => {
+  try {
+    const { st, ref, deleteObject } = await store(), cap = doc(db, 'ailab_captures', String(id)), s = await getDoc(cap);
+    if (!s.exists() || s.data().by !== 'rail') throw new Error('그 화면을 찾지 못했어요');
+    await deleteObject(ref(st, s.data().storagePath)).catch((e) => { if (e.code !== 'storage/object-not-found') throw e; }); await deleteDoc(cap);
+    return { ok: true };
+  } catch (e) { return { ok: false, m: String(e.message || '지우지 못했어요').slice(0, 80) }; }
+};
 window.checkNow = send;   // 맥 앱 메뉴 '지금 다시 받기'
 // 🗞 지금 브리핑 받기 (맥 앱에서 클로드를 꾹 누르면): 사장실 [지금 브리핑 받기]와 같은 서버 함수 briefNow
 window.briefNow = async () => {

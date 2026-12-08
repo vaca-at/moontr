@@ -1293,6 +1293,12 @@ function todoList(todos) {
   return gs.map((g) => `${g ? `<h5 class="todo-g">${esc(g)}</h5>` : ''}<ul class="todo">${left.filter((x) => (x.t.g || '') === g).map(li).join('')}</ul>`).join('')
     + (done.length ? `<details class="todo-done"><summary>끝낸 일 ${done.length}개</summary><ul class="todo">${done.map(li).join('')}</ul></details>` : '');
 }
+// 📸 교동이레일 '화면 찍어 연구소로'로 넣은 화면: 가장 새 것은 크게, 그 앞 세 장은 작게 (전체는 원본 보관실, 지우기는 사진을 눌러서)
+function screensCard() {
+  const l = S.captures.filter((c) => c.screen).slice(0, 4); if (!l.length) return '';
+  const one = (c) => `<button type="button" data-act="cap" data-cap="${c.id}" aria-label="${esc(c.name)} 크게 보기">${thumb(c.storagePath)}<small>${esc(c.name)}</small></button>`;
+  return `<div class="dk scr"><h4>찍어 둔 화면 <small>누르면 크게</small></h4>${one(l[0])}${l.length > 1 ? `<div class="scr-s">${l.slice(1).map(one).join('')}</div>` : ''}</div>`;
+}
 function deskCard() {
   const d = S.desk || {}, u = S.usage || {}, days = u.days || {}, today = todayStr();
   const since = (from) => Object.entries(days).filter(([k]) => k >= from).reduce((n, [, v]) => n + v, 0);
@@ -1322,6 +1328,7 @@ function deskCard() {
       <div class="dk"><h4>아직 안 한 일 <small>${todos.filter((t) => !t.done).length}개</small></h4>
 ${todoList(todos)}
         <input id="todoNew" placeholder="할 일 적고 Enter" autocomplete="off"></div>
+      ${screensCard()}
       <div class="dk"><h4>메모</h4><textarea id="deskMemo" rows="5" placeholder="아이디어 · 다음에 고칠 것 · 기억할 것">${esc(d.memo || '')}</textarea></div>
     </div></section>`;
 }
@@ -1752,7 +1759,7 @@ function openCapture(id) {
     ${DLG_X}
     ${side ? `<div class="dlg-img">${viewer(files)}</div>` : ''}
     <div class="dlg-form">
-      <h2>${cap.bundle ? '원본 공문 묶음' : '원본 캡쳐'}</h2>
+      <h2>${cap.screen ? '찍어 둔 화면' : cap.bundle ? '원본 공문 묶음' : '원본 캡쳐'}</h2>
       <small>${side ? `${esc(cap.name || '')} · ` : ''}${esc(tsDate(cap.createdAt))}에 넣음${cap.note ? ` · ${esc(cap.note)}` : ''}</small>
       ${side ? '' : viewer(files)}
       ${cap.link ? `<small>함께 적은 링크: ${esc(cap.link)}</small>` : ''}
@@ -1762,7 +1769,7 @@ function openCapture(id) {
       <div class="dlg-list">${cards.map((c) => `<a href="#${esc(c.room)}" data-act="close">${esc(floorOf(c.room).floor)} ${esc(roomName(c.room))} · ${esc(c.title)}${c.status === 'review' ? ' (확인 전)' : ''}</a>`).join('') || '<small>아직 없어요.</small>'}</div>
       <div class="dlg-acts">
         <button type="button" data-act="delcap" data-cap="${cap.id}">원본과 카드 모두 지우기</button>
-        <button type="button" data-act="reread" data-cap="${cap.id}">다시 읽기</button>
+        ${cap.screen ? '' : `<button type="button" data-act="reread" data-cap="${cap.id}">다시 읽기</button>`}
         <button value="cancel">닫기</button>
       </div>
     </div>
