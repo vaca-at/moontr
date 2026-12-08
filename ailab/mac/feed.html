@@ -153,6 +153,14 @@ function myTrain(rows) {
     plan: rows.filter((r) => r.s && !used.has(r.k)).slice(0, 40)
   };
 }
+// 📸 오늘 레일에서 보낸 화면 세 장까지 (1번 맨 위)
+let SCR = []; const ASK = new Set(), FAIL = new Set();
+function screens() {
+  const d0 = new Date(); d0.setHours(0, 0, 0, 0);
+  S.screens = SCR.filter((c) => c.at >= d0.getTime()).slice(0, 3).map((c) => { const r = c.read || {}, busy = r.st === 'busy' && Date.now() - r.at < 180000;
+    return { id: c.id, name: c.name, st: r.st === 'done' ? 'done' : busy || ASK.has(c.id) ? 'busy' : r.st || FAIL.has(c.id) ? 'error' : 'none', m: String(r.m || ''), title: String(r.title || ''), points: r.points || [], dates: r.dates || [] }; });
+  send();
+}
 let timer = null;
 const send = () => { clearTimeout(timer); timer = setTimeout(() => post({ t: 'feed', login: true, ...S, at: Date.now() }), 300); };
 let unsubs = [];
@@ -175,6 +183,9 @@ onAuthStateChanged(auth, (u) => {
     S.radar = { apply: rows.filter((x) => x.a === '신청' && x.st >= 2).sort(byDate).slice(0, 5), submit: rows.filter((x) => x.a === '제출').sort(byDate).slice(0, 5) };
     REG = (s.exists() && s.data().rows) || {}; gong();
     send();
+  }, fail));
+  unsubs.push(onSnapshot(query(collection(db, 'ailab_captures'), orderBy('createdAt', 'desc'), limit(25)), (s) => {
+    SCR = s.docs.map((d) => ({ id: d.id, ...d.data({ serverTimestamps: 'estimate' }) })).filter((c) => c.screen).map((c) => ({ id: c.id, name: String(c.name || '').slice(0, 40), at: c.createdAt?.toMillis?.() || Date.now(), read: c.read || null })); screens();
   }, fail));
   unsubs.push(onSnapshot(doc(db, 'ailab_meta', 'guide'), (s) => { S.guideV = (s.exists() && s.data().v) || '-'; send(); }, fail));
   unsubs.push(onSnapshot(doc(db, 'ailab_meta', 'folders'), (s) => { DRIVE = (s.exists() && s.data().drive) || {}; if (S.kit) { cardsDigest(CARDS); send(); } }, fail));
@@ -295,17 +306,24 @@ window.deskTodo = async ({ txt } = {}) => {
   } catch (e) { post({ t: 'deskTodoDone', ok: false, txt, m: e.message || '저장하지 못했어요' }); }
 };
 window.guideSave = async ({ html, rail, v } = {}) => { try { if (!html || !rail || html.length + rail.length > 800000) throw new Error('설명서가 비었거나 너무 커요'); await setDoc(doc(db, 'ailab_meta', 'guide'), { html, rail, v, updatedAt: serverTimestamp() }); } catch (e) { post({ t: 'log', m: '설명서 ' + (e.code || e.message) }); } };
-// 📸 레일의 '화면 찍어 연구소로' (2026-12-09): 사진 그대로 원본 보관실에(AI 로 읽지 않게 captures 가 아니라 bundles 자리) + 사장실 책상에 보여요. 답은 { ok, id, m }
+// 📸 레일의 '화면 찍어 연구소로' (2026-12-09): 원본 보관실 + 사장실 책상에 넣고, 서버 readScreen 이 바로 읽어 레일 1번에 글로 (문쌤: AI 비용 들어도 돼). 카드는 안 만들어요(captures 가 아니라 bundles 자리). 답은 { ok, id, m }
 const store = async () => { if (!isAdmin(auth.currentUser?.email)) throw new Error('연구소에 로그인해 주세요'); const m = await import('https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js'); return { ...m, st: m.getStorage(app) }; };
 window.screenPut = async ({ b64 } = {}) => {
   try {
     const { st, ref, uploadString, deleteObject } = await store(), cap = doc(collection(db, 'ailab_captures')), path = `ailab/bundles/${cap.id}/1.jpg`, d = new Date();
     const name = `화면 ${d.getMonth() + 1}월 ${d.getDate()}일 ${pad(d.getHours())}:${pad(d.getMinutes())}`, r = ref(st, path);
     await uploadString(r, b64, 'base64', { contentType: 'image/jpeg' });
-    try { await setDoc(cap, { status: 'done', bundle: true, screen: true, by: 'rail', name, files: [{ path, name: `${name}.jpg`, type: 'image/jpeg' }], sources: [name], storagePath: path, createdAt: serverTimestamp(), readAt: serverTimestamp() }); }
+    try { await setDoc(cap, { status: 'done', bundle: true, screen: true, by: 'rail', name, files: [{ path, name: `${name}.jpg`, type: 'image/jpeg' }], sources: [name], storagePath: path, createdAt: serverTimestamp(), readAt: serverTimestamp() }); window.screenRead({ id: cap.id }); }
     catch (e) { await deleteObject(r).catch(() => {}); throw e; }
     return { ok: true, id: cap.id };
   } catch (e) { return { ok: false, m: String(e.message || '연구소에 넣지 못했어요').slice(0, 80) }; }
+};
+// 화면 읽기: 서버가 ailab_captures/{번호}.read 에 { st: busy · done · error, title, points, dates } 를 적으면 onSnapshot 으로 S.screens 에 와요
+window.screenRead = async ({ id } = {}) => {
+  ASK.add(id); screens();
+  try { const { getFunctions, httpsCallable } = await import('https://www.gstatic.com/firebasejs/10.12.2/firebase-functions.js'); await httpsCallable(getFunctions(app, 'asia-northeast3'), 'readScreen', { timeout: 180000 })({ captureId: String(id) }); FAIL.delete(id); }
+  catch (e) { FAIL.add(id); post({ t: 'log', m: '화면 읽기 ' + (e.code || e.message) }); }
+  ASK.delete(id); screens();
 };
 // 방금 레일에서 넣은 화면 지우기 (레일이 넣은 화면만)
 window.screenDel = async ({ id } = {}) => {
