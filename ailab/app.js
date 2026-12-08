@@ -2,7 +2,7 @@
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js';
 import { getAuth, GoogleAuthProvider, signInWithPopup, onAuthStateChanged, signOut } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js';
 import {
-  getFirestore, collection, doc, setDoc, updateDoc, deleteDoc, onSnapshot, query, orderBy, where, getDocs, getDoc,
+  getFirestore, initializeFirestore, persistentLocalCache, persistentMultipleTabManager, terminate, clearIndexedDbPersistence, collection, doc, setDoc, updateDoc, deleteDoc, onSnapshot, query, orderBy, where, getDocs, getDoc,
   serverTimestamp, writeBatch, deleteField,
 } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
 import { getStorage, ref, uploadBytesResumable, getDownloadURL, deleteObject } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-storage.js';
@@ -60,6 +60,8 @@ const cardById = (id) => S.cards.find((c) => c.id === id);
 // moontr.site의 다른 웹앱처럼 컬렉션 이름 앞에 ailab_ 을 붙입니다 (ailab_cards, ailab_captures, ailab_meta)
 const dbPath = (p) => `ailab_${p}`;
 const isGuest = () => !S.teacher;
+const ADMIN_EMAILS = ['anstjsdud@sen.go.kr', 'bellachord@gmail.com'];   // 보안 규칙 isTeacher 와 같게 (화면에는 쓰지 않아요)
+const isAdminEmail = (e) => ADMIN_EMAILS.includes(String(e || '').toLowerCase());
 const isPast = (c) => isDate(c.date) && (c.end_date || c.date) < todayStr();
 function safeUrl(u) {
   const s = String(u || '').trim();
@@ -96,7 +98,8 @@ async function start() {
   document.querySelectorAll('.app-name').forEach((el) => { el.textContent = APP_NAME; });
   const app = initializeApp(await loadConfig());
   auth = getAuth(app);
-  db = getFirestore(app);
+  // ⚡ 지난번에 본 자료를 이 기기(브라우저)에 남겨 두었다가 바로 보여 주고, 바뀐 것만 새로 받아요 (2026-12-09 문쌤 '연구소 접속 느리다'). [나가기]를 누르면 지워요
+  try { db = initializeFirestore(app, { localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }) }); } catch (e) { console.warn('이 브라우저는 자료를 남겨 두지 못해요', e); db = getFirestore(app); }
   storage = getStorage(app);
   fns = getFunctions(app, REGION);
 
@@ -106,6 +109,7 @@ async function start() {
     Object.assign(S, { user, teacher: false, cards: [], captures: [], task: null, building: null });
     updateAuthUI();
     render();
+    if (user && !isAdminEmail(user.email)) { toast('이 계정으로는 자료를 볼 수 없어요. 관리자 계정으로 로그인해 주세요.'); signOut(auth); return; }   // 남겨 둔 자료가 다른 계정에 보이지 않게 먼저 확인해요
     if (user) subscribe();
   });
 
@@ -160,6 +164,10 @@ async function login() {
   }
 }
 
+// 로그인하면 자료 열두 가지가 따로따로 와요. 올 때마다 그리지 않고 잠깐 모았다가 한 번만 그려요 (처음 카드는 바로)
+let soonT = 0;
+const renderSoon = () => { if (!soonT) soonT = setTimeout(() => { soonT = 0; render(); }, 60); };
+
 function subscribe() {
   const denied = (e) => {
     if (e.code === 'permission-denied') {
@@ -169,34 +177,36 @@ function subscribe() {
   };
   unsubs.push(onSnapshot(query(collection(db, dbPath('cards')), orderBy('createdAt', 'desc')), (s) => {
     S.cards = s.docs.map((d) => ({ id: d.id, ...d.data() }));
-    if (!S.teacher) { S.teacher = true; updateAuthUI(); loadTycoon(); loadIinote(); }
-    render();
+    if (!S.teacher) { S.teacher = true; updateAuthUI(); loadTycoon(); loadIinote(); render(); return; }
+    renderSoon();
   }, denied));
   unsubs.push(onSnapshot(query(collection(db, dbPath('captures')), orderBy('createdAt', 'desc')), (s) => {
     S.captures = s.docs.map((d) => ({ id: d.id, ...d.data() }));
     // 문서대장 · 콘솔 결제 화면을 다 읽으면 어디에 넣었는지 알려 줘요 (카드가 생기지 않아서)
     s.docChanges().forEach((ch) => { const d = ch.doc.data(); if (ch.type === 'modified' && d.status === 'done' && (d.registryRows || d.credit != null) && d.note) toast(d.note); });
-    render();
+    renderSoon();
   }, denied));
   unsubs.push(onSnapshot(doc(db, dbPath('meta/task')), (s) => {
     S.task = s.exists() ? s.data() : null;
-    render();
+    renderSoon();
   }, denied));
   // 명단에서 찾을 내 이름 (공개되는 코드에 넣지 않고 선생님 계정에만 저장)
   unsubs.push(onSnapshot(doc(db, dbPath('meta/me')), (s) => { S.myName = s.exists() ? s.data().name || '' : ''; }, denied));
   // 사장님 계기판: AI 가 쓴 값(서버가 부를 때마다 쌓아요) · 크레딧 · 할 일 · 메모
-  unsubs.push(onSnapshot(doc(db, dbPath('meta/usage')), (s) => { S.usage = s.exists() ? s.data() : null; render(); }, denied));
-  unsubs.push(onSnapshot(doc(db, dbPath('meta/registry')), (s) => { S.registry = s.exists() ? s.data() : null; render(); }, denied));
+  unsubs.push(onSnapshot(doc(db, dbPath('meta/usage')), (s) => { S.usage = s.exists() ? s.data() : null; renderSoon(); }, denied));
+  unsubs.push(onSnapshot(doc(db, dbPath('meta/registry')), (s) => { S.registry = s.exists() ? s.data() : null; renderSoon(); }, denied));
   // ★ 내 공문: stars[문서대장 줄 열쇠(문서번호)] = 별표 단 시각. 문서대장을 다시 넣어도 별표가 남게 따로 둬요 (2026-12-07)
-  unsubs.push(onSnapshot(doc(db, dbPath('meta/folders')), (s) => { S.drive = (s.exists() && s.data().drive) || {}; render(); }, denied));   // 교사연구회 드라이브 주소
-  unsubs.push(onSnapshot(doc(db, dbPath('meta/gongstar')), (s) => { S.stars = (s.exists() && s.data().stars) || {}; S.hides = (s.exists() && s.data().hides) || {}; S.dones = (s.exists() && s.data().dones) || {}; render(); }, denied));
+  unsubs.push(onSnapshot(doc(db, dbPath('meta/folders')), (s) => { S.drive = (s.exists() && s.data().drive) || {}; renderSoon(); }, denied));   // 교사연구회 드라이브 주소
+  unsubs.push(onSnapshot(doc(db, dbPath('meta/gongstar')), (s) => { S.stars = (s.exists() && s.data().stars) || {}; S.hides = (s.exists() && s.data().hides) || {}; S.dones = (s.exists() && s.data().dones) || {}; renderSoon(); }, denied));
   // 연수 대장 '내 기록' (신청 · 선정 · 미선정 · 이수 · 불참 · 신청 안 함): marks[연수 묶음 열쇠] = { st, at }
-  unsubs.push(onSnapshot(doc(db, dbPath('meta/ledger')), (s) => { S.ledger = s.exists() ? s.data() : {}; render(); }, denied));
-  unsubs.push(onSnapshot(doc(db, dbPath('meta/desk')), (s) => { S.desk = s.exists() ? s.data() : {}; render(); creditFromLink(); }, denied));
+  unsubs.push(onSnapshot(doc(db, dbPath('meta/ledger')), (s) => { S.ledger = s.exists() ? s.data() : {}; renderSoon(); }, denied));
+  // 책상(할 일 · 메모)과 건물은 통째로 저장해서, 이 기기에 남은 옛것으로 덮지 않게 서버에서 온 것만 써요 (인터넷이 없을 때만 남은 것)
+  const live = { includeMetadataChanges: true }, old = (s) => s.metadata.fromCache && navigator.onLine;
+  unsubs.push(onSnapshot(doc(db, dbPath('meta/desk')), live, (s) => { if (old(s)) return; S.desk = s.exists() ? s.data() : {}; renderSoon(); creditFromLink(); }, denied));
   // 점검원 아침 브리핑 (서버 morningBrief · briefNow 가 써요)
-  unsubs.push(onSnapshot(doc(db, dbPath('meta/briefing')), (s) => { S.brief = s.exists() ? s.data() : null; render(); }, denied));
-  unsubs.push(onSnapshot(doc(db, dbPath('meta/building')), (s) => {
-    if (!s.exists()) return;
+  unsubs.push(onSnapshot(doc(db, dbPath('meta/briefing')), (s) => { S.brief = s.exists() ? s.data() : null; renderSoon(); }, denied));
+  unsubs.push(onSnapshot(doc(db, dbPath('meta/building')), live, (s) => {
+    if (!s.exists() || old(s) || s.metadata.hasPendingWrites) return;
     S.building = s.data();
     if (B3) B3.setState(S.building);
   }, denied));
@@ -2543,7 +2553,11 @@ document.addEventListener('click', async (e) => {
         if (isGuest()) { toast('선생님 로그인 후에 사진을 넣을 수 있어요'); await login(); } else $('#fileInput').click();
         break;
       case 'login': await login(); break;
-      case 'logout': await signOut(auth); break;
+      case 'logout':   // 이 기기에 남겨 둔 자료까지 지우고 새로 열어요
+        unsubs.forEach((u) => u()); unsubs = [];
+        await signOut(auth);
+        try { await terminate(db); await clearIndexedDbPersistence(db); } catch (err) { console.warn('남겨 둔 자료를 지우지 못했어요 (다른 탭에 연구소가 열려 있을 수 있어요)', err); }
+        location.reload(); break;
       case 'pasteClip': pasteButton(); break;
       case 'confirm':
         await updateDoc(doc(db, dbPath(`cards/${id}`)), { status: 'done', unsure: [], confirmedAt: serverTimestamp() });
