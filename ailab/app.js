@@ -3,7 +3,7 @@ import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.14.1/fireba
 import { getAuth, GoogleAuthProvider, signInWithPopup, onAuthStateChanged, signOut } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js';
 import {
   getFirestore, initializeFirestore, persistentLocalCache, persistentMultipleTabManager, terminate, clearIndexedDbPersistence, collection, doc, setDoc, updateDoc, deleteDoc, onSnapshot, query, orderBy, where, getDocs, getDoc,
-  serverTimestamp, writeBatch, deleteField,
+  serverTimestamp, writeBatch, deleteField, arrayUnion, arrayRemove,
 } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
 import { getStorage, ref, uploadBytesResumable, getDownloadURL, deleteObject } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-storage.js';
 import { getFunctions, httpsCallable } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-functions.js';
@@ -203,6 +203,7 @@ function subscribe() {
   // 책상(할 일 · 메모)과 건물은 통째로 저장해서, 이 기기에 남은 옛것으로 덮지 않게 서버에서 온 것만 써요 (인터넷이 없을 때만 남은 것)
   const live = { includeMetadataChanges: true }, old = (s) => s.metadata.fromCache && navigator.onLine;
   unsubs.push(onSnapshot(doc(db, dbPath('meta/desk')), live, (s) => { if (old(s)) return; S.desk = s.exists() ? s.data() : {}; renderSoon(); creditFromLink(); }, denied));
+  unsubs.push(onSnapshot(doc(db, dbPath('meta/briefcheck')), (s) => { S.briefChk = s.exists() ? s.data() : {}; renderSoon(); }, denied));   // ✓ 브리핑 '오늘' 일에 체크한 것 (날짜마다)
   // 점검원 아침 브리핑 (서버 morningBrief · briefNow 가 써요)
   unsubs.push(onSnapshot(doc(db, dbPath('meta/briefing')), (s) => { S.brief = s.exists() ? s.data() : null; renderSoon(); }, denied));
   unsubs.push(onSnapshot(doc(db, dbPath('meta/building')), live, (s) => {
@@ -1343,6 +1344,9 @@ ${todoList(todos)}
     </div></section>`;
 }
 // 점검원 브리핑 (AI · 매일 아침 6:30, [지금 브리핑 받기]로 바로)
+// ✓ 브리핑 '오늘' 일 한 줄: 앞의 작은 동그라미를 누르면 체크, 한 번 더 누르면 되돌리기. 교동이레일과 같이 바뀌어요
+const bcKey = () => `d${(S.brief?.date || '').replace(/-/g, '_')}`;
+const briefLi = (t) => { const k = String(t).slice(0, 90), on = (S.briefChk?.[bcKey()] || []).includes(k); return `<li class="bc${on ? ' done' : ''}"><button type="button" data-act="briefchk" data-k="${esc(k)}" aria-pressed="${on}"><i aria-hidden="true">${on ? '✓' : ''}</i><span>${esc(t)}</span></button></li>`; };
 function briefCard() {
   const b = S.brief, busy = S.briefing;
   const when = b ? `${fmtDate(b.date)} · ${esc(b.by || '')}` : '';
@@ -1352,7 +1356,7 @@ function briefCard() {
   return `<section class="brief"><div class="brief-h"><h3>점검원 브리핑 <small>${when}</small></h3>${btn}</div>
     <p class="brief-head">${esc(b.headline || '')}</p>
     <div class="brief-grid">
-      ${list('오늘', b.today, (s) => `<li>${esc(s)}</li>`)}
+      ${list('오늘', b.today, briefLi)}
       ${list('앞으로 2주', b.soon, (s) => `<li><b>${esc(fmtDate(s.date) || s.date)}</b> ${esc(s.title)}${s.note ? `<small>${esc(s.note)}</small>` : ''}</li>`)}
       ${list('점검원이 찾은 것', b.checks, (s) => `<li>${ROOMS[s.room] ? `<a href="#${esc(s.room)}">${esc(s.title)}</a>` : esc(s.title)}<small>${esc(s.why)}</small></li>`)}
       ${list('웹앱 이용', b.webapps, (s) => `<li>${esc(s)}</li>`)}
@@ -1392,7 +1396,7 @@ function dashData() {
   const kit = kitData();
   const weekAgo = Date.now() - 7 * 864e5;
   return {
-    today, brief: S.brief, briefing: S.briefing,
+    today, brief: S.brief, briefing: S.briefing, briefLi,
     urgent: shown.map((x) => ({ t: x.t, n: x.d ? daysTo(x.d) : null, room: ROOMS[x.room] ? x.room : '', roomName: ROOMS[x.room] ? roomName(x.room) : '' })),
     hidden: all.length - shown.length,
     credit: { left, exp: d.creditExpires || '', expDays, paid: d.creditPaid ?? null, week, month: since(today.slice(0, 8) + '01'),
@@ -2617,6 +2621,7 @@ document.addEventListener('click', async (e) => {
       case 'regtodo': S.regf = { ...S.regf, todo: !S.regf?.todo }; render(); break;
       case 'notMine': hideNotMine(b.dataset.k); break;
       case 'notMineReset': saveDesk({ notMine: [] }); break;
+      case 'briefchk': setDoc(doc(db, dbPath('meta/briefcheck')), { [bcKey()]: b.getAttribute('aria-pressed') === 'true' ? arrayRemove(b.dataset.k) : arrayUnion(b.dataset.k) }, { merge: true }).catch((err) => toast(`체크를 저장하지 못했어요 (${err.code})`)); break;
       case 'todoDel': saveDesk({ todos: (S.desk?.todos || []).filter((_, i) => i !== Number(b.dataset.i)) }); break;
       case 'briefnow':
         S.briefing = true; render();

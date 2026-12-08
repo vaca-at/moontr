@@ -78,7 +78,7 @@ function briefBox(D) {
   const li = (xs, f) => (xs?.length ? `<ul class="ob-list">${xs.slice(0, 4).map(f).join('')}</ul>` : '');
   return box('s5 ob-brief', `아침 브리핑 · ${esc(md(b.date))}`, btn,
     `<p class="ob-head">${esc(b.headline || '')}</p>
-     ${li(b.today, (s) => `<li><span>${esc(s)}</span></li>`)}
+     ${li(b.today, D.briefLi)}
      ${li(b.soon, (s) => `<li><b class="mono">${esc(md(s.date) || s.date)}</b><span>${esc(s.title)}</span></li>`)}`);
 }
 
