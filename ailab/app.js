@@ -1286,6 +1286,13 @@ function updatePin() {
   (pinMod ||= import('./pin.js')).then((m) => m.renderPin(list, { base: '', onHide: hideNotMine }));
   const j = JSON.stringify(list); if (j !== pinSaved && j !== JSON.stringify(S.desk.pinned || [])) { pinSaved = j; saveDesk({ pinned: list }); }
 }
+// 아직 안 한 일: 묶음(g)끼리 모아 보여 주고, 끝낸 일은 접어 둬요. 제미나이 · Claude 가 lab.mjs todo 로 옮겨 넣은 것도 여기 있어요 (2026-12-09)
+function todoList(todos) {
+  const li = ({ t, i }) => `<li class="${t.done ? 'done' : ''}"><label><input type="checkbox" data-act="todo" data-i="${i}" ${t.done ? 'checked' : ''}> ${esc(t.t)}</label><button class="x" data-act="todoDel" data-i="${i}" aria-label="지우기">✕</button></li>`;
+  const all = todos.map((t, i) => ({ t, i })), left = all.filter((x) => !x.t.done), done = all.filter((x) => x.t.done), gs = [...new Set(left.map((x) => x.t.g || ''))].sort((a, b) => !!a - !!b);
+  return gs.map((g) => `${g ? `<h5 class="todo-g">${esc(g)}</h5>` : ''}<ul class="todo">${left.filter((x) => (x.t.g || '') === g).map(li).join('')}</ul>`).join('')
+    + (done.length ? `<details class="todo-done"><summary>끝낸 일 ${done.length}개</summary><ul class="todo">${done.map(li).join('')}</ul></details>` : '');
+}
 function deskCard() {
   const d = S.desk || {}, u = S.usage || {}, days = u.days || {}, today = todayStr();
   const since = (from) => Object.entries(days).filter(([k]) => k >= from).reduce((n, [, v]) => n + v, 0);
@@ -1313,7 +1320,7 @@ function deskCard() {
       <div class="dk"><h4>급하게 할 일 <small>3일 안 · 남긴 일은 모든 화면 위에 떠요</small></h4>${urgent.length ? `<ul class="urg">${urgent.map((x) => `<li><span>${x.html}</span><button type="button" class="chipbtn" data-act="notMine" data-k="${esc(x.k)}" title="내가 할 일이 아니면 빼요">내 일 아님</button></li>`).join('')}</ul>` : '<p class="note">급한 일이 없어요.</p>'}
         ${hidden ? `<p class="note">빼 둔 일 ${hidden}개 · <button type="button" class="chipbtn" data-act="notMineReset">다시 보이기</button></p>` : ''}</div>
       <div class="dk"><h4>아직 안 한 일 <small>${todos.filter((t) => !t.done).length}개</small></h4>
-        <ul class="todo">${todos.map((t, i) => `<li class="${t.done ? 'done' : ''}"><label><input type="checkbox" data-act="todo" data-i="${i}" ${t.done ? 'checked' : ''}> ${esc(t.t)}</label><button class="x" data-act="todoDel" data-i="${i}" aria-label="지우기">✕</button></li>`).join('')}</ul>
+${todoList(todos)}
         <input id="todoNew" placeholder="할 일 적고 Enter" autocomplete="off"></div>
       <div class="dk"><h4>메모</h4><textarea id="deskMemo" rows="5" placeholder="아이디어 · 다음에 고칠 것 · 기억할 것">${esc(d.memo || '')}</textarea></div>
     </div></section>`;

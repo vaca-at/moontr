@@ -16,6 +16,9 @@
 //   node ailab/tools/lab.mjs unstar 문서번호 [문서번호…]      별표 빼기
 //   node ailab/tools/lab.mjs credit --left 63.42 [--paid 4.84] [--exp 2026-12-18] [--asof 2026-12-04]
 //   node ailab/tools/lab.mjs ledger "연수 이름 일부" apply|pass|fail|done|absent|skip|auto
+//   node ailab/tools/lab.mjs todo                           연구소 책상 '아직 안 한 일' 보기
+//   node ailab/tools/lab.mjs todo add "할 일" ["할 일"…] [--group "평가 · 업무"]   할 일 옮겨 넣기 (겹치는 일은 안 넣어요)
+//   node ailab/tools/lab.mjs todo done "할 일 글 일부"         다 했다고 체크하기
 //   node ailab/tools/lab.mjs del 카드번호 [카드번호…]
 //   node ailab/tools/lab.mjs set 카드번호 '{"room":"train","training":"keris"}'   카드 몇 칸만 고치기
 
@@ -25,6 +28,7 @@ import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import admin from 'firebase-admin';
 import { ROOMS } from '../rooms.js';
+import { addTodos, doneTodo } from './todos.mjs';
 import { TRAININGS, trainingByKey, ledgerKey } from '../trainings.js';
 
 const BUCKET = 'moon-d528d.firebasestorage.app';
@@ -179,6 +183,30 @@ const cmds = {
     fb();
     await db.doc('ailab_meta/desk').set({ ...(left != null ? { creditLeft: left, creditAsOf: asof } : {}), ...(paid != null ? { creditPaid: paid } : {}), ...(isDate(exp) ? { creditExpires: exp } : {}), creditFrom: '에이전트', updatedAt: TS() }, { merge: true });
     console.log(`✓ 크레딧 ${left != null ? `$${left}` : ''}${paid != null ? ` · 구매 $${paid}` : ''}${exp ? ` · 만료 ${exp}` : ''} (${asof} 기준)`);
+  },
+  // 할 일: 연구소 책상과 교동이레일이 같은 곳(ailab_meta/desk.todos)을 읽어요. 그사이 화면에서 체크한 것을 덮지 않게 한 번에 읽고 써요
+  async todo() {
+    const [op, ...rest] = args, gi = rest.indexOf('--group'), g = gi >= 0 ? rest[gi + 1] : '', texts = gi >= 0 ? rest.filter((_, i) => i !== gi && i !== gi + 1) : rest;
+    if (op && !['add', 'done'].includes(op)) die('todo 다음에는 add 또는 done 을 적어 주세요');
+    if (op && !texts.length) die('할 일을 따옴표 안에 적어 주세요');
+    if (op === 'done' && texts.length > 1) die('todo done 은 한 번에 하나만 적어 주세요');
+    if (gi >= 0 && !g) die('--group 다음에 묶음 이름을 적어 주세요');
+    fb();
+    const ref = db.doc('ailab_meta/desk');
+    if (!op) {
+      const left = ((await ref.get()).data()?.todos || []).filter((x) => !x.done);
+      left.forEach((x) => console.log(`□ ${x.g ? `[${x.g}] ` : ''}${x.t}`));
+      return console.log(`남은 할 일 ${left.length}개`);
+    }
+    const r = await db.runTransaction(async (tx) => {
+      const old = (await tx.get(ref)).data()?.todos || [], r = op === 'add' ? addTodos(old, texts, g, today()) : doneTodo(old, texts[0]);
+      if (r.todos) tx.set(ref, { todos: r.todos, updatedAt: TS() }, { merge: true });
+      return r;
+    });
+    if (op === 'done') { if (!r.todos) die(r.many.length ? `여러 일이 맞아요: ${r.many.join(' / ')} — 더 길게 적어 주세요` : '남은 할 일에서 찾지 못했어요'); return console.log(`✓ 다 했어요 · ${r.t}`); }
+    r.added.forEach((t) => console.log(`✓ ${g ? `[${g}] ` : ''}${t}`));
+    if (r.kept.length) console.log(`  · 이미 있어서 그대로 둔 일 ${r.kept.length}개`);
+    console.log('확인: https://moontr.site/ailab/');
   },
   async ledger() {
     const [q, st] = args, ok = ['apply', 'pass', 'fail', 'done', 'absent', 'skip', 'auto'];
