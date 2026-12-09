@@ -492,6 +492,16 @@ main.pg{padding-top:0}
 /* 🔐 로그인 화면 (2026-11-15) */
 .gate[hidden],.gb[hidden]{display:none!important}
 .gate{position:fixed;inset:0;z-index:100;display:grid;place-items:center;padding:24px max(20px,env(safe-area-inset-left,0px));background:linear-gradient(180deg,#FFE3EA 0%,#FFF6F8 70%);font-family:'OngleipUnz','Jua',var(--sys)}
+.boot{position:fixed;inset:0;z-index:120;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:linear-gradient(180deg,#FFE3EA 0%,#FFF6F8 70%);font-family:'OngleipUnz','Jua',var(--sys);transition:opacity .4s ease}
+.boot img{border-radius:22px;box-shadow:0 8px 24px rgba(255,92,132,.22);animation:bootP 1.6s ease-in-out infinite}
+.boot b{font-size:24px;font-weight:400;color:#2E2A33}
+.boot i{width:44px;height:4px;border-radius:2px;background:rgba(255,92,132,.18);overflow:hidden;position:relative}
+.boot i::after{content:"";position:absolute;inset:0;width:40%;border-radius:2px;background:#FF5C84;animation:bootL 1.1s ease-in-out infinite}
+.boot.out{opacity:0;pointer-events:none}
+@keyframes bootP{50%{transform:scale(1.05)}}
+@keyframes bootL{0%{transform:translateX(-100%)}100%{transform:translateX(250%)}}
+@media (prefers-color-scheme:dark){.boot{background:linear-gradient(180deg,#2A1C22 0%,#16151A 70%)}.boot b{color:#F2EEF4}}
+@media (prefers-reduced-motion:reduce){.boot img,.boot i::after{animation:none}}
 .gbox{width:min(360px,100%);display:grid;justify-items:center;gap:10px;text-align:center}
 .gbox img{width:96px;height:96px;border-radius:24px;box-shadow:0 10px 24px rgba(255,111,145,.25)}
 .gbox h1{margin:6px 0 0;font-size:34px;font-weight:400;color:#FF5C84}
@@ -612,6 +622,15 @@ body.bk{background:#000}
     <p class="gnote">로그인하면 계획 · 순공 시간 · 성적이 서버에 안전하게 저장돼서, 휴대폰을 바꾸거나 컴퓨터(moontr.site/first)에서도 그대로 이어져요.<br>시작하면 <a href="privacy.html" target="_blank" rel="noopener">개인정보 처리방침</a>에 동의하는 것으로 봐요.</p>
   </div>
 </div>
+<!-- 로딩 화면 (2026-12-09 문쌤: 로딩 → 로그인 → 홈 순서로. 홈이 로그인 창보다 먼저 보이지 않게) -->
+<div class="boot" id="boot" aria-hidden="true"><img src="icon-512.png" alt="" width="84" height="84"><b>먼저 플래너</b><i></i></div>
+<script>
+// 로그인한 적 없는 기기: 로그인 창을 바로 깔아 두어요 (로딩 화면이 걷히면 로그인 창이 먼저 보여요)
+try { if (!localStorage.getItem("first-auth") && !/[#?&]admin/.test(location.href)) document.getElementById("gate").hidden = false; } catch (e) {}
+// 로딩 화면 걷기: 로그인 확인이 끝나면 (bootDone) · 늦어도 8초 뒤
+window.bootDone = () => { const b = document.getElementById("boot"); if (!b || b.classList.contains("out")) return; b.classList.add("out"); setTimeout(() => b.remove(), 450); };
+setTimeout(() => window.bootDone(), 8000);
+</script>
 <div class="app" id="app">
   <main id="main" aria-live="polite"></main>
   <nav class="tabs" id="tabs" aria-label="메뉴"></nav>
@@ -2779,14 +2798,14 @@ window.FB = { push:() => push(false), sync:() => doPush(), who, out, quit, syncT
 /* ---------- 로그인 상태 ---------- */
 if (!ADMIN) onAuthStateChanged(auth, async u => {
   user = u;
-  if (!u){ try { localStorage.removeItem(SEEN); } catch (e) {} gate.hidden = false; return; }
+  if (!u){ try { localStorage.removeItem(SEEN); } catch (e) {} gate.hidden = false; window.bootDone?.(); return; }
   try { localStorage.setItem(SEEN, "1"); } catch (e) {}
-  gate.hidden = true; await pull(); window.render?.();
+  gate.hidden = true; window.bootDone?.(); await pull(); window.render?.();   // 이 기기 기록으로 바로 홈, 서버 기록은 뒤에서 맞춰요
 });
 
 /* ===================== 📊 관리자 화면 (#admin): 가입 · 사용 숫자만 ===================== */
 if (ADMIN){
-  gate.hidden = true;
+  gate.hidden = true; window.bootDone?.();
   const box = document.createElement("div"); box.className = "gate"; box.innerHTML = `<div class="gbox" id="admBox"><h1>먼저 플래너 · 관리자</h1><p>불러오는 중…</p></div>`; document.body.appendChild(box);
   const B = el("admBox");
   const cnt = async q => { try { return (await getCountFromServer(q)).data().count; } catch (e) { return "—"; } };
