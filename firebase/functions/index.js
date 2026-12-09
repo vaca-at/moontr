@@ -6,6 +6,7 @@
 //   rereadCapture : 앱의 [다시 읽기] 단추 (앱이 asia-northeast3 로 불러요). 사진 · 묶음 모두
 //   morningBrief  : 매일 아침 6:30 (서울) 점검원이 카드 · 읽지 못한 자료 · 모든 웹앱 방문 수를 읽고 사장실 브리핑을 써요 (ailab_meta/briefing)
 //   briefNow      : 사장실 [지금 브리핑 받기] 단추
+//   railChat      : 교동이레일 💬 AI 와 이야기 (2026-12-09 문쌤: 제미나이에 써서 캡쳐해 옮길 필요 없게). 말 속 할 일은 연구소 책상 '아직 안 한 일'에 바로
 //   readScreen    : 교동이레일 '화면 찍어 연구소로' 사진을 바로 읽어 레일 1번에 글로 (2026-12-09 문쌤). 카드는 만들지 않고 ailab_captures/{번호}.read 에만 적어요
 //
 // 방 목록(rooms.js)은 배포할 때 ../../ailab/rooms.js 에서 자동으로 복사돼요 (copy-rooms.mjs).
@@ -485,5 +486,64 @@ export const rereadCapture = onCall(
     } catch {
       throw new HttpsError('internal', (await capRef.get()).data()?.error || '읽지 못했어요.');
     }
+  },
+);
+
+
+// ---------- 💬 교동이레일 AI 와 이야기 (2026-12-09) ----------
+// 레일이 지금까지 나눈 말(최근 30개)을 보내면, 연구소 책상 할 일 · 오늘 브리핑을 같이 보고 답해요.
+// 말 속에 '해야 할 일'이 있으면 책상 '아직 안 한 일'에 넣고, '다 했어'는 체크해요 (lab.mjs todo 와 같은 규칙). 나눈 말은 서버에 남기지 않아요.
+const CHAT_SYSTEM = `당신은 문쌤(고등학교 도덕·윤리 선생님)의 맥 바탕화면 '교동이레일'에 사는 AI 비서예요.
+- 한국어로, 쉬운 말로, 짧게 답해요 (보통 1~4문장). 목록이 필요하면 '· ' 로 시작하는 줄로.
+- 문쌤이 할 일을 말하면(예: '내일까지 수행평가 채점', '연수 신청해야 해') add 에 할 일 한 줄씩 넣어요. 짧은 동사형으로(예: '수행평가 채점하기'), 묶음 g 는 '수업' · '평가 · 업무' · '연수' · '행정' · '개인' 가운데 알맞은 것.
+- '○○ 했어' · '끝냈어' 처럼 끝낸 일이면 done 에 그 할 일의 글 일부를 넣어요. 지금 남은 할 일 목록에서 고르세요.
+- 수업 시간표(조회 · 2교시 등)는 할 일로 넣지 않아요. 학생 이름 · 상담 내용은 넣지 않고 '상담 기록 정리하기'처럼 할 일만.
+- 할 일을 넣거나 체크했으면 reply 에 한 줄로 알려 줘요 (예: '책상에 2개 넣었어요').
+- 정보가 확실하지 않으면 지어내지 말고 모른다고 해요.`;
+const CHAT_SCHEMA = {
+  type: 'object', additionalProperties: false, required: ['reply', 'add', 'done'],
+  properties: { reply: str, add: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['t', 'g'], properties: { t: str, g: str } } }, done: { type: 'array', items: str } },
+};
+const sameT = (a, b) => String(a || '').replace(/\s+/g, '') === String(b || '').replace(/\s+/g, '');
+export const railChat = onCall(
+  { region: 'asia-northeast3', memory: '512MiB', timeoutSeconds: 120, maxInstances: 3, secrets: [ANTHROPIC_API_KEY] },
+  async (req) => {
+    if (!isTeacher(req.auth)) throw new HttpsError('permission-denied', '관리자 계정으로 로그인해 주세요.');
+    const msgs = (Array.isArray(req.data?.msgs) ? req.data.msgs : []).slice(-30)
+      .map((m) => ({ role: m?.r === 'a' ? 'assistant' : 'user', content: String(m?.t || '').slice(0, 2000) })).filter((m) => m.content.trim());
+    while (msgs.length && msgs[0].role !== 'user') msgs.shift();
+    if (!msgs.length || msgs[msgs.length - 1].role !== 'user') throw new HttpsError('invalid-argument', '보낼 말이 없어요.');
+    const today = seoulToday(), deskRef = db.doc('ailab_meta/desk');
+    const [deskS, briefS] = await Promise.all([deskRef.get(), db.doc('ailab_meta/briefing').get()]);
+    const left = ((deskS.data()?.todos) || []).filter((x) => !x.done).map((x) => `· ${x.t}${x.g ? ` (${x.g})` : ''}`).join('\n') || '(없음)';
+    const b = briefS.data() || {}, brief = JSON.stringify({ date: b.date, ...Object.fromEntries(Object.entries(b).filter(([k]) => !['at', 'by', 'model', 'date'].includes(k))) }).slice(0, 4000);
+    const ctx = `오늘: ${today}\n\n[연구소 책상 · 아직 안 한 일]\n${left}\n\n[오늘 연구소 브리핑]\n${brief}`;
+    const client = new Anthropic({ apiKey: ANTHROPIC_API_KEY.value() });
+    const response = await client.beta.messages.create({
+      model: MODEL, max_tokens: 3000, betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default',
+      output_config: { effort: 'low', format: { type: 'json_schema', schema: CHAT_SCHEMA } },
+      system: [{ type: 'text', text: CHAT_SYSTEM }, { type: 'text', text: ctx }], messages: msgs,
+    }).catch((e) => { logger.error('railChat failed', { error: e.message, status: e.status }); throw new HttpsError('unavailable', 'AI가 지금 바빠요. 조금 뒤에 다시 보내 주세요.'); });
+    await logUsage('chat', response.usage);
+    const text = response.content.find((x) => x.type === 'text')?.text;
+    if (response.stop_reason === 'refusal' || !text) throw new HttpsError('internal', '답을 만들지 못했어요.');
+    const r = JSON.parse(text), cut = (x, n) => String(x || '').trim().slice(0, n);
+    // 책상 할 일 고치기 (lab.mjs todo 와 같은 규칙: 같은 일은 두 번 안 넣어요 · 끝낸 일은 하나만 맞을 때 체크)
+    const added = [], doneT = [];
+    if (r.add.length || r.done.length) await db.runTransaction(async (tx) => {
+      let todos = [...(((await tx.get(deskRef)).data()?.todos) || [])];
+      for (const a of r.add.slice(0, 10)) {
+        const t = cut(a.t, 80); if (!t) continue;
+        if (todos.some((x) => sameT(x.t, t) && (!x.done || x.d === today))) continue;
+        todos = todos.filter((x) => !sameT(x.t, t)); todos.push({ t, done: false, ...(a.g ? { g: cut(a.g, 20) } : {}), d: today }); added.push(t);
+      }
+      for (const q of r.done.slice(0, 10)) {
+        const key = (x) => String(x || '').replace(/\s+/g, ''), open = todos.filter((x) => !x.done);
+        const exact = open.filter((x) => sameT(x.t, q)), hit = exact.length ? exact : key(q) ? open.filter((x) => key(x.t).includes(key(q))) : [];
+        if (hit.length === 1) { todos = todos.map((x) => (x === hit[0] ? { ...x, done: true } : x)); doneT.push(hit[0].t); }
+      }
+      if (added.length || doneT.length) tx.set(deskRef, { todos, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+    });
+    return { reply: cut(r.reply, 3000), added, done: doneT };
   },
 );
