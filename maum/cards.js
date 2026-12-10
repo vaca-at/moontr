@@ -39,7 +39,14 @@
     if (r.kind === 'nine') { const m = /^(\dw\d)\s+(.+)$/.exec(name); if (m) { code = m[1]; name = m[2]; } }
     if (r.kind === 'temper' || r.kind === 'character') name = name.replace(/ 가장 커요$/, ' 큰 사람');
     if (r.kind === 'mind') name = '마음에 ' + name;
-    return { id: r.kind, test: T.title(r.kind), code, name, line: first(h.text), theme: theme(r.kind), chips: [] };
+    const c = { id: r.kind, test: T.title(r.kind), code, name, line: first(h.text), theme: theme(r.kind), chips: [] };
+    // 기질(4가지) · 성격(3가지)은 모든 점수를 막대로 한 장에 보여 줘요 (2026-12-10 문쌤). 가장 큰 것은 진하게
+    if ((r.kind === 'temper' || r.kind === 'character') && (r.scores || []).length) {
+      const N = (T.data && T.data.temperNames) || [], base = r.kind === 'temper' ? 0 : 4, s = r.scores.slice(0, r.kind === 'temper' ? 4 : 3);
+      const top = s.reduce((b, v, i) => v > s[b] ? i : b, 0);
+      c.bars = s.map((v, i) => ({ n: N[base + i] || '', v: Math.max(0, Math.min(100, Math.round(+v || 0))), top: i === top }));
+    }
+    return c;
   }
   const short = (r, T) => r.kind === 'type16' ? r.code : r.kind === 'nine' ? T.line(r.kind, r.scores, r.code).split(' ')[0] : T.line(r.kind, r.scores, r.code).replace(/ 높음$/, '');
   function summary(list, T) {
@@ -95,6 +102,23 @@
     g.fillStyle = color; g.textBaseline = 'top'; g.textAlign = o.right ? 'right' : 'left';
     const lh = z * (o.lh || 1.35); L.slice(0, max).forEach((l, i) => g.fillText(l, x, y + i * lh)); return y + Math.min(L.length, max) * lh;
   }
+  /* 점수 막대 판: 이름 · 막대 · 숫자, 가장 큰 것은 진하게. 판의 높이를 돌려줘요 (cards2.js 도 같이 써요) */
+  const barsH = c => c.bars ? c.bars.length * 23 + 14 : 0;
+  function bars(g, c, x, y, w, o) {
+    o = o || {}; const h = barsH(c), acc = o.acc || '#C8553D', ink = o.ink || '#1B1A22';
+    g.save(); g.globalAlpha = o.alpha == null ? .94 : o.alpha; g.fillStyle = o.bg || '#FFFDF8'; g.beginPath(); if (g.roundRect) g.roundRect(x, y, w, h, o.r == null ? 10 : o.r); else g.rect(x, y, w, h); g.fill(); g.restore();
+    const lw = o.lw || 74, nx = x + w - 10, tx = x + 10 + lw, tw = nx - 26 - tx;
+    c.bars.forEach((b, i) => {
+      const cy = y + 7 + i * 23 + 11.5;
+      g.textBaseline = 'middle'; g.textAlign = 'left'; g.fillStyle = b.top ? ink : '#4A4F57'; g.font = `${b.top ? 800 : 600} 12px ${SANS}`;
+      let n = b.n; while (n.length > 1 && g.measureText(n).width > lw - 4) n = n.slice(0, -1); g.fillText(n, x + 10, cy);
+      g.fillStyle = o.track || '#E6E1D8'; g.beginPath(); if (g.roundRect) g.roundRect(tx, cy - 4, tw, 8, 4); else g.rect(tx, cy - 4, tw, 8); g.fill();
+      const bw = Math.max(6, tw * b.v / 100); g.fillStyle = b.top ? acc : '#9AA1AB'; g.beginPath(); if (g.roundRect) g.roundRect(tx, cy - 4, bw, 8, 4); else g.rect(tx, cy - 4, bw, 8); g.fill();
+      g.textAlign = 'right'; g.fillStyle = b.top ? acc : '#4A4F57'; g.font = `${b.top ? 800 : 600} 13px ${SANS}`; g.fillText(String(b.v), nx, cy);
+    });
+    g.textBaseline = 'top'; g.textAlign = 'left';
+    return h;
+  }
   async function draw(cv, c, style, k) {
     k = k || 4; const t = TH[c.theme], sum = c.chips.length > 0;
     const [me, qr] = await Promise.all([img(style === 'block' ? `/maum/card/b${c.theme}.webp` : '/maum/card/me.webp'), img('/maum/card/qr.png'), document.fonts ? document.fonts.load('40px UNZ', c.name) : 0]);
@@ -105,13 +129,13 @@
     else if (style === 'poster') {
       poster(g, t, sum); const w = sum ? 146 : 178; g.drawImage(me, sum ? 86 : 78, sum ? 166 : 250, w, w * 4 / 3); const I = t.po[5];
       if (c.code) { if ('letterSpacing' in g) g.letterSpacing = '-5px'; text(g, c.code, 18, 10, 282, 98, 900, I, { lh: .95 }); if ('letterSpacing' in g) g.letterSpacing = '0px'; const y = text(g, c.name, 20, 106, 278, 40, 400, I, { unz: 1, lh: 1.15 }); text(g, own + c.test, 21, y + 2, 278, 13.5, 600, I); }
-      else { text(g, own + (sum ? '종합 마음 카드' : c.test), 20, 20, 278, 14, 700, I); const y = text(g, c.name, 20, 44, 278, sum ? 46 : 50, 400, I, { unz: 1, max: sum ? 1 : 2, lh: 1.08 }); if (c.line) text(g, c.line, 20, y + 6, 278, 14, 600, I, { max: 3, lh: 1.4 }); }
+      else { text(g, own + (sum ? '종합 마음 카드' : c.test), 20, 20, 278, 14, 700, I); const y = text(g, c.name, 20, 44, 278, sum ? 46 : c.bars ? 40 : 50, 400, I, { unz: 1, max: sum ? 1 : 2, lh: 1.08 }); if (c.bars) bars(g, c, 16, y + 8, 286, { r: 2, acc: '#E8492F' }); else if (c.line) text(g, c.line, 20, y + 6, 278, 14, 600, I, { max: 3, lh: 1.4 }); }
     } else {
       const I = style === 'block' ? t.bl[1] : t.ink;
-      if (style === 'block') { box(g, 0, 0, W, H, t.bl[0]); const s = sum ? 300 : 340; g.drawImage(me, sum ? 9 : -11, sum ? 82 : 142, s, s); }
+      if (style === 'block') { box(g, 0, 0, W, H, t.bl[0]); const s = sum || c.bars ? 300 : 340; g.drawImage(me, sum || c.bars ? 9 : -11, sum ? 82 : c.bars ? 196 : 142, s, s); }
       else { scene(g, t, sum); const w = sum ? 138 : 156; g.drawImage(me, sum ? 88 : 78, sum ? 178 : 268, w, w * 4 / 3); }
       text(g, who, 20, 22, 160, 14, 700, I); text(g, c.code || c.test, 298, c.code ? 17 : 23, 130, c.code ? 22 : 12.5, 700, I, { right: 1 });
-      const y = text(g, c.name, 20, 44, 278, 36, 400, I, { unz: 1, max: 2, lh: 1.1 }); if (c.line) text(g, c.line, 20, y + 3, 278, 13, 500, I, { max: 3, lh: 1.4 });
+      const y = text(g, c.name, 20, 44, 278, c.bars ? 32 : 36, 400, I, { unz: 1, max: 2, lh: 1.1 }); if (c.bars) bars(g, c, 16, y + 6, 286); else if (c.line) text(g, c.line, 20, y + 3, 278, 13, 500, I, { max: 3, lh: 1.4 });
     }
     if (sum && !toy) { const rows = Math.ceil(c.chips.length / 2), y0 = 472 - rows * 44 + 6; c.chips.forEach(([a, b], i) => { const x = 14 + (i % 2) * 148, y = y0 + (i >> 1) * 44; g.fillStyle = '#FFFDF8'; g.beginPath(); if (g.roundRect) g.roundRect(x, y, 142, 38, style === 'poster' ? 2 : 9); else g.rect(x, y, 142, 38); g.fill(); text(g, a, x + 10, y + 5, 122, 10, 500, '#4A4F57'); text(g, b, x + 10, y + 18, 122, 14, 700, '#1B1A22'); }); }
     box(g, 0, H - 84, W, 84, style === 'poster' ? '#F7F2E8' : '#FFFDF8');
@@ -119,5 +143,5 @@
     g.imageSmoothingEnabled = false; g.drawImage(qr, W - 74, H - 73, 62, 62); g.imageSmoothingEnabled = true;
     return cv;
   }
-  root.MaumCards = { can, info, short, summary, draw, theme, STYLES, TH, URL: URL_, W, H };
+  root.MaumCards = { can, info, short, summary, draw, bars, barsH, theme, STYLES, TH, URL: URL_, W, H };
 })(window);

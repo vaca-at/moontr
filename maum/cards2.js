@@ -68,10 +68,10 @@
     q.R(0, 0, W, 566, bg); q.P('M14 20Q14 10 24 10H294Q304 10 304 20V482H14Z', back); q.P('M14 136Q110 118 190 130T304 124V20Q304 10 294 10H24Q14 10 14 20Z', top); q.R(132, 20, 54, 13, bg, 6.5);
     if (c.code) { q.TW(c.code, 30, 86, 50, ink, 'k', 'l', 250); q.TW(c.name, 30, 115, 26, ink, 'u', 'l', 258); }
     else { q.TW(sum ? '나의 종합 카드' : '나의 ' + c.test, 30, 60, 14, ink, 'b', 'l', 250); q.TW(c.name, 30, 103, 42, ink, 'u', 'l', 258); }
-    const bot = sum ? chipTop(c) - 10 : 464, w = sum ? 254 : 174, h = bot - 142, aw = sum ? Math.min(190, (h - 4) * .75) : 190, cx = 32 + w / 2;
+    const lo = sum || c.bars, bot = lo ? low(c) - 10 : 464, w = lo ? 254 : 174, h = bot - 142, aw = lo ? Math.min(190, (h - 4) * .75) : 190, cx = 32 + w / 2;
     q.R(32, 142, w, h, '#DCEBF3', 20); q.E(cx, bot - 22, aw * .33, 10, '#A9C4D4'); q.me(cx - aw / 2, bot - 8 - aw * 4 / 3, aw); q.RS(32, 142, w, h, '#FFFFFF', 4, 20);
     q.P('M48 170Q48 158 60 158H78L48 222Z', '#FFFFFF', .75); q.P('M48 238L90 158H100L48 258Z', '#FFFFFF', .55);
-    if (sum) return;
+    if (lo) return;
     parts(c).forEach((k, i) => { const y = 142 + i * 104; q.R(218, y, 74, 94, '#DCEBF3', 12); q.RS(218, y, 74, 94, '#FFFFFF', 3, 12); part(q, k, 255, y + 42); q.T(PART[k], 255, y + 84, 11.5, '#1B2C40', 'b', 'm'); });
     q.T('부품 3개와 나 하나', 255, 461, 8.5, '#FFFFFF', 'm', 'm');
   }
@@ -83,9 +83,9 @@
     for (let i = 0; i < 30; i++) v += `M${24 + i * 9.3} 26V46M${24 + i * 9.3} 454V472`;
     q.R(0, 0, W, 566, bg); q.P(t, bag); q.L(v, '#000000', 2, .2); q.P('M19 250Q100 196 170 230T300 206Q302 330 298 440L299 450H20Q16 350 19 250Z', wave);
     q.TW(sum ? '나의 종합 카드' : c.code && c.id !== 'type16' ? '나는 ' + c.code : c.code ? '나는' : '나의 ' + c.test, 159, 72, 14, '#FFFFFF', 'b', 'm', 220);
-    const n = q.fit(c.name + '\u00a0맛', 46, 'u', sum ? 240 : 206, sum ? 1 : 2), one = n.L.length === 1;
-    n.L.forEach((l, i) => q.T(l, 159, (sum ? 112 : one ? 136 : 116) + i * n.z * .98, n.z, '#FFFFFF', 'u', 'm'));
-    if (sum) { const y = chipTop(c), r = Math.min(122, (y - 128) / 2); q.C(159, y - 6 - r, r, '#FFF1DE'); const w = r * 1.5; q.me(159 - w / 2, y - 4 - w * 4 / 3, w); return; }
+    const lo = sum || c.bars, n = q.fit(c.name + '\u00a0맛', 46, 'u', lo ? 240 : 206, lo ? 1 : 2), one = n.L.length === 1;
+    n.L.forEach((l, i) => q.T(l, 159, (lo ? 112 : one ? 136 : 116) + i * n.z * .98, n.z, '#FFFFFF', 'u', 'm'));
+    if (lo) { const y = low(c), r = Math.min(122, (y - 128) / 2); q.C(159, y - 6 - r, r, '#FFF1DE'); const w = r * 1.5; q.me(159 - w / 2, y - 4 - w * 4 / 3, w); return; }
     q.C(159, 310, 108, '#FFF1DE'); q.me(76, 190, 166);
     const L = letters(c), S = ['heart', 'star', 'sprout', 'cup'];
     [[50, 238, -10], [268, 238, 9], [50, 350, 7], [268, 350, -8]].forEach(([x, y, r], i) => q.G(x, y, r, 1, () => {
@@ -109,6 +109,7 @@
     if (sum && c.chips.length > 4) return;
     const L = letters(c);
     if (sum) { /* 결과 칸은 chips 가 그려요 */ }
+    else if (c.bars) { /* 점수 막대는 아래 barsAt 이 그려요 */ }
     else if (L) L.forEach(([a, b], i) => { const x = 44 + i % 2 * 118, y = 308 + (i >> 1) * 54; q.R(x, y, 112, 48, ['#F7D3C8', '#D3E6D6', '#D6E1F3', '#F5D9E3'][i], 6); q.T(a, x + 8, y + 34, 27, K, 'k', 'l'); q.TW(b, x + 35, y + 30, 10.8, K, 'm', 'l', 73); });
     else { q.R(44, 308, 230, 102, ['#F7D3C8', '#D3E6D6', '#E5DEF3', '#D6E9F0', '#DDE0F0', '#F9DDD0', '#FADDE4', '#DDEAF1'][c.theme], 8); const b = q.fit(c.line || c.name, 14.5, 'm', 206, 4), lh = b.z * 1.45; b.L.forEach((l, i) => q.T(l, 56, 359 - b.L.length * lh / 2 + b.z * 1.05 + i * lh, b.z, K, 'm', 'l')); }
     let x = 0; [2, 1, 3, 1, 2, 4, 1, 2, 1, 3, 2, 1, 4, 1, 2, 2, 1, 3, 1, 2, 1, 4, 2, 1, 3, 1, 2].forEach((w, i) => { if (i % 2 === 0) q.R(44 + x * 2.1, 426, w * 2.1, 26, K); x += w; });
@@ -116,7 +117,7 @@
   }
   /* ④ 타로 카드 */
   function tarot(q, c, sum) {
-    const [fr, sky, r1, r2, sun, h1, h2] = TAR[c.theme], PA = '#F6EBDD', b = sum ? chipTop(c) - 48 : 404, d = b - 404, sy = sum ? 60 + (b - 60) * .42 : 214, aw = sum ? Math.min(172, (b - 92) * .75) : 172;
+    const [fr, sky, r1, r2, sun, h1, h2] = TAR[c.theme], PA = '#F6EBDD', b = sum || c.bars ? low(c) - 48 : 404, d = b - 404, sy = sum ? 60 + (b - 60) * .42 : 214, aw = sum ? Math.min(172, (b - 92) * .75) : 172;
     q.R(0, 0, W, 566, PA); q.R(10, 10, 298, 466, fr, 12); q.RS(18, 18, 282, 450, PA, 1.6, 8);
     const arch = `M34 ${b}V168Q34 116 70.6 79.6Q107 43 159 43Q211 43 247.4 79.6Q284 116 284 168V${b}Z`;
     q.clip(arch, () => {
@@ -129,7 +130,7 @@
     });
     q.L(arch, PA, 2.4);
     for (const [x, y, s] of [[42, 44, 11], [276, 44, 11], [64, 66, 5], [254, 66, 5]]) q.P(`M${x} ${y - s}Q${x} ${y} ${x + s} ${y}Q${x} ${y} ${x} ${y + s}Q${x} ${y} ${x - s} ${y}Q${x} ${y} ${x} ${y - s}Z`, PA);
-    if (sum) { q.TW(c.name, 159, b + 33, 32, PA, 'u', 'm', 250); return; }
+    if (sum || c.bars) { q.TW(c.name, 159, b + 33, 32, PA, 'u', 'm', 250); return; }
     q.TW(c.name, 159, 452, 36, PA, 'u', 'm', 256);
     if (c.code) { q.R(112, 390, 94, 28, PA, 3); q.TW(c.code, 159, 413, 25, fr, 'k', 'm', 84); } else { q.R(84, 391, 150, 26, PA, 3); q.TW(c.test, 159, 409, 14, fr, 'b', 'm', 138); }
   }
@@ -139,7 +140,16 @@
     const x0 = style === 'student' ? 40 : 30, w = (W - x0 * 2 - 6) / 2, y0 = style === 'student' ? 308 : chipTop(c), bg = style === 'student' ? SID[c.theme][1] : '#FFFDF8';
     c.chips.forEach(([a, b], i) => { const x = x0 + i % 2 * (w + 6), y = y0 + (i >> 1) * 42; q.R(x, y, w, 37, bg, style === 'tarot' ? 3 : 8); q.TW(a, x + 9, y + 14, 10, '#4A4F57', 'n', 'l', w - 18); q.TW(b, x + 9, y + 30, 14, '#1B1A22', 'b', 'l', w - 18); });
   }
+  /* 기질 · 성격 카드의 점수 막대: 종합 카드 결과 칸과 같은 자리 (학생증은 설명 칸 자리) */
+  const MC = () => root.MaumCards;
+  const low = c => c.chips.length ? chipTop(c) : 464 - MC().barsH(c);
+  function barsAt(q, c, style) {
+    if (style === 'student') return MC().bars(q.g, c, 44, 306, 230, { bg: SID[c.theme][1], alpha: 1, r: 8 });
+    if (style === 'tarot') return MC().bars(q.g, c, 30, low(c), 258, { r: 3, alpha: 1 });
+    if (style === 'figure') return MC().bars(q.g, c, 32, low(c), 254, { r: 14, alpha: 1 });
+    return MC().bars(q.g, c, 30, low(c) - 4, 258, { r: 6, alpha: 1 });
+  }
   const DRAW = { figure, snack, student, tarot };
   root.MaumToy = { STYLES: [['figure', '피규어 상자'], ['snack', '과자 봉지'], ['student', '학생증'], ['tarot', '타로 카드']], has: s => s in DRAW,
-    draw(g, me, c, style) { const q = pen(g, me), sum = c.chips.length > 0; g.save(); DRAW[style](q, c, sum); if (sum) chips(q, c, style); g.restore(); } };
+    draw(g, me, c, style) { const q = pen(g, me), sum = c.chips.length > 0; g.save(); DRAW[style](q, c, sum); if (sum) chips(q, c, style); else if (c.bars && MC()) barsAt(q, c, style); g.restore(); } };
 })(window);

@@ -496,7 +496,7 @@ function vTest(){
     ${mode() === 'teacher' ? homeroomCard() : ''}
     ${who ? '' : map ? '' : cardBar()}
     ${who ? `<div class="sub small">${esc(who.name)}을(를) 떠올리며 답해요. 결과는 ${esc(who.name)} 칸에 따로 저장돼요. <button class="btn small" data-medit="${who.key}">고치기 · 지우기</button>${tests().some(t => !t.who) && tests().some(t => t.who === who.key) ? ` <button class="btn small" id="showMatch">나와 ${esc(who.name)} 닮은 점 · 다른 점</button>` : ''}</div>` : ''}
-    <div class="${map ? 'tmapgrid' : 'stack'}">${map ? `<div class="stack">${testMap()}${cardBar()}</div>` : ''}<div class="stack">${groups.map(G => `${G.g ? `<div class="eyebrow">${esc(G.g)}</div>` : ''}<div class="tcards">${G.items.map(c => `<button class="tcard" data-kind="${esc(c.kind)}"><b>${esc(c.title)}</b><small>${esc(c.sub || '')}</small>${c.minutes ? `<small>${c.minutes}분쯤</small>` : ''}${doneK.has(c.kind) ? `<span class="done t-${testTint(c.kind)}">✓ 해 봤어요 · 결과 보기</span>` : ''}</button>`).join('')}</div>`).join('')}</div></div></div>`;
+    <div class="${map ? 'tmapgrid' : 'stack'}">${map ? `<div class="stack">${testMap()}${cardBar()}</div>` : ''}<div class="stack">${groups.map(G => `${G.g ? `<div class="eyebrow">${esc(G.g)}</div>` : ''}<div class="tcards">${G.items.map(c => `<div class="tcard" role="button" tabindex="0" data-kind="${esc(c.kind)}"><b>${esc(c.title)}</b><small>${esc(c.sub || '')}</small>${c.minutes ? `<small>${c.minutes}분쯤</small>` : ''}${doneK.has(c.kind) ? `<span class="tpair"><button class="done t-${testTint(c.kind)}" data-see="${esc(c.kind)}">✓ 결과 보기</button><button class="redo" data-redo="${esc(c.kind)}">다시 하기</button></span>` : ''}</div>`).join('')}</div>`).join('')}</div></div></div>`;
 }
 function startTest(kind){
   const who = S.sub.who ? members().find(m => m.key === S.sub.who) : null;
@@ -582,10 +582,21 @@ function itemHTML(it){
     case 'big': return `<p class="unz" style="margin:6px 0 0;font-size:24px">${esc(it.text)}</p>`;
     case 'para': return `<p style="margin:8px 0 0"><b>${esc(it.label || '')}</b><br>${esc(it.text)}</p>`;
     case 'bar': return `<div class="rbar"><span>${esc(it.label)}</span><span class="t"><i style="width:${Math.max(0, Math.min(100, +it.value || 0))}%"></i></span><b>${esc(it.shown ?? Math.round(it.value))}</b></div>${it.beforeText ? `<div class="sub small" style="text-align:right">${esc(it.beforeText)}</div>` : ''}`;
-    case 'axis': return `<div style="margin-top:10px"><div class="small"><b>${esc(it.title || '')}</b></div><div class="row small" style="justify-content:space-between"><span${it.leftOn ? ' style="font-weight:700"' : ''}>${esc(it.left)}</span><span${it.leftOn ? '' : ' style="font-weight:700"'}>${esc(it.right)}</span></div><div class="progress"><i style="width:${Math.max(0, Math.min(100, +it.value || 0))}%"></i></div><div class="sub small" style="text-align:center">${esc(it.shown || '')}</div></div>`;
+    case 'axis': return axis2(it.title, it.left, it.right, it.value);
     case 'chips': return `<div class="row" style="margin-top:8px">${(it.list || []).map(c => `<span class="chip">${esc(c)}</span>`).join('')}</div>`;
     default: return it.text ? `<p style="margin:6px 0 0">${esc(it.text)}</p>` : '';
   }
+}
+/* 두 쪽 막대 (2026-12-10): 왼쪽 v% · 오른쪽 (100-v)%, 더 큰 쪽은 진하게 · 작은 쪽은 흐리게, 가운데 50 금 */
+function axis2(title, left, right, v, nums){
+  v = Math.max(0, Math.min(100, Math.round(+v || 0))); const L = v >= 50, n = nums || [v + '%', (100 - v) + '%'];
+  return `<div class="ax2">${title ? `<div class="small"><b>${esc(title)}</b></div>` : ''}<div class="ends"><span class="${L ? 'on' : ''}">${esc(left)} <b>${esc(n[0])}</b></span><span class="${L ? '' : 'on'}"><b>${esc(n[1])}</b> ${esc(right)}</span></div>
+    <div class="tw" role="img" aria-label="${esc(left)} ${esc(n[0])}, ${esc(right)} ${esc(n[1])}"><i class="${L ? 'on' : ''}" style="width:${v}%"></i><i class="${L ? '' : 'on'}" style="width:${100 - v}%"></i><em></em></div></div>`;
+}
+/* 기질 · 성격 한눈에: 모든 점수를 짧은 막대로, 가장 큰 것은 진하게 */
+function glanceHTML(r){
+  const c = K && K.info(r, T); if (!c || !c.bars) return '';
+  return `<div class="box glance"><div class="eyebrow">한눈에 · ${c.bars.length}가지</div>${c.bars.map(b => `<div class="gl${b.top ? ' on' : ''}"><span>${esc(b.n)}</span><span class="t"><i style="width:${Math.max(3, b.v)}%"></i></span><b>${b.v}</b></div>`).join('')}</div>`;
 }
 const secHTML = sct => sct.type === 'note' ? `<p class="sub small">${esc(sct.text)}</p>` : `<div class="box">${sct.h ? `<div class="eyebrow">${esc(sct.h)}</div>` : ''}${(sct.items || []).map(itemHTML).join('')}</div>`;
 /* 날짜: 저장은 초, tests.js 는 밀리초라 1000 을 곱해 넘겨요 */
@@ -596,6 +607,9 @@ function vResult(){
   const prev = same.filter(t => t.at < r.at)[0];
   let R = {}; try { R = T.result(r.kind, r.scores, r.code, { member: who ? { name: who.name, role: who.role } : null, previous: prev ? { scores: prev.scores, code: prev.code, at: prev.at * 1000, set: prev.set } : null, set: r.set, at: r.at * 1000, results: tests().filter(t => (t.who || '') === (r.who || '')).map(t => ({ ...t, at: t.at * 1000 })) }) || {}; } catch (e) { console.warn(e); }
   const H = R.hero || {};
+  // 한 가지만 빠르게(mini0~3)의 막대도 16가지 유형처럼 두 쪽 막대로
+  const mk = /^mini(\d)$/.exec(r.kind), MX = mk && ((T.data && T.data.typeAxes) || [])[+mk[1]];
+  if (MX) R.sections = (R.sections || []).map(x => x.items ? { ...x, items: x.items.map(it => it.k === 'bar' ? { k: 'axis', title: '', left: MX.first + ' ' + MX.firstName, right: MX.secondName + ' ' + MX.second, value: it.value } : it) } : x);
   // 담임이 직접 적은 16가지 유형 (set -1): 문항으로 답한 게 아니라서 축마다 % 는 숨겨요 (앱 TestResults.swift 와 같게)
   if (r.kind === 'type16' && r.set === -1) {
     R.sections = (R.sections || []).map(x => x.items ? { ...x, items: x.items.filter(it => it.k !== 'axis') } : x).filter(x => x.type === 'note' || (x.items && x.items.length));
@@ -603,9 +617,12 @@ function vResult(){
   }
   return `<div class="stack fade-in" style="max-width:760px"><button class="btn small" id="backTests" style="justify-self:start">‹ 테스트 목록</button>
     <div class="today" style="grid-template-columns:1fr"><div><div class="eyebrow">${esc(H.small || R.title || '')}${who ? ' · ' + esc(who.name) : ''}</div><div class="w">${esc(H.big || R.nickname || '')}</div>${H.text ? `<div class="sub">${esc(H.text)}</div>` : ''}${H.foot ? `<div class="sub small" style="margin-top:6px">${esc(H.foot)}</div>` : ''}</div></div>
+    <div class="row">${r.set === -1 ? '' : '<button class="btn main" data-again>다시 하기 (새 문항)</button>'}${cardMine(r) ? `<button class="btn" data-card="${esc(r.kind)}">내 카드 보내기</button>` : ''}</div>
+    ${glanceHTML(r)}
+    ${same.length > 1 ? `<div class="box"><div class="eyebrow">지난 결과 · ${same.length}번 했어요</div><div class="pastl">${same.map(t => `<button class="${t.key === S.sub.result ? 'on' : ''}" data-past="${esc(t.key)}"${t.key === S.sub.result ? ' aria-current="true"' : ''}><span>${ymdDots(t.at)}</span><b>${esc(T.line(t.kind, t.scores, t.code) || '')}</b><small>${t.key === S.sub.result ? '지금 보는 결과' : '보기 ›'}</small></button>`).join('')}</div></div>` : ''}
     ${(R.sections || []).map(secHTML).join('')}
     ${cardMine(r) && !prev ? '<div class="dollrow"><img src="/maum/shop/doll.webp" alt=""><b class="unz" style="font-size:26px">새 카드가 생겼어요!</b></div>' : ''}
-    <div class="row">${cardMine(r) ? `<button class="btn main" data-card="${esc(r.kind)}">내 카드 보내기</button>` : ''}<button class="btn" id="again">다른 문항으로 다시 하기</button></div></div>`;
+    <div class="row">${cardMine(r) ? `<button class="btn main" data-card="${esc(r.kind)}">내 카드 보내기</button>` : ''}<button class="btn" data-again>다시 하기 (새 문항)</button></div></div>`;
 }
 function vMatch(m){
   const ms = t => ({ ...t, at: t.at * 1000 });
@@ -1268,7 +1285,7 @@ function vTypes(back){
 }
 function pairBars(codes){
   return AXES().map((ax, a) => { const n1 = codes.filter(c => c[a] === ax.first).length, n2 = codes.length - n1;
-    return `<div class="pbar"><div class="row small" style="justify-content:space-between"><b>${ax.first} ${esc(ax.firstName)} ${n1}</b><b>${n2} ${esc(ax.secondName)} ${ax.second}</b></div><div class="progress"><i style="width:${codes.length ? n1 / codes.length * 100 : 0}%"></i></div></div>`; }).join('');
+    return axis2('', ax.first + ' ' + ax.firstName, ax.secondName + ' ' + ax.second, codes.length ? n1 / codes.length * 100 : 50, [n1 + '명', n2 + '명']); }).join('');
 }
 /* 칸을 누르면: 네 칸이 다 차면 이 학기 결과로 저장 (이미 있으면 글자만 바꿔요). 덜 찬 것은 저장하지 않아요 */
 async function setAxis(who, a, l){
@@ -1600,18 +1617,19 @@ function bind(v){
     if ($('#addMember')) $('#addMember').onclick = addMember;
     document.querySelectorAll('[data-medit]').forEach(b => b.onclick = () => editMember(b.dataset.medit));
     if ($('#showMatch')) $('#showMatch').onclick = () => vMatch(members().find(m => m.key === S.sub.who));
-    document.querySelectorAll('[data-kind]').forEach(b => b.onclick = () => {
-      const who = S.sub.who || ''; const done = tests().find(t => t.kind === b.dataset.kind && (t.who || '') === who);
-      if (done && !confirm('지난 결과를 볼까요?\n[확인] 결과 보기 · [취소] 새 문항으로 다시 하기')) return startTest(b.dataset.kind);
-      if (done) { S.sub = { who: S.sub.who, result: done.key }; return render(); }
-      startTest(b.dataset.kind);
-    });
+    // 해 본 테스트를 누르면 가장 새 결과를 바로 열어요. 다시 하려면 [다시 하기] (2026-12-10 문쌤: 확인 · 취소로 고르는 것 싫음)
+    const openKind = k => { const who = S.sub.who || ''; const done = tests().find(t => t.kind === k && (t.who || '') === who);
+      if (done) { S.sub = { who: S.sub.who, result: done.key }; render(); scrollTo(0, 0); } else startTest(k); };
+    document.querySelectorAll('[data-kind]').forEach(b => { b.onclick = () => openKind(b.dataset.kind); b.onkeydown = e => { if ((e.key === 'Enter' || e.key === ' ') && e.target === b) { e.preventDefault(); openKind(b.dataset.kind); } }; });
+    document.querySelectorAll('[data-see]').forEach(b => b.onclick = e => { e.stopPropagation(); openKind(b.dataset.see); });
+    document.querySelectorAll('[data-redo]').forEach(b => b.onclick = e => { e.stopPropagation(); startTest(b.dataset.redo); });
+    document.querySelectorAll('[data-past]').forEach(b => b.onclick = () => { if (b.dataset.past === S.sub.result) return; S.sub = { who: S.sub.who, result: b.dataset.past }; render(); scrollTo(0, 0); });
     document.querySelectorAll('[data-a]').forEach(b => b.onclick = () => answer(+b.dataset.a));
     if ($('#qPrev')) $('#qPrev').onclick = () => { S.sub.run.i = Math.max(0, S.sub.run.i - 1); render(); };
     if ($('#qOut')) $('#qOut').onclick = () => { if (confirm('테스트를 그만둘까요? 답한 것은 저장되지 않아요.')) { S.sub = { who: S.sub.who }; render(); } };
     document.querySelectorAll('[data-map]').forEach(b => b.onclick = () => { const r = myTest(b.dataset.map); if (r) { S.sub = { result: r.key }; render(); scrollTo(0, 0); } else startTest(b.dataset.map); });
     if ($('#backTests')) $('#backTests').onclick = () => { S.sub = { who: S.sub.who }; render(); };
-    if ($('#again')) $('#again').onclick = () => { const r = S.col.tests[S.sub.result]; S.sub = { who: r.who || null }; startTest(r.kind); };
+    document.querySelectorAll('[data-again]').forEach(b => b.onclick = () => { const r = S.col.tests[S.sub.result]; S.sub = { who: r.who || null }; startTest(r.kind); });
   }
   if (v === 'dex') {
     if ($('#dexBack')) $('#dexBack').onclick = () => { S.sub = {}; render(); };
@@ -1757,6 +1775,9 @@ function demo(){
   [4, 5, 3, 2, 4, 4].forEach((m, i) => { const d = new Date(); d.setDate(d.getDate() - (6 - i)); put0('checkins', 'c' + i, { day: dayStart(d) / 1000, at: d / 1000, mood: m, reasons: ['아이'], good: '산책을 했다', lineKind: 'good' }); });
   put0('found', 'f1', { no: 3, who: '그 사람', at: now, story: '', report: [] });
   put0('tests', 't1', { kind: 'temper', scores: [72, 38, 81, 55], code: '', at: now, who: '', set: 0 });
+  put0('tests', 't1b', { kind: 'temper', scores: [60, 52, 70, 48], code: '', at: now - 40 * 86400, who: '', set: 1 });
+  put0('tests', 't4', { kind: 'character', scores: [44, 90, 61], code: '', at: now - 3600, who: '', set: 0 });
+  put0('tests', 't5', { kind: 'mini0', scores: [38], code: 'I', at: now - 7200, who: '', set: 0 });
   put0('tests', 't2', { kind: 'type16', scores: [40, 30, 35, 62], code: 'INFJ', at: now, who: '', set: 0 });
   put0('members', 'm1', { name: '첫째', role: 'child', avatar: '', order: 1, at: now });
   put0('tests', 't3', { kind: 'temper', scores: [85, 30, 60, 40], code: '', at: now, who: 'm1', set: 0 });
