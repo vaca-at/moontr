@@ -1,4 +1,4 @@
-import { maum, Quota } from "./maum.js";   // 🌿 마음한편 AI 한편이 (POST /maum)
+import { maum, tstat, Quota } from "./maum.js";   // 🌿 마음한편 AI 한편이 (POST /maum)
 import { ai2027 } from "./ai2027.js";      // 📝 2027ai 연수 AI 총평 · 워드 클라우드 핵심 낱말 (POST /ai2027, 로그인 없음 · IP 마다 하루 횟수)
 export { Quota };
 /* 🔑 moontr 로그인 다리 (moon-d528d · 먼저 플래너 · 교무실 타이쿤 아이폰 앱의 카카오 로그인)
@@ -60,9 +60,11 @@ export default {
   async fetch(req, env) {
     if (req.method === "OPTIONS") return new Response(null, { headers: cors(req) });
     const url = new URL(req.url);
-    if (req.method !== "POST" || !["/kakao", "/merge", "/maum", "/maum/stats", "/ai2027"].includes(url.pathname)) return json(req, { error: "없는 주소예요" }, 404);
+    if (req.method !== "POST" || !["/kakao", "/merge", "/maum", "/maum/stats", "/maum/tstat", "/ai2027"].includes(url.pathname)) return json(req, { error: "없는 주소예요" }, 404);
     // 📝 2027ai 연수 AI 총평: 닉네임만 쓰는 연수라 로그인 표 없이, ai2027.js 가 IP 마다 하루 횟수로 막아요
     if (url.pathname === "/ai2027") return ai2027(req, env, json);
+    // 📊 마음한편 검사 숫자 (2026-12-10): 시작 · 끝 · 그만둔 문항 번호만 세요. 로그인 없이 (손님도 세요), 누구인지 · 답은 받지 않아요
+    if (url.pathname === "/maum/tstat") return tstat(req, env, json);
     /* 📊 POST /maum/stats { idToken } — 마음한편 관리자 숫자 (moontr.site/maum/#admin). 관리자 구글 계정만.
        AI 마음 티쳐 날마다 횟수 · 쓴 사람 수 · 위험한 말 횟수 + 다른 기기와 맞춘 계정 수(Firestore maum_users 아래 칸 수). 기록 내용은 읽지 않아요 */
     if (url.pathname === "/maum/stats") {

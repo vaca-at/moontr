@@ -15,7 +15,7 @@ import { DurableObject } from 'cloudflare:workers';
 
 const MODEL = 'claude-opus-5-5';
 // ask · talk(물어보기 · 이야기)는 2026-11-25 앱 · 웹에서 뺐어요. 예전 앱(1.0.1 까지)이 아직 부르니 남겨 두되 횟수를 줄였어요 — 모두 새 앱으로 바뀌면 지워요
-const LIMIT = { today: 12, review: 6, translate: 25, ask: 8, talk: 15, ring: 25, report_read: 12, report_explain: 12, class_read: 10 };
+const LIMIT = { today: 12, review: 6, translate: 25, ask: 8, talk: 15, ring: 25, report_read: 12, report_explain: 12, class_read: 10, result: 20 };
 const clean = (s, n) => String(s ?? '').replace(/[\u0000-\u0008\u000b-\u001f]/g, '').trim().slice(0, n);
 // 위험한 말 (앱 Safety.swift 와 같게, 띄어쓰기를 빼고 찾아요)
 const RISK = ['죽고싶', '죽어버리', '죽을래', '죽고말', '죽는게나', '죽으면편', '자살', '자해', '사라지고싶', '없어지고싶', '살기싫', '살고싶지않',
@@ -28,6 +28,15 @@ const MODE = {
   parent: '아이를 키우는 부모예요. 지친 마음을 먼저 알아주고, 아이를 이해하는 시선을 함께 건네요. 부모를 탓하지 않아요.',
   worker: '일하는 어른이에요. 일 · 동료 · 상사 이야기에 맞춰 존중하는 말투로, 바로 해 볼 수 있는 작은 것 하나를 권해요.',
   teacher: '학교 선생님이에요. 학생 · 동료 교사 · 학부모 이야기에 맞춰, 선생님의 수고를 먼저 알아줘요.',
+};
+
+// 이야기 답의 말투 · 길이 (2026-12-10 문쌤: 모드마다 다르게, 기본은 3~4문장으로 짧게)
+const STYLE = {
+  all: '3~4문장(200자 안). 담백한 존댓말.',
+  student: '2~3문장(150자 안). 쉬운 낱말, 친근한 존댓말. 공부 · 친구 · 가족 장면으로 예를 들어.',
+  parent: '3~4문장(220자 안). 부모의 마음을 먼저 한 줄 알아주고, 집에서 아이와 해 볼 것 하나로 끝내.',
+  worker: '3문장 안(180자 안). 핵심부터 말하고, 일터에서 바로 해 볼 것 하나.',
+  teacher: '3~4문장(220자 안). 교실 · 학생 지도에 바로 쓸 수 있는 것 하나. 선생님을 가르치려 들지 마.',
 };
 
 // 모든 요청이 함께 쓰는 지시문 (캐시해서 비용 · 시간을 줄여요)
@@ -152,7 +161,20 @@ tryThis: 해 볼 것 — F처럼 써. ${t}의 마음을 먼저 받아 주는 따
       const hist = (Array.isArray(body.history) ? body.history : []).slice(-6).map((h) => `${h.me ? '나' : 'AI 마음 티쳐'}: ${clean(h.t, 400)}`).join('\n');
       const p = await ask(Reply, task === 'ask'
         ? `[물음]\n${text}\n\n마음에 대한 물음에 4~6문장(300자 안)으로 답해 줘. 쉬운 말로, 왜 그런지 한두 문장 + 해 볼 것 두 가지(하나는 몸 활동).`
-        : `${hist ? `[지금까지 이야기]\n${hist}\n\n` : ''}[나]\n${text}\n\n잘 들어 주는 친구처럼 2~4문장(200자 안)으로 답해. 먼저 마음을 알아주고, 필요하면 부드러운 질문 하나로 끝내. 해결책을 서두르지 마.`, 1200);
+        : `${hist ? `[지금까지 이야기]\n${hist}\n\n` : ''}[나]\n${text}\n\n잘 들어 주는 친구처럼 답해. 길이 · 말투: ${STYLE[body.mode] || STYLE.all} 먼저 마음을 알아주고, 필요하면 부드러운 질문 하나로 끝내. 해결책을 서두르지 마.`, 1200);
+      return p ? json(req, { crisis: p.crisis, reply: clean(p.reply, 500) }) : json(req, { error: '답을 만들지 못했어요' }, 502);
+    }
+    if (task === 'result') {
+      // 이 결과 더 물어보기: ctx = 앱 · 웹이 만든 결과 요약 (검사 이름 · 관계 · 결과 · 점수, 이름은 없어요)
+      if (text.length < 2) return json(req, { error: '궁금한 것을 적어 주세요' }, 400);
+      const ctx = clean(body.ctx, 1200);
+      if (!ctx) return json(req, { error: '결과를 찾지 못했어요' }, 400);
+      const hist = (Array.isArray(body.history) ? body.history : []).slice(-6).map((h) => `${h.me ? '나' : 'AI 마음 티쳐'}: ${clean(h.t, 400)}`).join('\n');
+      const st = STYLE[body.mode] || STYLE.all;
+      const p = await ask(Reply, `[마음한편 테스트 결과 · 이 결과를 바탕으로만 답해]\n${ctx}\n\n${hist ? `[지금까지 이야기]\n${hist}\n\n` : ''}[물음]\n${text}\n\n위 결과를 바탕으로 물음에 답해. 길이 · 말투: ${st}
+- 결과에 있는 점수 · 이름을 근거로 짚어 줘. 결과에 없는 것을 지어내지 마.
+- 이 테스트는 표준화된 심리검사가 아니야. 진단 · 병명 · 단정('너는 ~한 사람이야')을 하지 말고 '~한 편일 수 있어요'로.
+- [누구]가 '나'가 아니면 그 사람을 이해하고 대하는 법에 맞춰 답해.`, 1200);
       return p ? json(req, { crisis: p.crisis, reply: clean(p.reply, 500) }) : json(req, { error: '답을 만들지 못했어요' }, 502);
     }
     if (task === 'report_read') {
@@ -224,6 +246,18 @@ ask: 검사한 선생님 · 기관에 물어보면 좋을 질문 2~3개.`, 2500,
     return json(req, { error: '잠시 뒤에 다시 해 주세요' }, 500);
   }
   return json(req, { error: '없는 할 일이에요' }, 400);
+}
+
+/** 📊 POST /maum/tstat { kind, ev: start | done | quit, q: 그만둔 문항 번호 } — 검사 숫자만 세요 (2026-12-10)
+ *  로그인 없이 받아요. 누구인지 · 답 · 결과는 받지도 남기지도 않아요. Quota 의 's:날짜:t|검사|start' 처럼 날마다 숫자로만 */
+export async function tstat(req, env, json) {
+  const b = await req.json().catch(() => ({}));
+  const kind = String(b.kind || ''), ev = String(b.ev || ''), q = Math.max(0, Math.min(99, b.q | 0));
+  if (!/^[A-Za-z0-9_-]{2,40}$/.test(kind) || !['start', 'done', 'quit'].includes(ev)) return json(req, { error: '잘못된 값' }, 400);
+  const Q = env.QUOTA.get(env.QUOTA.idFromName('maum'));
+  await Q.fetch(`https://q/mark?k=${encodeURIComponent(`t|${kind}|${ev}`)}`);
+  if (ev === 'quit' && q) await Q.fetch(`https://q/mark?k=${encodeURIComponent(`t|${kind}|q${q}`)}`);
+  return json(req, { ok: true });
 }
 
 /** 하루 횟수 세기 (한국 날짜 기준) + 관리자 숫자

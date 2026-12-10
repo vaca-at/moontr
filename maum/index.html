@@ -11,7 +11,7 @@
 <link rel="icon" href="/admin/app-maum.jpg?v=3">
 <link rel="manifest" href="/maum/manifest.webmanifest">
 <meta name="theme-color" content="#FFFFFF">
-<link rel="stylesheet" href="/maum/app.css?v=5">
+<link rel="stylesheet" href="/maum/app.css?v=6">
 <style>
 /* ============================================================
    🌿 마음한편 웹 (moontr.site/maum) — 2026-11-25
@@ -215,6 +215,7 @@ function render(){
       <tr><th>날짜</th>${TASKS.map(([, n]) => `<th>${n}</th>`).join('')}<th>합</th><th>쓴 사람</th><th>처음</th><th>위험한 말</th></tr>
       ${days.slice().reverse().map(d => { const o = D[d] || {}; return `<tr><td>${d.slice(5).replace('-', '.')}</td>${TASKS.map(([k]) => `<td>${o[k] || ''}</td>`).join('')}<td><b>${sumTasks(d) || ''}</b></td><td>${o.users || ''}</td><td>${o.new || ''}</td><td class="${o.crisis ? 'c' : ''}">${o.crisis || ''}</td></tr>`; }).join('')}
     </table></div></div>
+    ${testStats(D)}
     <div class="card"><h2>바로가기</h2><div class="row">
       <a class="btn" href="https://appstoreconnect.apple.com/apps/6838529122/distribution" target="_blank" rel="noopener">App Store Connect ↗</a>
       <a class="btn" href="https://apps.apple.com/kr/app/id6838529122" target="_blank" rel="noopener">앱스토어 페이지 ↗</a>
@@ -223,6 +224,18 @@ function render(){
       <a class="btn" href="/maum/privacy.html" target="_blank">개인정보 처리방침 ↗</a></div>
       <p class="note">마음 기록 · AI 와 나눈 글은 약속대로 관리자도 보지 않아요. 여기에는 숫자만 모여요. 앱스토어 다운로드 수는 관리자 허브 홈의 스토어 앱 칸에서 봐요.</p></div>`;
   $('bRe').onclick = loadStats; $('bOut').onclick = () => { data = null; firebase.auth().signOut(); };
+}
+/* 📊 검사별 숫자 (2026-12-10): 최근 30일 시작 · 끝낸 수 · 그만둔 문항 번호. 서버 키 모양 't|검사|start' · 't|검사|done' · 't|검사|quit' · 't|검사|q7' */
+function testStats(D){
+  const days = [...Array(30)].map((_, i) => kday(i)), K = {};
+  for (const d of days) for (const [k, v] of Object.entries(D[d] || {})) { const m = /^t\|(.+)\|(start|done|quit|q\d+)$/.exec(k); if (!m) continue; const o = K[m[1]] = K[m[1]] || { start: 0, done: 0, quit: 0, q: {} }; if (m[2][0] === 'q' && m[2] !== 'quit') o.q[+m[2].slice(1)] = (o.q[+m[2].slice(1)] || 0) + v; else o[m[2]] += v; }
+  const name = k => { try { return (window.MaumTests && MaumTests.title(k)) || k; } catch { return k; } };
+  const rows = Object.entries(K).sort((a, b) => b[1].start - a[1].start);
+  return `<div class="card"><h2>검사별 숫자 · 최근 30일</h2>${rows.length ? `<div class="tbl"><table>
+      <tr><th>검사</th><th>시작</th><th>끝냄</th><th>끝낸 비율</th><th>나가기</th><th>그만둔 문항 (번호 · 횟수)</th></tr>
+      ${rows.map(([k, o]) => `<tr><td style="text-align:left">${esc(name(k))}</td><td>${o.start}</td><td>${o.done}</td><td>${o.start ? Math.round(o.done / o.start * 100) + '%' : ''}</td><td>${o.quit || ''}</td><td style="text-align:left">${Object.entries(o.q).sort((a, b) => a[0] - b[0]).map(([n, v]) => `${n}번 ${v}`).join(' · ')}</td></tr>`).join('')}
+    </table></div>` : '<p class="note">아직 모인 숫자가 없어요. (12월 10일부터 세요)</p>'}
+    <p class="note">숫자만 세요: 시작 · 끝냄 · [나가기]로 그만둔 문항 번호. 누가 했는지 · 답 · 결과는 모으지 않아요. 창을 그냥 닫은 것은 '시작 − 끝냄 − 나가기'로 짐작해요.</p></div>`;
 }
 if (ADMIN_MODE) { document.body.classList.add('adm'); render(); fbInit().catch(e => { setMsg(e.message, true); render(); }); }
 </script>
@@ -235,7 +248,7 @@ if (ADMIN_MODE) { document.body.classList.add('adm'); render(); fbInit().catch(e
 <script src="/maum/cards2.js?v=2"></script>
 <script src="/maum/cards.js?v=4"></script>
 <script src="/maum/art.js?v=1"></script>
-<script src="/maum/app.js?v=9"></script>
+<script src="/maum/app.js?v=10"></script>
 <script>
   // 로그인한 화면에서는 소개 · 아래 약관 줄을 숨겨요 (약관은 내 계정에 있어요)
   new MutationObserver(() => { document.getElementById('footWrap').hidden = document.body.classList.contains('app-on'); }).observe(document.body, { attributes: true, attributeFilter: ['class'] });
