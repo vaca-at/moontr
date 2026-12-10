@@ -9,6 +9,7 @@
 //   railChat      : 교동이레일 💬 AI 와 이야기 (2026-12-09 문쌤: 제미나이에 써서 캡쳐해 옮길 필요 없게). 말 속 할 일은 연구소 책상 '아직 안 한 일'에 바로
 //   gtPlan        : 해외연수 관리자 [AI로 요약 · 동선 새로 만들기] — 날짜별 요약 · 장소 날짜 · 차 동선 → gt_settings/ai (2026-12-10)
 //   gtAsk         : 진선 50주년 해외연수(jinseon50th.com/gt) '물어보기'. 화면에 공개된 일정 · 숙소 · 날씨 · 환율 · 공지만 보고 답해요 (2026-12-10 문쌤)
+//   tyLivePush    : 교무실 타이쿤 아이폰 다이나믹 아일랜드를 서버가 켜고 · 바꾸고 · 끄기 (10분마다, tylive.js · APNs 키가 있어야 움직여요, 2026-12-11)
 //   readScreen    : 교동이레일 '화면 찍어 연구소로' 사진을 바로 읽어 레일 1번에 글로 (2026-12-09 문쌤). 카드는 만들지 않고 ailab_captures/{번호}.read 에만 적어요
 //
 // 방 목록(rooms.js)은 배포할 때 ../../ailab/rooms.js 에서 자동으로 복사돼요 (copy-rooms.mjs).
@@ -23,6 +24,7 @@ import { getStorage } from 'firebase-admin/storage';
 import Anthropic from '@anthropic-ai/sdk';
 import sharp from 'sharp';
 import { ROOMS } from './rooms.js';
+export { tyLivePush } from './tylive.js';   // 🏝 교무실 타이쿤 다이나믹 아일랜드
 
 initializeApp();
 const db = getFirestore();

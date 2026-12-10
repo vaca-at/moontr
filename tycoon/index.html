@@ -7467,18 +7467,21 @@ if (APP){
 }
 // 홈 화면 위젯(안드로이드 앱)에 넘길 글: 요일별 시간표 · 할 일 · 학교 일정. 위젯이 1분마다 지금 · 다음을 스스로 계산해요
 const TYP = () => NATIVE && window.Capacitor.Plugins && window.Capacitor.Plugins.Tycoon;
-function widgetData(){ return asMe(widgetData0); }   // 위젯은 늘 내 시간표로 (🧒 우리 반 모드여도)
-function widgetData0(){
+function widgetData(str){ return asMe(() => widgetData0(str)); }   // 위젯은 늘 내 시간표로 (🧒 우리 반 모드여도) · str = 출퇴근 시각을 늘 "08:10" 글자로 (서버에 두는 아이폰 위젯 글)
+// 🏝 다이나믹 아일랜드 시간 (아이폰 앱 1.1.5, ☰ 앱 설정): on 켜기 · pre 출근 몇 분 전부터 · hrs 몇 시간 (아래 파이어베이스 부분이 data/live 에서 읽어 넣어요)
+window.tyLive = window.tyLive || { on:true, pre:60, hrs:8 };
+function widgetData0(str){
   const days = {};
   // (2026-10-28) todayRows 는 makeStructs 안에만 있어서 여기서 부르면 오류 → 위젯에 글이 하나도 안 가던 것 고침. BELL · slotRoom 으로 바로 만들어요
   for (let d = 1; d <= 5; d++) days[d] = BELL.map(([p, a, b]) => ({ p, a, b, r:slotRoom(d, p) })).map(r => ({ p:r.p, a:r.a, b:r.b, r:r.r === "lunch" ? "점심" : r.r ? NAME(r.r) : "", hr:!!(HR && r.r === HR) }));
-  const E = dayEdge(), IOS = window.Capacitor?.getPlatform?.() === "ios";
+  const E = dayEdge(), IOS = str || window.Capacitor?.getPlatform?.() === "ios";
   const hhmm = m => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(Math.round(m % 60)).padStart(2, "0")}`;
   // 출퇴근 시각: 안드로이드 위젯은 숫자(분), 아이폰 위젯은 "08:10" 글자로 읽어요 (2026-11-15: 아이폰에 숫자를 보내 위젯이 '앱을 한 번 열어 주세요'로만 보이던 것 고침)
   // 비담임은 조회에 안 가니 '첫 종'이 아니라 내가 적은 출근 시각을 그대로 (2026-12-04 문쌤: 아침에 '2교시 N분 뒤 시작'이 아니라 출근 시각 기준으로)
   const inM = HR ? E.i : mm(IN_T);
   return { v:1, me:ME || "", hr:HR || "", inT:IOS ? hhmm(inM) : inM, outT:IOS ? hhmm(E.o) : E.o, days, todos:[...(window.snTodo?.() ? [{ t:window.snTodo(), d:false }] : []), ...TODOS.slice(0, 8).map(x => ({ t:x.t, d:!!x.d }))].slice(0, 8), events:WEV.slice().sort((a, b) => a.d.localeCompare(b.d)),
-    memos:NOTES.filter(n => n.pin && !n.deleted).sort((a, b) => (a.order || 0) - (b.order || 0)).slice(0, 3).map(n => ({ title:(n.title || "").slice(0, 40), t:(n.t || "").slice(0, 400) })) };   // 📌 고정 메모 위젯 (2026-11-22, 안드로이드 1.1)
+    memos:NOTES.filter(n => n.pin && !n.deleted).sort((a, b) => (a.order || 0) - (b.order || 0)).slice(0, 3).map(n => ({ title:(n.title || "").slice(0, 40), t:(n.t || "").slice(0, 400) })),   // 📌 고정 메모 위젯 (2026-11-22, 안드로이드 1.1)
+    live:{ on:window.tyLive.on !== false, pre:+window.tyLive.pre || 0, hrs:+window.tyLive.hrs || 8 } };   // 🏝 아이폰 1.1.5 (예전 앱은 이 칸을 그냥 넘겨요)
 }
 let wKey = "";
 function pushWidgets(){
@@ -7750,6 +7753,36 @@ setInterval(async () => {
   } catch (e) {}
 }, 20000);
 const deskRef = () => doc(db, "desk_users", deskId);
+// 📱 아이폰 위젯이 앱을 열지 않아도 새 자료를 받게 (1.1.5): 위젯 글 한 장을 data/widget 에 { j:글, at:시각 } 으로 저장해요.
+//    아이폰 앱을 쓰는 선생님만 (웹에서 할 일을 고쳐도 위젯에 가요). 다이나믹 아일랜드 서버 알림(tyLivePush)도 이 한 장을 읽어요
+//    + 앱 안에서는 위젯이 서버에 들어갈 로그인 열쇠를 아이폰 앱에 건네요 (Tycoon.setAuth, 열쇠는 화면 · 기록에 남기지 않아요)
+let wSnapKey = "", authKey = "";
+async function iosSync(){
+  try {
+    const PL = TYP();
+    if (PL && PL.setAuth && PLAT === "ios"){
+      const ok = user && !isGuest() && !demo && deskId && user.refreshToken;
+      const k = ok ? `${user.uid}|${deskId}|${user.refreshToken}` : "";
+      if (k !== authKey){ authKey = k; PL.setAuth(ok ? { rt:user.refreshToken, uid:user.uid, desk:deskId, key:firebaseConfig.apiKey } : {}).catch(() => {}); }
+    }
+    if (!user || isGuest() || !deskId || demo || loadFailed || !cfg || typeof window.widgetData !== "function") return;
+    if (PLAT !== "ios" && !((me && me.plat) || []).includes("ios")) return;
+    const j = JSON.stringify(window.widgetData(true)); if (j === wSnapKey) return;
+    await setDoc(doc(db, "desk_users", deskId, "data", "widget"), { j, at:Date.now() }); wSnapKey = j;
+  } catch (e) {}
+}
+setInterval(iosSync, 20000);
+// 🏝 다이나믹 아일랜드 시간 읽기 · 저장 (data/live = { on, pre, hrs })
+const LIVE_KEY = "desk-live";
+function setLive(v){ window.tyLive = { on:v.on !== false, pre:[0, 30, 60, 90, 120].includes(+v.pre) ? +v.pre : 60, hrs:Math.min(8, Math.max(1, +v.hrs || 8)) }; try { localStorage.setItem(LIVE_KEY, JSON.stringify(window.tyLive)); } catch (e) {} }
+setLive(lsJ(LIVE_KEY, {}));
+async function loadLive(){ if (!deskId || demo || isGuest()) return; try { const s = await getDoc(doc(db, "desk_users", deskId, "data", "live")); if (s.exists()) setLive(s.data()); } catch (e) {} }
+async function saveLive(v){
+  setLive(v); try { window.pushWidgets?.(); } catch (e) {}   // 아이폰에 바로 (잠금 화면 판도 바로 다시 따져요)
+  if (!deskId || demo || isGuest()) return;
+  try { await setDoc(doc(db, "desk_users", deskId, "data", "live"), { ...window.tyLive, at:Date.now() }); } catch (e) {}
+  iosSync();
+}
 
 /* ---------- 앱 안 브라우저(카카오톡 · 네이버 · 인스타 …)에서는 구글 로그인이 막혀요 ---------- */
 const UA = navigator.userAgent;
@@ -7864,11 +7897,12 @@ onAuthStateChanged(auth, async u => {
   if (ADMIN_PAGE){ renderAdmin(); return; }
   // 구글 · 카카오가 아닌 로그인(이메일 등)은 쓰지 않아요 → 로그아웃하고 로그인 화면으로
   if (u && !kindsOf(u).length){ await signOut(auth); return; }
-  if (!u){ closeDesk(); if (NATIVE) FA()?.signOut().catch(() => {}); if (lsJ(GUEST_ON, 0) && !NATIVE) return startGuest(); if (!demo) show("shLogin"); window.bootDone?.(); return; }   // 앱: 휴대폰 구글 로그인도 풀어서 다음에 계정을 다시 고르게 · 손님으로 쓰던 기기면 바로 손님 책상
+  if (!u){ closeDesk(); iosSync(); if (NATIVE) FA()?.signOut().catch(() => {}); if (lsJ(GUEST_ON, 0) && !NATIVE) return startGuest(); if (!demo) show("shLogin"); window.bootDone?.(); return; }   // 앱: 휴대폰 구글 로그인도 풀어서 다음에 계정을 다시 고르게 · 손님으로 쓰던 기기면 바로 손님 책상
   await openDesk();
   const moved = await migrateGuest().catch(() => false); try { localStorage.removeItem(GUEST_ON); } catch (e) {}
   if (moved){ await openDesk(); $("saved").textContent = "로그인 없이 쓰던 시간표 · 할 일 · 메모를 이 계정으로 옮겼어요 ✓"; }
   window.bootDone?.();   // 📱 앱 로딩 화면 닫기
+  iosSync();   // 📱 아이폰 위젯에 로그인 열쇠 · 위젯 글 (1.1.5)
   // 로그인한 뒤 아직 시간표를 안 넣었으면: 내 설정 넣기(단계별) 또는 계속 둘러보기 (이번 접속에 한 번만)
   let asked = false; try { asked = sessionStorage.getItem("desk-start-asked") === "1"; } catch (e) {}
   if (APP && !cfg && !loadFailed && !asked){ try { sessionStorage.setItem("desk-start-asked", "1"); } catch (e) {} show("shStart"); }
@@ -8021,9 +8055,19 @@ function openEnv(){
 // 📱 앱 설정: 위젯 · 잠금 화면 안내
 function openAppSet(){
   apCur = openAppSet; $("apTitle").textContent = "📱 앱 설정";
-  $("apBody").innerHTML = `
+  // 예전 아이폰 앱(1.1.4 까지)은 이 설정을 몰라서 예전 안내를 보여요: 앱 부품 목록에 Tycoon 이 있는데 setAuth 가 없으면 예전 앱
+  const th = (window.Capacitor?.PluginHeaders || []).find(h => h.name === "Tycoon"), L = window.tyLive;
+  const IOS = window.Capacitor?.getPlatform?.() === "ios" && !(th && !(th.methods || []).some(m => m.name === "setAuth"));
+  const chip = (attr, v, on, t) => `<button type="button" class="btn ${on ? "on" : ""}" ${attr}="${v}" aria-pressed="${on}">${t}</button>`;
+  const preT = m => m ? `출근 ${m}분 전` : "출근 시각";
+  $("apBody").innerHTML = (IOS ? `
+    <div class="ap-sec">🏝 다이나믹 아일랜드 시간</div>
+    <div class="ap-pal">${chip("data-lvon", L.on ? 0 : 1, L.on, `🏝 ${L.on ? "켜짐" : "꺼짐"}`)}</div>
+    ${L.on ? `<div class="ap-pal"><span class="note" style="margin:0;min-width:56px">시작</span>${[0, 30, 60, 90, 120].map(m => chip("data-lvpre", m, L.pre === m, m ? `${m}분 전` : "출근 때")).join("")}</div>
+    <div class="ap-pal"><span class="note" style="margin:0;min-width:56px">얼마나</span>${[1, 2, 3, 4, 5, 6, 7, 8].map(h => chip("data-lvhrs", h, L.hrs === h, `${h}시간`)).join("")}</div>` : ""}
+    <p class="note" style="margin:4px 0 10px">${L.on ? `수업이 있는 날 <b>${preT(L.pre)}부터 ${L.hrs}시간</b> 동안 잠금 화면 · 다이나믹 아일랜드에 <b>지금 · 다음 수업과 남은 시간</b>이 떠요. 주말 · 방학 · 수업 없는 날은 안 떠요. 아이폰 규칙상 8시간까지예요.` : "잠금 화면 · 다이나믹 아일랜드에 띄우지 않아요."}</p>` : `
     <div class="ap-sec">🔒 잠금 화면</div>
-    <p class="note" style="margin:4px 0 10px">출근 30분 전부터 퇴근까지, 잠금 화면 아래에 <b>지금 · 다음 수업과 남은 시간</b>이 떠요. 앱을 아침에 한 번 열면 켜져요. 끄려면 아이폰 <b>설정 › 교무실 타이쿤 › 실시간 현황</b>.</p>
+    <p class="note" style="margin:4px 0 10px">출근 30분 전부터 퇴근까지, 잠금 화면 아래에 <b>지금 · 다음 수업과 남은 시간</b>이 떠요. 앱을 아침에 한 번 열면 켜져요. 끄려면 아이폰 <b>설정 › 교무실 타이쿤 › 실시간 현황</b>.</p>`) + `
     <div class="ap-sec">🧩 홈 화면 위젯</div>
     <p class="note" style="margin:4px 0 10px">홈 화면 빈 곳을 꾹 → 왼쪽 위 <b>편집 › 위젯 추가</b> → '교무실 타이쿤'. 작게(지금 ↔ 오늘, 모서리 점을 누르면 바뀌어요) · 중간 · 크게 · 아이패드 아주 크게.</p>
     <div class="ap-sec">⌨ 바로 가기</div>
@@ -8033,6 +8077,11 @@ function openAppSet(){
 }
 let apCur = () => openHub();   // ☰ 창이 지금 그리는 것 (색 · 다크를 바꾸면 그 창을 다시 그려요)
 $("apBody").addEventListener("click", e => {
+  // 🏝 다이나믹 아일랜드 시간 (앱 설정)
+  const lv = e.target.closest("[data-lvon],[data-lvpre],[data-lvhrs]");
+  if (lv){ const L = { ...window.tyLive };
+    if (lv.dataset.lvon !== undefined) L.on = lv.dataset.lvon === "1"; if (lv.dataset.lvpre !== undefined) L.pre = +lv.dataset.lvpre; if (lv.dataset.lvhrs !== undefined) L.hrs = +lv.dataset.lvhrs;
+    saveLive(L); apCur(); return; }
   const vm = e.target.closest("[data-vmode]"); if (vm){ setMode(vm.dataset.vmode); apCur(); return; }
   const tk = e.target.closest("[data-talk]"); if (tk){ try { localStorage.setItem("desk-talk", talkOn() ? "0" : "1"); } catch (e2) {} talkShow(true); apCur(); return; }
   const mp = e.target.closest("[data-mpin]"); if (mp){ const i = +mp.dataset.mpin; setOrder(null, SPIN.includes(i) ? SPIN.filter(x => x !== i) : [...SPIN, i]); window.DESK.onLook?.(); apCur(); return; }
@@ -8092,6 +8141,7 @@ async function openDesk(){
   setBrand(me.tag || (me.name ? tagOf(me.name) : ""));
   try { const m = await getDoc(doc(db, "desk_users", deskId, "data", "main")); cfg = m.exists() ? m.data() : null; } catch (e) { cfg = null; }
   // 아직 시간표를 저장하지 않은 선생님: 예시(김쌤) 대신 빈 시간표 + '등록된 시간표가 없어요' 안내 (종 시간만 고등학교 예시로 하루가 흘러가요)
+  loadLive();   // 🏝 다이나믹 아일랜드 시간 (기다리지 않아요)
   if (cfg) useConfig(); else { window.DESK.applyConfig({ empty:true, name:"", level:"high", grades:3, classes:10, hr:"", bell:bellOf("high"), week:{} }); window.DESK.setDayTT({}); window.DESK.setHrDayTT({}); renderSched({}); $("whoName").textContent = "아직 등록된 시간표가 없어요"; }
   guide();
   if (!isGuest()) dropEmail();   // 예전 이메일 찾기 문서 지우기
