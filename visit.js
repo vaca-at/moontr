@@ -21,7 +21,9 @@ import { getFirestore, doc, getDoc, setDoc, increment, runTransaction } from "ht
 
 const q = new URL(import.meta.url).searchParams;
 const APP = (q.get('app') || '').toLowerCase().replace(/[^a-z0-9_-]/g, '');
-if (APP) start().catch(() => {});
+// 내 맥에서 시험할 때(localhost · 파일 · 헤드리스 화면 찍기)는 세지 않아요 (2026-12-10: 시험 화면이 방문 수를 늘렸어요)
+const TEST = /^(localhost|127\.|0\.0\.0\.0|\[::1\])/.test(location.hostname) || location.protocol === 'file:' || /HeadlessChrome/.test(navigator.userAgent) || navigator.webdriver;
+if (APP && !TEST) start().catch(() => {});
 
 async function start(){
   const app = initializeApp({
