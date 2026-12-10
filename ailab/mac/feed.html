@@ -31,7 +31,7 @@
 //      연수 자료함(kit) · 15일 일정(upcoming) · 최근 자료(recent) · 방별 수(rooms), 사장실 할 일 · 메모(desk), 사용량 14일(usage)
 //  - 🕹 교무실 타이쿤(같은 관리자 구글 계정의 책상): data/rail(시간표 요약, 타이쿤이 저장) · data/main(일정 · 디데이) · days/오늘(할 일) → ty
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
-import { getAuth, onAuthStateChanged, signOut } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
+import { getAuth, onAuthStateChanged, signOut, GoogleAuthProvider, signInWithPopup } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
 import { getFirestore, doc, onSnapshot, getDoc, collection, query, orderBy, limit, runTransaction, setDoc, deleteDoc, deleteField, serverTimestamp, arrayUnion, arrayRemove } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 import { firebaseConfig } from '../firebase-config.js';
 import { ROOMS } from '../rooms.js';
@@ -325,6 +325,17 @@ window.screenRead = async ({ id } = {}) => {
   try { const { getFunctions, httpsCallable } = await import('https://www.gstatic.com/firebasejs/10.12.2/firebase-functions.js'); await httpsCallable(getFunctions(app, 'asia-northeast3'), 'readScreen', { timeout: 180000 })({ captureId: String(id) }); FAIL.delete(id); }
   catch (e) { FAIL.add(id); post({ t: 'log', m: '화면 읽기 ' + (e.code || e.message) }); }
   ASK.delete(id); screens();
+};
+// 🔑 교동이레일 설정 맨 위 [연구소 로그인] (2026-12-10 문쌤: 아침마다 연구소 창을 켜서 로그인하기 번거로움)
+//    연구소 창을 열지 않고, 여기서 바로 구글 계정 고르는 작은 창만 띄워요. 관리자가 아닌 계정이면 바로 로그아웃
+window.labLogin = async () => {
+  try {
+    if (auth.currentUser && isAdmin(auth.currentUser.email)) return { ok: true, already: true };
+    const p = new GoogleAuthProvider(); p.setCustomParameters({ prompt: 'select_account' });
+    const r = await signInWithPopup(auth, p);
+    if (!isAdmin(r.user.email)) { await signOut(auth).catch(() => {}); return { ok: false, m: '관리자 구글 계정으로 골라 주세요' }; }
+    return { ok: true };
+  } catch (e) { return { ok: false, m: e.code === 'auth/popup-closed-by-user' || e.code === 'auth/cancelled-popup-request' ? '로그인 창을 닫았어요' : String(e.code || e.message || '로그인하지 못했어요').slice(0, 80) }; }
 };
 // 💬 레일 AI 와 이야기 (2026-12-09): 나눈 말을 보내면 답 · 책상에 넣은 할 일 · 체크한 일을 돌려줘요. 답은 { ok, reply, added, done, m }
 window.railChat = async ({ msgs } = {}) => {
