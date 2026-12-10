@@ -375,6 +375,11 @@
     button.sstep { cursor:pointer; background:#fff; }
     button.sstep:hover { border-color:var(--acc); }
     .sstep.on { background:var(--acc); border-color:var(--acc); color:#fff; }
+    .cert-box { margin-top:14px; padding:14px 16px; border-radius:14px; background:var(--acc-soft); border:1px solid #bfe6d9; }
+    .cert-box b { display:block; font-size:14.5px; margin-bottom:8px; }
+    .cert-row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+    .cert-row input { width:150px; margin:0; padding:10px 12px; font-size:15px; text-align:center; letter-spacing:2px; border:1px solid var(--line); border-radius:10px; }
+    .cert-msg { font-size:13px; color:var(--sub); margin-top:8px; }
     .aparts { display:grid; grid-template-columns:repeat(auto-fill, minmax(300px, 1fr)); gap:8px; margin-top:12px; }
     @media (max-width:560px) { .aparts { grid-template-columns:minmax(0, 1fr); } }
     .apart { display:flex; align-items:center; gap:10px; padding:10px; border-radius:12px; background:var(--soft); }
@@ -2031,8 +2036,54 @@ function renderSol(p) {
       const done = SOL_STEPS.every(([s]) => solDone(s, m.id));
       return `<div class="srow${done ? ' done' : ''}${canMe(m.id) && !CAN_EDIT ? ' me' : ''}"><span class="nm">${esc(m.name)}${done ? ' 🎉' : ''}</span><span class="ss">${SOL_STEPS.map(([s, l]) => cell(m, s, l)).join('')}</span></div>`;
     }).join('')}</div>
-    <div class="roll-key">${CAN_EDIT ? '칸을 누르면 끝 ↔ 아직이 바뀌어요.' : '위쪽에 내 학번으로 입장하면 내 줄의 ①②③을 눌러 끝냈다고 표시할 수 있어요.'} 사전 → 사후 설문을 마치고 이수 처리까지 하면 🎉</div>`;
+    <div class="roll-key">${CAN_EDIT ? '칸을 누르면 끝 ↔ 아직이 바뀌어요.' : '위쪽에 내 학번으로 입장하면 내 줄의 ①②③을 눌러 끝냈다고 표시할 수 있어요.'} 사전 → 사후 설문을 마치고 이수 처리까지 하면 🎉</div>
+    ${p === 'st' ? certBox() : ''}`;
 }
+
+/* ----- 🎓 내 솔리언 수료증 (2026-12-10) -----
+   학번으로 입장한 2학년 부원이 생년월일 6자리를 넣으면 자기 수료증 한 장만 열려요 (보기 · 인쇄 · 저장)
+   수료증 파일 = Storage drs/cert/{열쇠}.pdf, 열쇠 = 'drs-cert-2026|학번|생년월일'을 알아볼 수 없게 바꾼 64글자
+   학번과 생년월일을 둘 다 알아야 주소를 만들 수 있고, 파일 목록은 아무도 못 봐요.
+   수료증을 바꾸거나 더할 때는 에이전트에게 PDF를 주면 한 장씩 나눠 올려요 */
+let CERT = null, CERT_MSG = '', CERT_BUSY = false;
+async function certKey(sid, birth) {
+  const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('drs-cert-2026|' + sid + '|' + birth));
+  return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
+}
+const certUrl = k => 'https://firebasestorage.googleapis.com/v0/b/moon-d528d.firebasestorage.app/o/' + encodeURIComponent('drs/cert/' + k + '.pdf') + '?alt=media&token=' + k;
+function certBox() {
+  if (!st_me || st_me.role !== 'member' || st_me.id[0] !== SOL_GRADE) return '';
+  const has = CERT && CERT.sid === st_me.id;
+  const name = '솔리언_또래상담_수료증_' + st_me.name + '.pdf';
+  return `<div class="cert-box">
+      <b>🎓 내 솔리언 또래상담 수료증</b>
+      ${has ? `<div class="cert-row">
+          <a class="btn" href="${CERT.blobUrl}" target="_blank" rel="noopener">📄 열기 · 인쇄</a>
+          <a class="btn ghost" href="${CERT.blobUrl}" download="${esc(name)}">💾 내 기기에 저장</a>
+          <button class="btn ghost" onclick="certClose()">닫기</button>
+        </div>
+        <div class="cert-msg">[열기 · 인쇄]를 누르면 새 창에 수료증이 열려요. 그 창의 인쇄 단추로 출력해요.</div>`
+      : `<div class="cert-row">
+          <input id="st-birth" type="password" inputmode="numeric" maxlength="6" placeholder="생년월일 6자리" aria-label="생년월일 6자리 (예: 090123)" onkeydown="if(event.key==='Enter')certOpen()">
+          <button class="btn" onclick="certOpen()" ${CERT_BUSY ? 'disabled' : ''}>수료증 보기</button>
+        </div>
+        <div class="cert-msg">${esc(CERT_MSG || '내 생년월일 6자리를 넣어요. 예: 2009년 1월 23일 → 090123')}</div>`}
+    </div>`;
+}
+async function certOpen() {
+  const v = String((document.getElementById('st-birth') || {}).value || '').replace(/\D/g, '');
+  if (!/^[0-9]{6}$/.test(v)) { CERT_MSG = '생년월일 6자리를 숫자로 써 주세요 (예: 090123)'; return renderSol('st'); }
+  CERT_BUSY = true; CERT_MSG = '찾는 중…'; renderSol('st');
+  try {
+    const r = await fetch(certUrl(await certKey(st_me.id, v)), { cache: 'no-store' });
+    if (r.ok) {
+      if (CERT) URL.revokeObjectURL(CERT.blobUrl);
+      CERT = { sid: st_me.id, blobUrl: URL.createObjectURL(await r.blob()) }; CERT_MSG = '';
+    } else CERT_MSG = (r.status === 403 || r.status === 404) ? '생년월일이 맞지 않거나, 아직 수료증이 올라오지 않았어요. 잘 모르겠으면 선생님께 물어봐요' : '수료증을 열지 못했어요 (' + r.status + ')';
+  } catch (e) { CERT_MSG = '수료증을 열지 못했어요: ' + e.message; }
+  CERT_BUSY = false; renderSol('st');
+}
+function certClose() { if (CERT) URL.revokeObjectURL(CERT.blobUrl); CERT = null; CERT_MSG = ''; renderSol('st'); }
 async function solToggle(id, step, on) {
   try { await setAttendance('1388', step, id, on, CAN_EDIT ? '교사입력' : '학생셀프체크'); }
   catch (e) { alert('저장하지 못했어요: ' + e.message); }
@@ -2194,6 +2245,7 @@ async function st_doLogin() {
 }
 function st_logout() {
   st_me = null; BOOK = null; BOOK_MSG = ''; bookBox.tried = false;
+  if (CERT) URL.revokeObjectURL(CERT.blobUrl); CERT = null; CERT_MSG = '';
   ss('pcClubUser', null);
   document.getElementById('st-loginId').value = '';
   st_afterLoginChange();
@@ -2232,7 +2284,7 @@ function st_renderHero() {
       <p>${sub}</p>
       <div class="cta">
         <a class="w" href="#st-notes">✍️ 활동 기록 남기기</a>
-        ${sol ? '<a class="g" href="#st-sol">🎓 1388 설문 · 이수</a>' : ''}
+        ${sol ? '<a class="g" href="#st-sol">🎓 1388 이수 · 수료증</a>' : ''}
         <a class="g" href="#st-roll">🗒️ 출석부</a>
         <a class="g" href="#st-ledger">🧾 낸 돈 · 환급</a>
         <a class="g" href="#st-docs">📄 서류</a>
