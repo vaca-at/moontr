@@ -2,8 +2,8 @@
 // 캐릭터 코드는 큰법당 템플스테이(templestay.site)의 avatar.js · blocky.js · data.js 를 그대로 복사해 썼어요 (저장소 vaca-at/templestay, 2026-12-03)
 // 선생님 설정(이름 · 머리 · 옷 · 남녀 · 피부 · 체형)은 관리자 화면에서 고르고, 사진 목록(jinbuldong/album.json)의 team 에 저장해요
 import * as THREE from 'three';
-import { Avatar } from './avatar.js?v=20261211a';   // 파일 버전: meta 를 고치면 index.html 과 meta/*.js 의 ?v= 를 함께 올려요
-import { SKIN_TONES, CHAR_TYPES, OUTFITS, BODIES, hairName } from './data.js?v=20261211a';
+import { Avatar } from './avatar.js?v=20261211b';   // 파일 버전: meta 를 고치면 index.html 과 meta/*.js 의 ?v= 를 함께 올려요
+import { SKIN_TONES, CHAR_TYPES, OUTFITS, BODIES, hairName } from './data.js?v=20261211b';
 
 /* 관리자 화면에서 고르는 목록 (종교 옷 · 마법사 옷은 빼요) */
 /* 진불동에만 더한 머리 (2026-12-06): id 앞 'x:' — 머리 모양만 바꾸고 머리색은 type 을 따라요 */
@@ -13,7 +13,7 @@ const XHAIR = { 'x:permbob': { type: 'planner', style: 'permbob', name: '조금 
 export const HAIRS = CHAR_TYPES.map((t) => ({ id: t.id, f: hairName(t, 'f'), m: hairName(t, 'm') }))
   .concat(Object.entries(XHAIR).map(([id, x]) => ({ id, f: x.name, m: x.name })));
 export const ACCS = [{ id: 'none', name: '안경 없음' }, { id: 'hornglasses', name: '뿔테 안경' }, { id: 'blackhorn', name: '검정 얇은 뿔테' }, { id: 'thinglasses', name: '가는 테 안경' }, { id: 'sunglasses', name: '선글라스' }, { id: 'roundglasses', name: '동그란 안경' }];
-export const CLOTHES = ['cardired_a', 'cardired_b', 'cardired_c', 'cardired', 'cardigreen', 'leopardcoat', 'blacktee', 'blackcollar', 'trench', 'leatherjacket', 'bluejacket', 'blackdress', 'wear_moral', 'wear_appteacher', 'wear_beige', 'wear_planner', 'wear_knitdev', 'wear_tycoon', 'wear_hoodie', 'wear_trainee', 'hanbok', 'saehanbok', 'durumagi', 'puffer', 'overalls', 'track', 'hiking']
+export const CLOTHES = ['redknit', 'redsoft_1', 'redsoft_2', 'redsoft_3', 'cardired_a', 'cardired_b', 'cardired_c', 'cardired', 'cardigreen', 'leopardcoat', 'blacktee', 'blackcollar', 'trench', 'leatherjacket', 'bluejacket', 'blackdress', 'wear_moral', 'wear_appteacher', 'wear_beige', 'wear_planner', 'wear_knitdev', 'wear_tycoon', 'wear_hoodie', 'wear_trainee', 'hanbok', 'saehanbok', 'durumagi', 'puffer', 'overalls', 'track', 'hiking']
   .map((id) => OUTFITS.find((o) => o.id === id)).filter(Boolean).map((o) => ({ id: o.id, name: o.name }));
 export const SKINS = SKIN_TONES;
 export const BODY_LIST = ['base', 'veryslim', 'slim', 'tallslim', 'mslim', 'mtall', 'roundface', 'shortish', 'round', 'tall', 'bigtall', 'sturdy', 'petite', 'teen'].map((id) => BODIES.find((b) => b.id === id)).filter(Boolean).map((b) => ({ id: b.id, name: b.label }));
@@ -25,7 +25,7 @@ export const DEFAULT_TEAM = [
   { name: '고문 허웅선생님', hair: 'moral', wear: 'bluejacket', gender: 'm', skin: 1, body: 'mslim', acc: 'blackhorn' },   // 파란 등산 재킷 · 검정 얇은 뿔테
   { name: '총무 김희선선생님', hair: 'x:longk', wear: 'blackcollar', gender: 'f', skin: 0, body: 'veryslim' },   // 까만 긴 생머리 · 검은 니트에 셔츠 깃 · 청바지
   { name: '감사 신은혜선생님', hair: 'beige', wear: 'leatherjacket', gender: 'f', skin: 0, body: 'veryslim', acc: 'sunglasses' },   // 갈색 긴 생머리 · 선글라스 · 가죽 잠바
-  { name: '회장 방유선선생님', hair: 'x:bobk', wear: 'cardired_c', gender: 'f', skin: 0, body: 'base', acc: 'blackhorn' },   // 2026-12-11: 턱 길이 까만 단발 · 검정 얇은 뿔테 · 쨍한 빨간 V넥 가디건에 흰 티
+  { name: '회장 방유선선생님', hair: 'x:bobk', wear: 'redknit', gender: 'f', skin: 0, body: 'base', acc: 'blackhorn' },   // 2026-12-11: 턱 길이 까만 단발 · 검정 얇은 뿔테 · 단추 없는 빨간 니트(병정 같다는 말에 단추 줄 뺌) · 검은 바지
   { name: '총무 형소원선생님', hair: 'x:longk', wear: 'trench', gender: 'f', skin: 0, body: 'base' },   // 보통 체형 · 까만 긴 생머리 · 바바리코트 (안경 없음)
   { name: '진행 김진우선생님', hair: 'x:bowlk', wear: 'blacktee', gender: 'm', skin: 1, body: 'bigtall' },   // 2026-12-11: 키 크고 듬직한 · 검정 티셔츠 · 베이지 바지 · 앞머리 있는 까만 머리
   { name: '간사 문선영선생님', hair: 'x:sidebob', wear: 'blackdress', gender: 'f', skin: 0, body: 'tallslim' },   // 키 큰 · 검은 원피스 · 옆 가르마 단발 (안경 안 써요)

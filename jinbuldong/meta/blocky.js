@@ -2,7 +2,7 @@
 // 블록 사람은 Avatar 와 같은 관절(hips, head, 팔다리)을 써서 모든 동작이 그대로 된다.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { mat } from './avatar.js?v=20261211a';
+import { mat } from './avatar.js?v=20261211b';
 
 // 관절(다리·몸통·팔·머리)마다 붙은 불투명 상자들을 정점 색이 있는 메시 하나로 합친다
 const BAKED = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78 });
@@ -316,6 +316,12 @@ export function buildBlock(av, body, look, outfit, skinColor) {
     box(hips, dc, 0.02, 0.36, 0.02, 0, 0.2, 0.15);                                      // 단추 띠
     for (let i = 0; i < 4; i++) box(hips, '#f1ece2', 0.026, 0.026, 0.02, 0, 0.33 - i * 0.09, 0.16);
     box(hips, dc, 0.52, 0.04, 0.3, 0, 0.02, 0);                                         // 허리 골지
+  }
+  if (!own && outfit.deco === 'knit') {   // 진불동 (2026-12-11): 단추 없는 둥근 목 니트 — 목 골지 · 세로 니트 결 · 접힌 소매 느낌 없이 부드럽게
+    box(hips, dc, 0.2, 0.03, 0.3, 0, 0.55, 0);                                          // 둥근 목 골지
+    for (const x of [-0.18, -0.1, 0.1, 0.18]) box(hips, dc, 0.008, 0.4, 0.02, x, 0.3, 0.145);   // 니트 결
+    box(hips, '#e9dcc0', 0.012, 0.16, 0.01, 0, 0.46, 0.148);                            // 가는 목걸이 줄
+    box(hips, '#d9b56a', 0.035, 0.035, 0.012, 0, 0.37, 0.15);                           // 목걸이 알
   }
   if (!own && outfit.deco === 'cardigan') {   // 진불동 (2026-12-11 다시): 제복 말고 '가디건' 느낌 — 앞을 연 채 안에 검은 티, 엉덩이까지 오는 길이, 니트 결 · 앞여밈 띠 · 주머니
     box(hips, inner, 0.2, 0.52, 0.02, 0, 0.3, 0.146);                                   // 안에 입은 티 (앞을 열어서 길게 보여요)

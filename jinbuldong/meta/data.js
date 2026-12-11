@@ -100,6 +100,11 @@ export const OUTFITS = [
   { id: 'cardired_a', name: '빨간 가디건 A (앞을 연 긴 가디건)', cap: '쨍한 빨간 긴 가디건에 검은 티', top: '#E8102E', inner: '#1f1f23', bottom: '#222228', decoC: '#C40C26', deco: 'cardiopen', shoe: '#1f1f22', style: 'coat' },
   { id: 'cardired_b', name: '빨간 가디건 B (라운드넥 단추)', cap: '쨍한 빨간 라운드넥 가디건 · 검은 바지', top: '#E8102E', bottom: '#222228', decoC: '#C40C26', deco: 'cardiround', shoe: '#1f1f22', style: 'plain' },
   { id: 'cardired_c', name: '빨간 가디건 C (V넥에 흰 티)', cap: '쨍한 빨간 V넥 가디건에 흰 티 · 검은 바지', top: '#E8102E', bottom: '#222228', decoC: '#C40C26', deco: 'cardiv', shoe: '#1f1f22', style: 'plain' },
+  // 진불동 (2026-12-11 다시): '병정 같다' 는 말에 — 단추 줄 · 빨강+검정 바지 제복 짝을 깨는 시안 셋
+  { id: 'redsoft_1', name: '1안 앞을 연 빨간 가디건 · 흰 티 · 연청바지', cap: '앞을 연 빨간 가디건에 흰 티 · 연청바지', top: '#D8283F', inner: '#f4f1ea', bottom: '#7c97bd', decoC: '#B71F34', deco: 'cardigan', shoe: '#efe9dd', style: 'plain' },
+  { id: 'redsoft_2', name: '2안 빨간 니트 · 긴 회색 치마', cap: '단추 없는 빨간 니트에 긴 회색 치마', top: '#D8283F', bottom: '#8a8a90', sash: '#D8283F', decoC: '#B71F34', deco: 'knit', shoe: '#2a2a2c', style: 'dress' },
+  { id: 'redknit', name: '빨간 니트 · 검은 바지', cap: '단추 없는 빨간 니트에 목걸이 · 검은 바지', top: '#D8283F', bottom: '#222228', decoC: '#B71F34', deco: 'knit', shoe: '#1f1f22', style: 'plain' },   // 진불동 (2026-12-11 문쌤: 2안에서 윗옷만)
+  { id: 'redsoft_3', name: '3안 긴 빨간 가디건 · 베이지 바지', cap: '무릎까지 오는 빨간 가디건에 크림 티 · 베이지 바지', top: '#C93040', inner: '#efe6d6', bottom: '#cdb996', decoC: '#A82535', deco: 'cardiopen', shoe: '#6b5644', style: 'coat' },
   { id: 'cardired', name: '빨간 가디건', cap: '쨍한 빨간 가디건에 검은 티 · 검은 바지', top: '#E8102E', inner: '#1f1f23', bottom: '#222228', decoC: '#B80A22', deco: 'cardigan', shoe: '#1f1f22', style: 'plain' },   // 진불동 (2026-12-11 방유선 회장님 시안)
   { id: 'cardigreen', name: '초록 가디건', cap: '초록 가디건에 검은 티 · 검은 바지', top: '#2f7d4f', inner: '#1f1f23', bottom: '#222228', decoC: '#1f5a38', deco: 'cardigan', shoe: '#1f1f22', style: 'plain' },   // 진불동 (2026-12-11 방유선 회장님 시안)
   { id: 'leopardcoat', name: '검은 코트와 호피 스카프', cap: '긴 검은 코트에 호피 무늬 스카프', top: '#232326', bottom: '#1d1d21', decoC: '#b98a4e', deco: 'leopard', shoe: '#1f1f22', style: 'coat' },   // 진불동 (2026-12-06)
