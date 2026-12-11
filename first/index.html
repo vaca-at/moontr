@@ -222,6 +222,32 @@ main{flex:1;overflow-y:auto;padding:calc(env(safe-area-inset-top,0px) + 18px) ma
 main.scrolled .prog::before{opacity:1}
 .prog .tr{flex:1;height:8px;border-radius:4px;background:#F2EEF0;position:relative}
 .prog .tr i{display:block;height:100%;border-radius:4px;background:var(--mode);transition:width .6s cubic-bezier(.2,.8,.2,1)}
+/* AI 조언 띠 (2026-12-11): 진행 막대 바로 아래 한 줄, 누르면 그 자리에서 펼쳐져요 */
+.aiw{display:flex;align-items:center;gap:8px;width:100%;margin:14px 0 2px;padding:9px 12px;border:0;border-radius:12px;background:var(--mode-soft);color:var(--ink);font-size:13px;line-height:1.4;text-align:left;cursor:pointer}
+.aiw b{color:var(--mode);font-weight:700;white-space:nowrap}
+.aiw .ais{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.aiw .aia{color:var(--mode);font-weight:700}
+.aiw.open{display:block;cursor:default;padding:10px 12px 9px}
+.aiw .aih{display:flex;align-items:center;gap:8px;width:100%;border:0;background:none;padding:0;font:inherit;color:inherit;text-align:left;cursor:pointer}
+.aiw .aih .ais{opacity:.6}
+.aiw p{margin:7px 0 0;font-size:14px;line-height:1.55}
+.aib{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin-top:9px}
+.aib i{display:block;font-style:normal}
+.aib u{display:flex;align-items:flex-end;height:26px;text-decoration:none}
+.aib u b{display:block;width:100%;border-radius:2px;background:var(--mode);min-height:2px}
+.aib i.z b{opacity:.25}
+.aib small{display:block;text-align:center;font-size:10px;color:var(--sub);margin-top:2px}
+.aim{display:flex;justify-content:space-between;align-items:center;margin-top:6px;font-size:11px;color:var(--sub)}
+.aim .link{font-weight:700;font-size:13px}
+/* 더 이야기하기 창 */
+.aic{display:flex;flex-direction:column;gap:8px;max-height:46vh;overflow-y:auto;padding:2px 0}
+.aic .q,.aic .a{max-width:86%;padding:8px 11px;font-size:14px;line-height:1.5;white-space:pre-wrap;word-break:break-word}
+.aic .a{align-self:flex-start;background:var(--soft);border-radius:12px 12px 12px 4px}
+.aic .q{align-self:flex-end;background:var(--mode);color:#fff;border-radius:12px 12px 4px 12px}
+.aiin{display:flex;gap:8px;align-items:flex-end}
+.sheet .aiin textarea{min-height:44px;height:44px;flex:1;resize:none}
+.aiin .send{flex:none;border:0;border-radius:12px;background:var(--mode);color:#fff;font-weight:700;font-size:15px;padding:11px 14px;cursor:pointer}
+.aiin .send:disabled{opacity:.4}
 .walker{position:absolute;width:32px;height:32px;top:-30px;margin-left:-16px;transition:left .6s cubic-bezier(.2,.8,.2,1);animation:hop .5s ease-in-out infinite;pointer-events:none}
 .cards.peek{margin-top:18px}
 .peeker{position:absolute;right:62px;top:-31px;width:40px;height:40px;z-index:2;pointer-events:none;animation:nod 3.4s ease-in-out infinite}
@@ -957,6 +983,98 @@ function todaySay(){
   return say(`벌써 ${done}개 했어! 남은 것도 하나씩 가 보자.`, `${cu.all}개 중 ${done}개 했어. ${cu.all - done}개 남았어.`);
 }
 
+/* ===================== AI 조언 (2026-12-11) =====================
+   오늘 탭 진행 막대 바로 아래 한 줄 띠. 누르면 그 자리에서 펼쳐져 두세 문장 · 최근 7일 순공 막대 · [더 이야기하기]
+   - AI 서버(moontr-datalab-ai, datalab/server/first.js)가 하루 한 번 써 줘요. 받은 조언은 D.ai 에 그날 하루 담아 둬요 (서버도 하루 1번만)
+   - 보내는 것: 날마다 순공(분) · 과목 순서와 체크 수 · 약한 과목 이름 · 고른 쌤(F · T). 세부 계획 글 · 일기는 안 보내요
+   - 로그인 전 · 인터넷이 없을 때 · 서버가 쉬면 앱 안 규칙으로 만든 기본 조언을 보여 줘요
+   - [더 이야기하기] = 같은 말투의 쌤과 이야기, 하루 10번 (오늘 나눈 이야기는 이 기기 first-aichat 에만) */
+const AI_URL = "https://moontr-datalab-ai.bellachord.workers.dev";
+const AI_CHAT_MAX = 10;
+function aiWeek(){
+  const tk = today(), w = weakSubj(), days = [];
+  for (let i = 6; i >= 0; i--){
+    const k = addDays(tk, -i), L = (D.plans[k] || []).filter(realPlan), cu = countUnits(L);
+    const subs = L.map(p => { const u = unitsOf(p); return { s:p.s, n:u.filter(x => x.d).length, all:u.length }; });
+    const wp = w ? L.find(p => p.s === w) : null, top = L.find(p => !isSchool(p.s));
+    const first = !wp ? null : top === wp && (wp.done || (wp.dd || []).some(Boolean));
+    days.push({ k, d:`${+k.slice(5, 7)}/${+k.slice(8)} ${WD[new Date(k + "T00:00").getDay()]}`, today:k === tk, min:Math.round((k === tk ? liveSec() : secOf(k)) / 60), n:cu.n, all:cu.all, first, subs });
+  }
+  let prev = 0; for (let i = 7; i < 14; i++) prev += secOf(addDays(tk, -i));
+  let streak = 0; for (let i = secOf(tk) ? 0 : 1; i < 90; i++){ if (secOf(addDays(tk, -i)) >= 60) streak++; else break; }
+  return { weak:w, days, prev:Math.round(prev / 60), streak };
+}
+/* 로그인 전 · 서버가 쉴 때 쓰는 기본 조언 (앱 안 규칙) */
+function aiLocal(){
+  const wk = aiWeek(), T = D.mode === "t", sum = wk.days.reduce((a, d) => a + d.min, 0), has = wk.days.filter(d => d.first !== null), ok = has.filter(d => d.first).length;
+  const s = wk.weak && has.length ? `약한 과목 먼저 ${ok}/${has.length}일` : sum ? `최근 7일 순공 ${hm(sum * 60)}` : "이번 주 첫 순공을 재 볼까";
+  const t = habitTips(habit(new Date(addDays(today(), -6) + "T00:00"))).slice(0, 2).join(" ");
+  return { s, t:t || (T ? "기록이 쌓이면 이번 주 흐름을 알려 줄게." : "기록이 쌓이면 이번 주 이야기를 해 줄게.") };
+}
+const aiToday = () => D.ai && D.ai.d === today() && D.ai.s ? D.ai : null;
+function aiBars(){
+  const wk = aiWeek(), mx = Math.max(30, ...wk.days.map(d => d.min));
+  return wk.days.map(d => `<i class="${d.min ? "" : "z"}"><u><b style="height:${Math.max(6, Math.round(d.min / mx * 100))}%"></b></u><small>${d.d.slice(-1)}</small></i>`).join("");
+}
+function aiStrip(){
+  const a = aiToday(), loc = a ? null : aiLocal();
+  const short = a ? a.s : S.aiBusy ? "이번 주를 살펴보는 중" : loc.s;
+  if (!S.aiOpen) return `<button type="button" class="aiw" data-act="aiOpen" aria-expanded="false"><b>AI 조언</b><span class="ais">${esc(short)}</span><span class="aia" aria-hidden="true">›</span></button>`;
+  const at = a && a.at ? new Date(a.at) : null;
+  return `<div class="aiw open"><button type="button" class="aih" data-act="aiOpen" aria-expanded="true"><b>AI 조언</b><span class="ais">${esc(short)}</span><span class="aia" aria-hidden="true">⌃</span></button>
+    <p>${esc(a ? a.t : loc.t)}</p>
+    <div class="aib" role="img" aria-label="최근 7일 순공 막대">${aiBars()}</div>
+    <div class="aim"><span>${at ? `오늘 ${at.getHours() < 12 ? "오전" : "오후"} ${(at.getHours() + 11) % 12 + 1}:${pad(at.getMinutes())}` : S.aiBusy ? "AI 쌤이 쓰는 중" : "기록으로 만든 기본 조언"}</span><button type="button" class="link" data-act="aiChat">더 이야기하기 ›</button></div></div>`;
+}
+async function aiPost(path, body){
+  const tok = await window.FB?.token?.(); if (!tok) throw new Error("login");
+  const r = await fetch(AI_URL + path, { method:"POST", headers:{ "Content-Type":"application/json", Authorization:"Bearer " + tok }, body:JSON.stringify(body) });
+  const j = await r.json().catch(() => ({})); if (!r.ok) { const e = new Error(j.error || "서버 오류"); e.status = r.status; e.used = !!j.used; throw e; }
+  return j;
+}
+/* 하루 한 번 저절로: 로그인 뒤 · 오늘 탭을 열 때. 이번 주 기록이 하나도 없으면 부르지 않아요 */
+async function aiKick(){
+  const k = today();
+  if (aiToday() || D.aiNo === k || S.aiTry === k || !window.FB?.token || navigator.onLine === false) return;
+  const wk = aiWeek(); if (!wk.days.some(d => d.min || d.all)) return;
+  S.aiTry = k; S.aiBusy = true; aiRedraw();
+  try {
+    const j = await aiPost("/first/note", { tone:D.mode === "t" ? "t" : "f", week:wk });
+    if (j.short){ D.ai = { d:k, s:j.short, t:j.text || "", at:Date.now(), m:D.mode }; save(); }
+  } catch (e) { if (e.used){ D.aiNo = k; save(); } else if (e.message === "login") S.aiTry = ""; }   // 로그인 전이면 로그인 뒤에 다시
+  S.aiBusy = false; aiRedraw();
+}
+/* 띠만 다시 그려요 (쓰는 중인 칸을 건드리지 않게) */
+function aiRedraw(){ const el = document.querySelector(".aiw"); if (!el || S.tab !== "today") return; const t = document.createElement("div"); t.innerHTML = aiStrip(); el.replaceWith(t.firstElementChild); }
+/* 💬 더 이야기하기: 오늘 나눈 이야기 { d, n, log:[{q,a}] } 는 이 기기에만 */
+const AIC_KEY = "first-aichat";
+function aiChatGet(){ try { const o = JSON.parse(localStorage.getItem(AIC_KEY) || "null"); if (o && o.d === today()) return o; } catch (e) {} return { d:today(), n:0, log:[] }; }
+function aiChatPut(o){ try { localStorage.setItem(AIC_KEY, JSON.stringify(o)); } catch (e) {} }
+function aiChatHtml(){
+  const c = aiChatGet(), a = aiToday(), left = Math.max(0, AI_CHAT_MAX - c.n), T = D.mode === "t";
+  const first = a ? a.t : T ? "이번 주 기록을 보고 이야기할게. 궁금한 걸 물어봐." : "이번 주 공부 이야기, 편하게 물어봐. 같이 정리해 보자.";
+  return `<h2>AI 조언 · ${T ? "T쌤" : "F쌤"}</h2>
+    <div class="aic" id="aiLog"><div class="a">${esc(first)}</div>${c.log.map(x => `<div class="q">${esc(x.q)}</div><div class="a">${esc(x.a)}</div>`).join("")}${S.aiWait ? `<div class="q">${esc(S.aiWait)}</div><div class="a">…</div>` : ""}</div>
+    <div class="aiin"><textarea id="aiQ" maxlength="300" placeholder="${left ? "예: 영어를 자꾸 미루게 돼요" : "오늘 이야기는 다 했어요. 내일 또 하자"}" aria-label="쌤에게 말하기" ${left ? "" : "disabled"}></textarea><button type="button" class="send" data-act="aiSend" ${left && !S.aiWait ? "" : "disabled"}>보내기</button></div>
+    <p class="note" style="margin:0">오늘 ${left}번 더 이야기할 수 있어요 (하루 ${AI_CHAT_MAX}번) · 이번 주 순공 · 체크 숫자와 쓴 말만 AI 쌤에게 보내요</p>`;
+}
+function aiChatOpen(){ S.sheet = { t:"aiChat" }; openSheet(aiChatHtml()); const L = $("aiLog"); if (L) L.scrollTop = L.scrollHeight; }
+async function aiSend(){
+  const el = $("aiQ"), q = (el?.value || "").trim(); if (!q || S.aiWait) return;
+  const c = aiChatGet(); if (c.n >= AI_CHAT_MAX){ toast("오늘 이야기는 다 했어요"); return; }
+  if (!window.FB?.token){ toast("로그인하면 쌤과 이야기할 수 있어요"); return; }
+  S.aiWait = q; aiChatOpen();
+  try {
+    const a = aiToday(), j = await aiPost("/first/chat", { tone:D.mode === "t" ? "t" : "f", week:aiWeek(), note:a ? `${a.s} / ${a.t}` : "", history:c.log.slice(-6), q });
+    const c2 = aiChatGet(); c2.log.push({ q, a:j.reply || "" }); if (typeof j.left === "number") c2.n = AI_CHAT_MAX - j.left; aiChatPut(c2);   // left 가 없으면(힘든 마음 안내) 횟수를 세지 않아요
+  } catch (e) {
+    if (e.status === 429 && /번까지/.test(e.message)){ const c2 = aiChatGet(); c2.n = AI_CHAT_MAX; aiChatPut(c2); }
+    toast(e.message === "login" ? "로그인하면 쌤과 이야기할 수 있어요" : e.message === "Failed to fetch" ? "인터넷 연결을 확인해 주세요" : e.message);
+    S.aiWait = ""; if (S.sheet && S.sheet.t === "aiChat"){ aiChatOpen(); const t = $("aiQ"); if (t) t.value = q; } return;
+  }
+  S.aiWait = ""; if (S.sheet && S.sheet.t === "aiChat") aiChatOpen();
+}
+
 /* ===================== 오늘 ===================== */
 function planCard(p, i, k, w){
   if (S.editing === p.id) return `<div class="item editing">${inlineEdit(p)}</div>`;
@@ -999,6 +1117,7 @@ function viewToday(){
   const k = today(), d = new Date(), w = weakSubj(), L = schoolFirst(sorted(plansOf(k))), pg = progHtml(), left = pg.all - pg.n;
   return `<div class="hd"><div><div class="sub" style="color:var(--mode)">${d.getMonth() + 1}월 ${d.getDate()}일 ${WD[d.getDay()]}요일${ddayTag()}</div><h1 class="big ttl">오늘 할 일</h1></div>${topBtns()}</div>
     <div class="prog"><span>할 일 ${pg.n}/${pg.all}</span><span class="tr"><i id="pgBar" style="width:${pg.pct}%"></i></span><span id="pgTxt">${pg.txt}</span></div>
+    ${aiStrip()}
     ${todaySay()}
     ${L.length ? `<div class="list cards" data-drag="plans" data-day="${k}">${L.map((p, i) => planCard(p, i, k, w)).join("")}</div>
       ${!howtoShow() ? "" : `<div class="howto"><p class="note">과목을 누르면 세부 계획 쓰기 · ✏️ 고치기 · 🗑 지우기<br>세부 계획을 한 줄씩 더하면 할 일이 늘어요 (쪽수 · 문제 수)<br>⠿ 를 꾹 눌러 끌면 순서가 바뀌어요 · 친구는 톡 누르면 도망가고, 끌면 옮겨져요</p><button type="button" class="hx" data-act="howtoOff" aria-label="안내 닫기">✕</button></div>`}` : `<div class="empty">아직 오늘 공부할 과목이 없어요</div>`}
@@ -2006,6 +2125,9 @@ document.addEventListener("click", e => {
     case "settings": S.tab = "settings"; S.editing = ""; break;
     case "deco": S.tab = "deco"; S.editing = ""; break;
     case "back": S.tab = "today"; break;
+    case "aiOpen": S.aiOpen = !S.aiOpen; aiRedraw(); if (S.aiOpen) aiKick(); return;
+    case "aiChat": aiChatOpen(); return;
+    case "aiSend": aiSend(); return;
     case "toggle": { const p = plansOf(k).find(x => x.id === v); if (p && isSchool(p.s)) seeNew("school");
       if (p && !p.det.length && !S.open[v]){ S.editing = v; S.draft = null; render(); setTimeout(() => focusDet(), 30); return; }   // 세부 계획이 없으면 바로 쓰는 칸으로
       S.open[v] = !S.open[v]; break; }
@@ -2495,20 +2617,41 @@ function nativeSync(){
     const k = today(), L = plansOf(k), c = COLORS[D.acc] || COLORS[0], x = nextExam();
     const w = { date:k, tasks:L.filter(p => p.s).flatMap(p => p.det.length ? unitsOf(p).map(u => ({ t:`${p.s} · ${u.t}`, d:u.d })) : [{ t:p.s, d:!!p.done }]), sec:Math.round(secOf(k)), color:c[0], soft:c[1], mode:D.mode,
       say:D.mode === "t" ? "오늘 할 일부터 하나씩 하자." : "오늘도 같이 해 보자!", dday:x ? `${x.n} ${dLeft(x.d) ? "D-" + dLeft(x.d) : "D-day"}` : "",
-      timer:t ? { s:t.s, run:!!t.start, from:Date.now() - tsec() * 1000, sec:Math.round(tsec()) } : null, ava:await avaImage() };
+      timer:t ? { s:t.s, run:!!t.start, from:Date.now() - tsec() * 1000, sec:Math.round(tsec()) } : null, ava:await avaImage(),
+      todo:widgetTodo(k), tn:countUnits(L).n, ta:countUnits(L).all };
     try { await NAT.setData({ json:JSON.stringify(w) }); } catch (e) {}
   }, 300);
   clearTimeout(bakT); bakT = setTimeout(() => { try { NAT.backup({ json:JSON.stringify(outData()) }); } catch (e) {} }, 4000);
 }
+/* ✅ 할 일 체크 위젯 (2026-12-11, 2×2): 오늘 세부 계획 세 줄, 약한 과목이 맨 위 · 아직 안 한 줄부터
+   i = 할 일 번호(과목 카드 id, 세부 계획 줄이면 "id:줄번호"), x = 세부 계획 글(줄 순서가 바뀌었을 때 찾으려고), d = 했는지 */
+function widgetTodo(k){
+  const w = weakSubj(), L = plansOf(k).filter(realPlan), ord = [...L.filter(p => p.s === w), ...L.filter(p => p.s !== w)];
+  const U = ord.flatMap(p => p.det.length ? p.det.map((t, j) => ({ i:`${p.id}:${j}`, t:`${p.s} · ${t}`, x:t, d:!!(p.dd || [])[j] })) : [{ i:p.id, t:p.s, x:"", d:!!p.done }]);
+  return [...U.filter(u => !u.d), ...U.filter(u => u.d)].slice(0, 3);
+}
+/* 위젯에서 체크한 것을 앱 할 일에 옮겨요 (앱을 열거나 다시 돌아올 때). 예전 앱(takeChecks 없음)은 그냥 지나가요 */
+async function natChecks(){
+  if (!NAT) return;
+  let L = []; try { const r = await NAT.takeChecks(); L = JSON.parse((r && r.json) || "[]"); } catch (e) { return; }
+  let n = 0;
+  for (const c of Array.isArray(L) ? L : []){
+    const P = D.plans[c.date]; if (!P) continue;
+    const [pid, jj] = String(c.id || "").split(":"), p = P.find(x => x.id === pid); if (!p) continue;
+    if (jj !== undefined){ if (!p.det.length) continue; syncDone(p); let j = +jj; if (c.x && p.det[j] !== c.x) j = p.det.indexOf(c.x); if (j < 0) continue; p.dd[j] = !!c.d; syncDone(p); n++; }
+    else { p.done = !!c.d; if (p.det.length) p.dd = p.det.map(() => p.done); n++; }
+  }
+  if (n){ save(); if (!S.sheet && !S.editing) render(); }
+}
 async function nativeStart(){
   if (!NAT) return;
   try { const has = localStorage.getItem(KEY); if (!has){ const r = await NAT.restore(); if (r && r.json){ const v = JSON.parse(r.json); D = { ...D, ...v }; migrate(v); localStorage.setItem(KEY, JSON.stringify(D)); toast("아이클라우드에서 기록을 되살렸어요"); render(); } } } catch (e) {}
-  nativeSync();
-  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") nativeSync(); else if (!S.sheet && !S.editing) render(); });
+  await natChecks(); nativeSync();
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") nativeSync(); else natChecks().finally(() => { if (!S.sheet && !S.editing) render(); }); });
   remSchedule();   // 시험이 바뀌었을 수도 있어서 열 때마다 알림을 다시 맞춰요
 }
 /* 웹에서도: 다시 화면으로 돌아오면 하루가 바뀌었는지 · 알릴 게 있는지 봐요 */
-document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible"){ tick(); setTimeout(remInApp, 800); } });
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible"){ tick(); setTimeout(remInApp, 800); setTimeout(aiKick, 1500); } });
 /* 📊 새 주가 시작되면(월요일 이후 처음 열 때) 지난 7일 돌아보기를 한 번 보여 줘요 */
 function weekPopup(){
   const d = new Date(), mon = new Date(d); mon.setDate(d.getDate() - ((d.getDay() + 6) % 7)); const wk = dk(mon);
@@ -2793,7 +2936,7 @@ async function mergeWith(kind, name, cred){
     T(od ? `하나로 합쳤어요. 이제 ${name}로 들어와도 같은 기록이에요` : `${name} 연결했어요. 이제 어느 쪽으로 들어와도 같은 기록이에요`);
   } finally { try { await signOut(S2.auth); } catch (e) {} }
 }
-window.FB = { push:() => push(false), sync:() => doPush(), who, out, quit, syncText, syncBad:() => !!syncErr, kinds, link };
+window.FB = { push:() => push(false), sync:() => doPush(), who, out, quit, syncText, syncBad:() => !!syncErr, kinds, link, token:async () => user ? await user.getIdToken() : "" };   // token: AI 조언 서버가 로그인을 확인해요
 
 /* ---------- 로그인 상태 ---------- */
 if (!ADMIN) onAuthStateChanged(auth, async u => {
@@ -2801,6 +2944,7 @@ if (!ADMIN) onAuthStateChanged(auth, async u => {
   if (!u){ try { localStorage.removeItem(SEEN); } catch (e) {} gate.hidden = false; window.bootDone?.(); return; }
   try { localStorage.setItem(SEEN, "1"); } catch (e) {}
   gate.hidden = true; window.bootDone?.(); await pull(); window.render?.();   // 이 기기 기록으로 바로 홈, 서버 기록은 뒤에서 맞춰요
+  setTimeout(() => window.aiKick?.(), 1500);   // AI 조언: 하루 한 번 (2026-12-11)
 });
 
 /* ===================== 📊 관리자 화면 (#admin): 가입 · 사용 숫자만 ===================== */
