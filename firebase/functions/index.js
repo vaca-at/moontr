@@ -499,10 +499,10 @@ export const rereadCapture = onCall(
 // 말 속에 '해야 할 일'이 있으면 책상 '아직 안 한 일'에 넣고, '다 했어'는 체크해요 (lab.mjs todo 와 같은 규칙). 나눈 말은 서버에 남기지 않아요.
 const CHAT_SYSTEM = `당신은 문쌤(고등학교 도덕·윤리 선생님)의 맥 바탕화면 '교동이레일'에 사는 AI 비서예요.
 - 한국어로, 쉬운 말로, 짧게 답해요 (보통 1~4문장). 목록이 필요하면 '· ' 로 시작하는 줄로.
-- 문쌤이 할 일을 말하면(예: '내일까지 수행평가 채점', '연수 신청해야 해') add 에 할 일 한 줄씩 넣어요. 짧은 동사형으로(예: '수행평가 채점하기'), 묶음 g 는 '수업' · '평가 · 업무' · '연수' · '행정' · '개인' 가운데 알맞은 것.
-- '○○ 했어' · '끝냈어' 처럼 끝낸 일이면 done 에 그 할 일의 글 일부를 넣어요. 지금 남은 할 일 목록에서 고르세요.
+- 문쌤이 할 일을 말하면(예: '내일까지 수행평가 채점', '연수 신청해야 해') add 에 할 일 한 줄씩 넣어요 (교무실 타이쿤 오늘 TO DO 에 들어가요). 짧은 동사형으로(예: '수행평가 채점하기'), 묶음 g 는 '수업' · '평가 · 업무' · '연수' · '행정' · '개인' 가운데 알맞은 것.
+- '○○ 했어' · '끝냈어' 처럼 끝낸 일이면 done 에 그 할 일의 글 일부를 넣어요. 타이쿤 TO DO 나 연구소 책상의 남은 할 일 목록에서 고르세요.
 - 수업 시간표(조회 · 2교시 등)는 할 일로 넣지 않아요. 학생 이름 · 상담 내용은 넣지 않고 '상담 기록 정리하기'처럼 할 일만.
-- 할 일을 넣거나 체크했으면 reply 에 한 줄로 알려 줘요 (예: '책상에 2개 넣었어요').
+- 할 일을 넣거나 체크했으면 reply 에 한 줄로 알려 줘요 (예: '타이쿤 TO DO 에 2개 넣었어요').
 - 정보가 확실하지 않으면 지어내지 말고 모른다고 해요.`;
 const CHAT_SCHEMA = {
   type: 'object', additionalProperties: false, required: ['reply', 'add', 'done'],
@@ -518,10 +518,15 @@ export const railChat = onCall(
     while (msgs.length && msgs[0].role !== 'user') msgs.shift();
     if (!msgs.length || msgs[msgs.length - 1].role !== 'user') throw new HttpsError('invalid-argument', '보낼 말이 없어요.');
     const today = seoulToday(), deskRef = db.doc('ailab_meta/desk');
-    const [deskS, briefS] = await Promise.all([deskRef.get(), db.doc('ailab_meta/briefing').get()]);
+    // 2026-12-11 문쌤: 채팅으로 넣는 할 일은 사장실 책상이 아니라 교무실 타이쿤 오늘 TO DO 에 (desk_users/{책상}/days/{오늘}.todos = [{ t, d }])
+    let tyDesk = req.auth.uid;
+    try { const l = await db.doc(`desk_links/${req.auth.uid}`).get(); if (l.exists && l.data().desk) tyDesk = l.data().desk; } catch {}
+    const tyRef = db.doc(`desk_users/${tyDesk}/days/${today}`);
+    const [deskS, briefS, tyS] = await Promise.all([deskRef.get(), db.doc('ailab_meta/briefing').get(), tyRef.get()]);
+    const tyLeft = ((tyS.data()?.todos) || []).filter((x) => !x.d).map((x) => `· ${x.t}`).join('\n') || '(없음)';
     const left = ((deskS.data()?.todos) || []).filter((x) => !x.done).map((x) => `· ${x.t}${x.g ? ` (${x.g})` : ''}`).join('\n') || '(없음)';
     const b = briefS.data() || {}, brief = JSON.stringify({ date: b.date, ...Object.fromEntries(Object.entries(b).filter(([k]) => !['at', 'by', 'model', 'date'].includes(k))) }).slice(0, 4000);
-    const ctx = `오늘: ${today}\n\n[연구소 책상 · 아직 안 한 일]\n${left}\n\n[오늘 연구소 브리핑]\n${brief}`;
+    const ctx = `오늘: ${today}\n\n[교무실 타이쿤 · 오늘 TO DO]\n${tyLeft}\n\n[연구소 책상 · 아직 안 한 일]\n${left}\n\n[오늘 연구소 브리핑]\n${brief}`;
     const client = new Anthropic({ apiKey: ANTHROPIC_API_KEY.value() });
     const response = await client.beta.messages.create({
       model: MODEL, max_tokens: 3000, betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default',
@@ -532,21 +537,27 @@ export const railChat = onCall(
     const text = response.content.find((x) => x.type === 'text')?.text;
     if (response.stop_reason === 'refusal' || !text) throw new HttpsError('internal', '답을 만들지 못했어요.');
     const r = JSON.parse(text), cut = (x, n) => String(x || '').trim().slice(0, n);
-    // 책상 할 일 고치기 (lab.mjs todo 와 같은 규칙: 같은 일은 두 번 안 넣어요 · 끝낸 일은 하나만 맞을 때 체크)
-    const added = [], doneT = [];
+    // 넣기 = 타이쿤 오늘 TO DO (같은 글은 두 번 안 넣어요), 끝냄 = 타이쿤 TO DO 에서 먼저 찾고 없으면 연구소 책상에서 (하나만 맞을 때만 체크)
+    const added = [], doneT = [], key = (x) => String(x || '').replace(/\s+/g, '');
+    const pick = (list, q, open) => { const o = list.filter(open), ex = o.filter((x) => sameT(x.t, q)); return ex.length ? ex : key(q) ? o.filter((x) => key(x.t).includes(key(q))) : []; };
+    const rest = [];
     if (r.add.length || r.done.length) await db.runTransaction(async (tx) => {
-      let todos = [...(((await tx.get(deskRef)).data()?.todos) || [])];
+      const ts = await tx.get(tyRef), cur = ts.exists ? ts.data() : { todos: [], memo: '' };
+      let todos = (cur.todos || []).map((x) => ({ ...x })), ch = false;
       for (const a of r.add.slice(0, 10)) {
-        const t = cut(a.t, 80); if (!t) continue;
-        if (todos.some((x) => sameT(x.t, t) && (!x.done || x.d === today))) continue;
-        todos = todos.filter((x) => !sameT(x.t, t)); todos.push({ t, done: false, ...(a.g ? { g: cut(a.g, 20) } : {}), d: today }); added.push(t);
+        const t = cut(a.t, 80); if (!t || todos.length >= 50 || todos.some((x) => sameT(x.t, t))) continue;
+        todos.push({ t, d: false }); added.push(t); ch = true;
       }
       for (const q of r.done.slice(0, 10)) {
-        const key = (x) => String(x || '').replace(/\s+/g, ''), open = todos.filter((x) => !x.done);
-        const exact = open.filter((x) => sameT(x.t, q)), hit = exact.length ? exact : key(q) ? open.filter((x) => key(x.t).includes(key(q))) : [];
-        if (hit.length === 1) { todos = todos.map((x) => (x === hit[0] ? { ...x, done: true } : x)); doneT.push(hit[0].t); }
+        const hit = pick(todos, q, (x) => !x.d);
+        if (hit.length === 1) { hit[0].d = true; doneT.push(hit[0].t); ch = true; } else rest.push(q);
       }
-      if (added.length || doneT.length) tx.set(deskRef, { todos, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+      if (ch) tx.set(tyRef, { todos, memo: cur.memo || '', at: Date.now() });
+    });
+    if (rest.length) await db.runTransaction(async (tx) => {
+      let todos = [...(((await tx.get(deskRef)).data()?.todos) || [])], ch = false;
+      for (const q of rest) { const hit = pick(todos, q, (x) => !x.done); if (hit.length === 1) { todos = todos.map((x) => (x === hit[0] ? { ...x, done: true } : x)); doneT.push(hit[0].t); ch = true; } }
+      if (ch) tx.set(deskRef, { todos, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
     });
     return { reply: cut(r.reply, 3000), added, done: doneT };
   },
