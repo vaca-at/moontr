@@ -14,8 +14,10 @@ import { zodOutputFormat } from '@anthropic-ai/sdk/helpers/zod';
 import { DurableObject } from 'cloudflare:workers';
 
 const MODEL = 'claude-opus-5-5';
-// ask · talk(물어보기 · 이야기)는 2026-11-25 앱 · 웹에서 뺐어요. 예전 앱(1.0.1 까지)이 아직 부르니 남겨 두되 횟수를 줄였어요 — 모두 새 앱으로 바뀌면 지워요
-const LIMIT = { today: 12, review: 6, translate: 25, ask: 8, talk: 15, ring: 25, report_read: 12, report_explain: 12, class_read: 10, result: 20 };
+// ask(물어보기)는 2026-11-25 앱 · 웹에서 뺐어요. 예전 앱(1.0.1 까지)이 아직 부르니 남겨 두되 횟수를 줄였어요 — 모두 새 앱으로 바뀌면 지워요
+// 2026-12-11 문쌤: 홈 대화창(talk)은 한 사람 하루 10번, 이번 주 총평(review, 홈 대화창 첫 말 · 마음 보고서)은 하루 1번만 만들어요
+//   review 는 만들다 실패하면 횟수를 돌려줘요 (back) — 앱 · 웹은 받은 글을 그날 하루 저장해 두고 다시 써요
+const LIMIT = { today: 12, review: 1, translate: 25, ask: 8, talk: 10, ring: 25, report_read: 12, report_explain: 12, class_read: 10, result: 20 };
 const clean = (s, n) => String(s ?? '').replace(/[\u0000-\u0008\u000b-\u001f]/g, '').trim().slice(0, n);
 // 위험한 말 (앱 Safety.swift 와 같게, 띄어쓰기를 빼고 찾아요)
 const RISK = ['죽고싶', '죽어버리', '죽을래', '죽고말', '죽는게나', '죽으면편', '자살', '자해', '사라지고싶', '없어지고싶', '살기싫', '살고싶지않',
@@ -110,6 +112,8 @@ export async function maum(req, env, body, who, json) {
   // 하루 횟수
   const ok = await q.fetch(`https://q/use?who=${encodeURIComponent(who.localId)}&k=${task}&max=${LIMIT[task]}`).then((r) => r.json());
   if (!ok.ok) return json(req, { error: '오늘 AI 마음 티쳐와 이야기할 수 있는 횟수를 다 썼어요. 내일 또 만나요', limit: true }, 429);
+  // 만들지 못했을 때 오늘 횟수를 하나 돌려줘요 (하루 1번인 총평이 실패로 막히지 않게)
+  const giveBack = () => q.fetch(`https://q/back?who=${encodeURIComponent(who.localId)}&k=${task}`).catch(() => {});
 
   const mode = MODE[body.mode] || MODE.all;
   // 요즘 많이 힘든 사람(앱이 care 로 알려 줘요): 활동 권유보다 마음을 먼저 알아주고 도움을 부드럽게
@@ -134,7 +138,8 @@ export async function maum(req, env, body, who, json) {
       return p ? json(req, { weather: clean(p.weather, 40), body: clean(p.body, 120) }) : json(req, { error: '문장을 만들지 못했어요' }, 502);
     }
     if (task === 'review') {
-      const p = await ask(Review, `${stats()}\n\n'이번 주 총평'을 3~4문장(160자 안)으로 써 줘. 잘한 것 하나를 꼭 찾아 칭찬하고, 힘든 날이 있었으면 먼저 알아주고, 다음 주에 해 볼 작은 것 하나로 끝내.`, 900);
+      const p = await ask(Review, `${stats()}\n\n'이번 주 총평'을 3~4문장(160자 안)으로 써 줘. 잘한 것 하나를 꼭 찾아 칭찬하고, 힘든 날이 있었으면 먼저 알아주고, 다음 주에 해 볼 작은 것 하나로 끝내.`, 900).catch(() => null);
+      if (!p) await giveBack();
       return p ? json(req, { text: clean(p.text, 260) }) : json(req, { error: '총평을 만들지 못했어요' }, 502);
     }
     if (task === 'translate') {
@@ -276,6 +281,7 @@ export class Quota extends DurableObject {
     }
     const who = u.searchParams.get('who'), k = u.searchParams.get('k');
     const key = `${day}:${k}:${who}`, n = (await st.get(key)) || 0, max = +u.searchParams.get('max') || 20;
+    if (u.pathname === '/back') { if (n > 0) { await st.put(key, n - 1); await this.add(`s:${day}:${k}`, -1); } return Response.json({ ok: true, n: Math.max(0, n - 1) }); }
     if (n >= max) return Response.json({ ok: false, n });
     await st.put(key, n + 1);
     // 관리자 숫자 (uid 는 셀 때만 쓰고 밖으로 내보내지 않아요)
