@@ -51,7 +51,7 @@ window.checkNow = check;   // 한교동을 짧게 누르면 바로 한 번 더 �
 // 교무실 타이쿤과 같은 로그인('tycoon' 이름 붙은 앱)을 써요. 타이쿤에 로그인해 두면 여기서도 같은 책상을 읽고 써요.
 //  - 읽기: desk_users/{책상}/days/{오늘} 의 할 일, desk_users/{책상}/data/main 의 D-day · 학교 일정 (바뀌면 바로)
 //  - 쓰기: 맥 앱의 사유리가 할 일을 더하고 · 끝내고 · 지우면 tyWrite() 로 같은 곳에 저장
-import { getFirestore, doc, getDoc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { getFirestore, doc, getDoc, setDoc, onSnapshot, collection as fsCol } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 const tyApp = initializeApp({ apiKey: "AIzaSyA3CxawUPIfGeBWyffsNbCSM3ymjKHLH6o", authDomain: "moon-d528d.firebaseapp.com", projectId: "moon-d528d", storageBucket: "moon-d528d.firebasestorage.app", messagingSenderId: "126636401536", appId: "1:126636401536:web:25b8a8296ec42b86f99765" }, "tycoon");
 const tyAuth = getAuth(tyApp), tyDb = getFirestore(tyApp);
 const pad = (n) => String(n).padStart(2, '0'), dkey = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -83,8 +83,29 @@ onAuthStateChanged(tyAuth, async (u) => {
   if (!u) { desk = null; unsubs.forEach((f) => f()); unsubs = []; return sendTy({ login: false }); }
   let id = u.uid;
   try { const l = await getDoc(doc(tyDb, 'desk_links', u.uid)); if (l.exists() && l.data().desk) id = l.data().desk; } catch {}
-  desk = id; watch();
+  desk = id; watch(); watchMaum(u.uid);
 });
+// 💗 마음한편 (2026-12-11 문쌤: 한교동 응원을 마음한편과 이어서). 같은 구글 계정이면 같은 로그인 번호라 내 기록만 읽어요 (쓰지 않아요)
+//    한교동에 넘기는 것: 오늘 마음(1~5) · 까닭 · 좋았던 일 · 최근 7일 마음 · 이어서 남긴 날 · 최근 좋았던 일 · 16유형 글자
+let maumUn = [], maumC = {}, maumT = {};
+function watchMaum(uid) {
+  maumUn.forEach((f) => f()); maumUn = [];
+  const parse = (snap) => { const o = {}; snap.forEach((d) => { try { o[d.id] = JSON.parse(d.data().j); } catch {} }); return o; };
+  const fail = () => { try { webkit.messageHandlers.hgd.postMessage({ t: 'maum', ok: false }); } catch {} };
+  maumUn.push(onSnapshot(fsCol(tyDb, 'maum_users', uid, 'checkins'), (s) => { maumC = parse(s); pushMaum(); }, fail));
+  maumUn.push(onSnapshot(fsCol(tyDb, 'maum_users', uid, 'tests'), (s) => { maumT = parse(s); pushMaum(); }, () => {}));
+}
+function pushMaum() {
+  const dayOf = (c) => dkey(new Date(c.day * 1000)), byDay = {};
+  Object.values(maumC).forEach((c) => { if (c && c.mood) { const k = dayOf(c); if (!byDay[k] || c.at > byDay[k].at) byDay[k] = c; } });
+  const t0 = new Date(), td = byDay[dkey(t0)] || null, week = [];
+  for (let i = 6; i >= 0; i--) { const d = new Date(t0); d.setDate(d.getDate() - i); week.push(byDay[dkey(d)]?.mood || 0); }
+  let streak = 0; for (let i = td ? 0 : 1; ; i++) { const d = new Date(t0); d.setDate(d.getDate() - i); if (!byDay[dkey(d)]) break; streak++; }
+  const goods = Object.values(byDay).filter((c) => c.good && c.at * 1000 > Date.now() - 3 * 864e5).sort((a, b) => b.at - a.at);
+  const t16 = Object.values(maumT).filter((x) => x && x.kind === 'type16' && !x.who && x.code).sort((a, b) => b.at - a.at)[0];
+  try { webkit.messageHandlers.hgd.postMessage({ t: 'maum', ok: true, today: td ? { mood: td.mood, reasons: (td.reasons || []).slice(0, 3), good: String(td.good || '').slice(0, 40) } : null, week, streak, good: goods[0] ? String(goods[0].good).slice(0, 40) : '', type16: t16 ? String(t16.code).slice(0, 6) : '' }); } catch {}
+}
+setInterval(() => { if (desk) pushMaum(); }, 30 * 60 * 1000);   // 날이 바뀌어도 '오늘'을 새로
 setInterval(() => { if (desk && dkey(new Date()) !== today) watch(); }, 60 * 1000);   // 자정이 지나면 새 날 할 일로
 // 사유리가 바꾼 할 일 저장: { op: 'add' | 'done' | 'undo' | 'del', t, i }
 window.tyWrite = async (w) => {
