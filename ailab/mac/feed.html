@@ -341,9 +341,15 @@ window.labLogin = async () => {
 window.railChat = async ({ msgs } = {}) => {
   try {
     const { getFunctions, httpsCallable } = await import('https://www.gstatic.com/firebasejs/10.12.2/firebase-functions.js');
-    const r = (await httpsCallable(getFunctions(app, 'asia-northeast3'), 'railChat', { timeout: 120000 })({ msgs })).data;
+    const call = () => httpsCallable(getFunctions(app, 'asia-northeast3'), 'railChat', { timeout: 120000 })({ msgs });
+    // 'internal' = 서버에 닿기 전에 연결이 끊긴 것 (2026-12-11 문쌤: 채팅에 Internal 이 떠요). 한 번 더 보내 봐요
+    let r; try { r = (await call()).data; } catch (e) { if (e.code !== 'functions/internal') throw e; await new Promise((ok) => setTimeout(ok, 1500)); r = (await call()).data; }
     return { ok: true, reply: r.reply, added: r.added || [], done: r.done || [] };
-  } catch (e) { return { ok: false, m: String(e.message || 'AI 와 이어지지 못했어요').slice(0, 80) }; }
+  } catch (e) {
+    const m = { 'functions/internal': '연결이 잠깐 끊겼어요. 다시 보내 주세요', 'functions/deadline-exceeded': 'AI 답이 너무 오래 걸려요. 다시 보내 주세요', 'functions/unauthenticated': '연구소에 로그인해 주세요', 'functions/permission-denied': '연구소에 로그인해 주세요' }[e.code];
+    post({ t: 'log', m: 'railChat ' + (e.code || '') + ' ' + (e.message || '') });
+    return { ok: false, m: String(m || e.message || 'AI 와 이어지지 못했어요').slice(0, 80) };
+  }
 };
 // 방금 레일에서 넣은 화면 지우기 (레일이 넣은 화면만)
 window.screenDel = async ({ id } = {}) => {
