@@ -83,17 +83,22 @@ onAuthStateChanged(tyAuth, async (u) => {
   if (!u) { desk = null; unsubs.forEach((f) => f()); unsubs = []; return sendTy({ login: false }); }
   let id = u.uid;
   try { const l = await getDoc(doc(tyDb, 'desk_links', u.uid)); if (l.exists() && l.data().desk) id = l.data().desk; } catch {}
-  desk = id; watch(); watchMaum(u.uid);
+  desk = id; watch(); if (!maumOwn) watchMaum(u.uid);
 });
 // 💗 마음한편 (2026-12-11 문쌤: 한교동 응원을 마음한편과 이어서). 같은 구글 계정이면 같은 로그인 번호라 내 기록만 읽어요 (쓰지 않아요)
 //    한교동에 넘기는 것: 오늘 마음(1~5) · 까닭 · 좋았던 일 · 최근 7일 마음 · 이어서 남긴 날 · 최근 좋았던 일 · 16유형 글자
-let maumUn = [], maumC = {}, maumT = {};
+let maumUn = [], maumC = {}, maumT = {}, maumDb = tyDb, maumOwn = false;
+// 마음한편 웹(moontr.site/maum)과 같은 이름('maum')의 앱: 한교동 🐟 → 💗 마음한편 로그인에서 들어오면 그 계정(Apple · 카카오 · 구글)으로 읽어요.
+// 그 로그인이 없으면 타이쿤 계정으로 (같은 구글 계정일 때)
+const maumApp = initializeApp(tyApp.options, 'maum'), maumAuth = getAuth(maumApp);
+onAuthStateChanged(maumAuth, (u) => { if (u) { maumOwn = true; maumDb = getFirestore(maumApp); watchMaum(u.uid); } else if (maumOwn) { maumOwn = false; maumDb = tyDb; if (tyAuth.currentUser) watchMaum(tyAuth.currentUser.uid); } });
 function watchMaum(uid) {
+  if (!maumOwn && maumAuth.currentUser) return;   // 마음한편 로그인이 있으면 그쪽이 먼저
   maumUn.forEach((f) => f()); maumUn = [];
   const parse = (snap) => { const o = {}; snap.forEach((d) => { try { o[d.id] = JSON.parse(d.data().j); } catch {} }); return o; };
   const fail = () => { try { webkit.messageHandlers.hgd.postMessage({ t: 'maum', ok: false }); } catch {} };
-  maumUn.push(onSnapshot(fsCol(tyDb, 'maum_users', uid, 'checkins'), (s) => { maumC = parse(s); pushMaum(); }, fail));
-  maumUn.push(onSnapshot(fsCol(tyDb, 'maum_users', uid, 'tests'), (s) => { maumT = parse(s); pushMaum(); }, () => {}));
+  maumUn.push(onSnapshot(fsCol(maumDb, 'maum_users', uid, 'checkins'), (s) => { maumC = parse(s); pushMaum(); }, fail));
+  maumUn.push(onSnapshot(fsCol(maumDb, 'maum_users', uid, 'tests'), (s) => { maumT = parse(s); pushMaum(); }, () => {}));
 }
 function pushMaum() {
   const dayOf = (c) => dkey(new Date(c.day * 1000)), byDay = {};
