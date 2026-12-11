@@ -45,6 +45,45 @@ exports.iinotePulse = onRequest({ region: "asia-northeast3", cors: ["https://moo
   res.set("Cache-Control", "no-store").json({ days: DAYS, fams, unread, bot });
 });
 
+/* ---------- 💬 아이아이노트 문의함을 moontr.site/help/ 에서 (2026-12-11) ----------
+   moontr.site 앱 문의함이 아이아이노트 '챗봇 상담' 대화를 함께 보여 주고 답할 수 있게 해요.
+   하는 일은 아이아이노트 운영 현황판의 supportAdmin 과 같아요 (목록 · 한 사람 대화 · 답장 + 그 사람 휴대폰 알림).
+   로그인은 moontr.site 관리자 구글 계정(moon-d528d)으로 확인해요.
+   보내는 것: { uid } = 대화 열기, { uid, text } = 답장, {} = 목록 */
+exports.iinoteSupport = onRequest({ region: "asia-northeast3", cors: ["https://moontr.site"], invoker: "public", maxInstances: 2 }, async (req, res) => {
+  try {
+    const token = String(req.headers.authorization || "").replace(/^Bearer /, "");
+    const me = await admin.auth(moon).verifyIdToken(token);
+    if (me.email !== OPERATOR || !me.email_verified) throw new Error("not operator");
+  } catch (e) { res.status(403).json({ error: "관리자만 볼 수 있어요" }); return; }
+  try {
+    const b = (req.body && typeof req.body === "object") ? req.body : {};
+    const uid = /^[A-Za-z0-9_-]{1,128}$/.test(String(b.uid || "")) ? String(b.uid) : "";
+    const thread = async u => (await db.collection(`support/${u}/msgs`).orderBy("at", "desc").limit(60).get()).docs.map(d => ({ id: d.id, ...d.data() })).reverse();
+    if (uid && b.text) {
+      const t = String(b.text).trim().slice(0, 1000), at = Date.now();
+      if (t) {
+        await db.collection(`support/${uid}/msgs`).add({ from: "op", text: t, at });
+        await db.doc(`support/${uid}`).set({ last: cut(t, 80), updatedAt: at, unreadUser: admin.firestore.FieldValue.increment(1), unreadOp: 0 }, { merge: true });
+        await pushReply(uid, cut(t, 60)).catch(() => {});
+      }
+    }
+    if (uid) { await db.doc(`support/${uid}`).set({ unreadOp: 0 }, { merge: true }); res.set("Cache-Control", "no-store").json({ msgs: await thread(uid) }); return; }
+    const s = await db.collection("support").orderBy("updatedAt", "desc").limit(100).get();
+    // 목록에는 이름 · 가족 이름 · 마지막 글 · 새 글 수만 (운영 현황판 문의함과 같은 정보)
+    res.set("Cache-Control", "no-store").json({ threads: s.docs.map(d => ({ uid: d.id, name: d.get("name") || "", family: d.get("family") || "", last: d.get("last") || "", lastKind: d.get("lastKind") || "", unreadOp: d.get("unreadOp") || 0, reports: d.get("reports") || 0, updatedAt: d.get("updatedAt") || 0 })) });
+  } catch (e) { console.error("iinoteSupport", e); res.status(500).json({ error: "불러오지 못했어요" }); }
+});
+// 답장 알림: 아이아이노트 함수 send() 와 같은 모양 (알림 받기를 끈 사람 설정도 따라요)
+async function pushReply(uid, body) {
+  const d = await db.doc(`users/${uid}`).get(); if (!d.exists) return;
+  const pr = d.get("pushPrefs") || {}, ch = ["fam-pop-v", "fam-pop-n", "fam-snd-v", "fam-snd-n", "fam-mute-pop-v", "fam-mute-pop", "fam-mute-v", "fam-quiet"].includes(pr.ch) ? pr.ch : "family", tokens = d.get("pushTokens") || [];
+  if (!tokens.length) return;
+  await admin.messaging().sendEachForMulticast({ tokens, notification: { title: "아이아이노트 챗봇 상담 답장 💌", body }, data: { url: "help", kind: "" },
+    apns: { payload: { aps: /quiet|mute/.test(ch) ? {} : { sound: "default" } } },
+    android: { priority: ch === "fam-quiet" ? "normal" : "high", notification: { channelId: ch, icon: "ic_stat_iinote", color: "#EF6F53", notificationCount: 1 } } });
+}
+
 /* =====================================================================================
    📱 아이아이노트 이용 현황 (2026-11-10): 플레이스토어 · 앱스토어 숫자 + 앱 안 이용(가족 · 일기 수)
    - storeDaily  : 매일 09:30(한국)에 모아서 Firestore ops_store/{날짜} · ops_use/{날짜}에 숫자만 저장해요

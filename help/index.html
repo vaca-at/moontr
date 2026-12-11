@@ -38,7 +38,7 @@ form button { padding:0 18px; border-radius:10px; border:0; background:var(--pt)
 <body>
 <div class="wrap">
   <h1>💬 앱 문의함</h1>
-  <p class="lead">스냅주 · 큰법당 템플스테이 · 캠핑장 · 소호랩 · 먼저 플래너 · 마음한편(아이폰 앱)에서 남긴 문의예요 (위 앱 단추는 서버의 앱 목록을 그대로 보여 줘요). AI 가 먼저 답한 내용도 함께 보이고, 여기서 답하면 사용자의 문의 창에 '관리자' 답으로 떠요.</p>
+  <p class="lead">모든 앱의 문의를 한곳에서 봐요. 스냅주 · 큰법당 템플스테이 · 캠핑장 · 소호랩 · 먼저 플래너 · 마음한편 · 1일1국 · 여행한편 · 똑똑한판은 이 문의함 서버로 오고, 교무실 타이쿤('관리자에게 묻기')과 아이아이노트('챗봇 상담')는 그 앱의 문의함을 함께 불러와요. 여기서 답하면 사용자의 문의 창에 '관리자' 답으로 떠요 (아이아이노트는 휴대폰 알림도 가요).</p>
   <div class="login" id="login" hidden><p>관리자 구글 계정으로 로그인해 주세요.</p><button class="g" id="glogin" type="button"><img src="https://moontr.site/google-g.svg" alt="" width="18" height="18" style="vertical-align:-5px;margin-right:8px;background:#fff;border-radius:5px;padding:2px">구글 계정으로 로그인</button><p class="err" id="err"></p></div>
   <div id="main" hidden>
     <div class="apps" id="apps"></div>
@@ -47,32 +47,63 @@ form button { padding:0 18px; border-radius:10px; border:0; background:var(--pt)
 </div>
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import { getFirestore, collection, query, orderBy, limit, getDocs, addDoc, updateDoc, doc } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { getAuth, onAuthStateChanged, signOut, GoogleAuthProvider, signInWithPopup } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 // moontr.site 공용 로그인(이름 없는 기본 앱): 관리자 허브에서 로그인했으면 바로 열려요
 const app = initializeApp({ apiKey: "AIzaSyA3CxawUPIfGeBWyffsNbCSM3ymjKHLH6o", authDomain: "moon-d528d.firebaseapp.com", projectId: "moon-d528d", storageBucket: "moon-d528d.firebasestorage.app", messagingSenderId: "126636401536", appId: "1:126636401536:web:25b8a8296ec42b86f99765" });
-const auth = getAuth(app), API = 'https://moontr-help.bellachord.workers.dev';
+const auth = getAuth(app), db = getFirestore(app), API = 'https://moontr-help.bellachord.workers.dev';
+// (2026-12-11) 자기 문의함이 따로 있는 앱 두 개도 여기 모아요 (그 앱의 문의함은 그대로 둬요)
+//  - 교무실 타이쿤: Firestore desk_chats (같은 moon-d528d, 관리자 로그인이면 읽고 쓸 수 있어요)
+//  - 아이아이노트: iinote 프로젝트의 함수 iinoteSupport (moontr.site 관리자 로그인을 확인해요, firebase/iinote-pulse)
+const II_API = 'https://asia-northeast3-iinote.cloudfunctions.net/iinoteSupport';
+const OTHER = { tycoon: '교무실 타이쿤', iinote: '아이아이노트' };
 const ADMIN_EMAILS = ['anstjsdud@sen.go.kr', 'bellachord@gmail.com'], isAdminEmail = (e) => ADMIN_EMAILS.includes(String(e || '').toLowerCase());
 const $ = (q) => document.querySelector(q), esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 let APPS = {}, threads = [], filter = 'all', curT = null;
 const call = async (path, opt = {}) => { const r = await fetch(API + path, { ...opt, headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + await auth.currentUser.getIdToken() } }); if (!r.ok) throw new Error('서버 ' + r.status); return r.json(); };
 const when = (t) => { const d = new Date(t); return `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
 async function loadList() {
-  try { const r = await call('/admin/threads'); APPS = r.apps; threads = r.threads; } catch (e) { $('#list').innerHTML = `<p class="empty err">불러오지 못했어요 (${esc(e.message)})</p>`; return; }
+  const warn = [];
+  const [h, d, ii] = await Promise.all([
+    call('/admin/threads').catch((e) => { warn.push('문의함 서버 ' + e.message); return { apps: {}, threads: [] }; }),
+    deskThreads().catch((e) => { warn.push('교무실 타이쿤 ' + (e.code || e.message)); return []; }),
+    iiCall({}).then((r) => (r.threads || []).filter((t) => t.uid !== '__errors').map((t) => ({ app: 'iinote', uid: t.uid, name: [t.name, t.family].filter(Boolean).join(' · '), last: t.last, updatedAt: t.updatedAt, unreadOp: t.unreadOp || 0 }))).catch((e) => { warn.push('아이아이노트 ' + e.message); return []; }),
+  ]);
+  APPS = { ...h.apps, ...OTHER }; threads = [...h.threads, ...d, ...ii].sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
   const n = (k) => threads.filter((t) => (k === 'all' || t.app === k) && t.unreadOp).length;
   $('#apps').innerHTML = [['all', '전체'], ...Object.entries(APPS)].map(([k, v]) => `<button type="button" data-k="${k}" class="${filter === k ? 'on' : ''}">${esc(v)}${n(k) ? ` (${n(k)})` : ''}</button>`).join('');
   const L = threads.filter((t) => filter === 'all' || t.app === filter);
   $('#list').innerHTML = L.length ? L.map((t) => `<button type="button" class="it ${curT && curT.uid === t.uid && curT.app === t.app ? 'on' : ''}" data-app="${t.app}" data-uid="${t.uid}"><span class="tag">${esc(APPS[t.app] || t.app)}</span><b>${esc(t.name || '이름 없음 · ' + t.uid.slice(0, 5))}</b>${t.unreadOp ? '<span class="new">새 글</span>' : ''}<small>${esc(t.last || '')} · ${when(t.updatedAt)}</small></button>`).join('') : '<p class="empty">아직 문의가 없어요</p>';
+  if (warn.length) $('#list').insertAdjacentHTML('afterbegin', `<p class="empty err">일부를 불러오지 못했어요: ${esc(warn.join(' · '))}</p>`);
   document.title = (n('all') ? `(${n('all')}) ` : '') + '앱 문의함';
 }
 async function openT(app, uid) {
-  curT = { app, uid }; $('#reply').hidden = false;
-  const r = await call(`/admin/thread?app=${app}&uid=${uid}`);
+  curT = { app, uid }; $('#reply').hidden = false; $('#del').hidden = !!OTHER[app];   // 타이쿤 · 아이아이노트 대화는 그 앱 문의함에서만 지워요
+  const r = app === 'tycoon' ? { msgs: await deskMsgs(uid) } : app === 'iinote' ? await iiCall({ uid }).then((x) => ({ msgs: (x.msgs || []).map((m) => ({ from: m.from === 'bot' ? 'ai' : m.from, text: (m.img ? '[사진] ' : '') + (m.text || ''), at: m.at })) })) : await call(`/admin/thread?app=${app}&uid=${uid}`);
   $('#msgs').innerHTML = r.msgs.map((m) => `<div class="m ${m.from}"><em>${m.from === 'user' ? '사용자' : m.from === 'ai' ? 'AI 답변' : '관리자'} · ${when(m.at)}</em>${esc(m.text)}</div>`).join('') || '<p class="empty">글이 없어요</p>';
   $('#msgs').scrollTop = $('#msgs').scrollHeight; loadList();
 }
+// 교무실 타이쿤 '관리자에게 묻기' (tycoon/index.html 관리자 화면과 같은 방식으로 읽고 써요)
+async function deskThreads() {
+  const s = await getDocs(query(collection(db, 'desk_chats'), orderBy('at', 'desc'), limit(100)));
+  return s.docs.map((x) => { const v = x.data(); return { app: 'tycoon', uid: x.id, name: v.name || '', last: v.last || '', updatedAt: v.at || 0, unreadOp: v.waiting ? 1 : 0 }; });
+}
+async function deskMsgs(id) {
+  const s = await getDocs(query(collection(db, 'desk_chats', id, 'msgs'), orderBy('at'), limit(200)));
+  return s.docs.map((x) => { const v = x.data(); return { from: v.by === 'admin' ? 'op' : 'user', text: v.t, at: v.at }; });
+}
+async function deskReply(id, t) {
+  await addDoc(collection(db, 'desk_chats', id, 'msgs'), { by: 'admin', t: t.slice(0, 1000), at: Date.now() });
+  await updateDoc(doc(db, 'desk_chats', id), { waiting: false, unread: true, last: t.slice(0, 80), at: Date.now() });
+}
+// 아이아이노트 '챗봇 상담'
+async function iiCall(body) {
+  const r = await fetch(II_API, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + await auth.currentUser.getIdToken() }, body: JSON.stringify(body) });
+  if (!r.ok) throw new Error('서버 ' + r.status); return r.json();
+}
 $('#apps').onclick = (e) => { const k = e.target.closest('[data-k]')?.dataset.k; if (k) { filter = k; loadList(); } };
 $('#list').onclick = (e) => { const b = e.target.closest('[data-uid]'); if (b) openT(b.dataset.app, b.dataset.uid); };
-$('#reply').onsubmit = async (e) => { e.preventDefault(); const text = $('#txt').value.trim(); if (!text || !curT) return; await call('/admin/reply', { method: 'POST', body: JSON.stringify({ ...curT, text }) }); $('#txt').value = ''; openT(curT.app, curT.uid); };
+$('#reply').onsubmit = async (e) => { e.preventDefault(); const text = $('#txt').value.trim(); if (!text || !curT) return; if (curT.app === 'tycoon') await deskReply(curT.uid, text); else if (curT.app === 'iinote') await iiCall({ uid: curT.uid, text }); else await call('/admin/reply', { method: 'POST', body: JSON.stringify({ ...curT, text }) }); $('#txt').value = ''; openT(curT.app, curT.uid); };
 $('#del').onclick = async () => { if (!curT || !confirm('이 대화를 지울까요? 되돌릴 수 없어요')) return; await call('/admin/delete', { method: 'POST', body: JSON.stringify(curT) }); curT = null; $('#reply').hidden = true; $('#msgs').innerHTML = '<p class="empty">지웠어요</p>'; loadList(); };
 $('#glogin').onclick = async () => { try { const p = new GoogleAuthProvider(); p.setCustomParameters({ prompt: 'select_account' }); const r = await signInWithPopup(auth, p); if (!isAdminEmail(r.user.email)) { await signOut(auth); $('#err').textContent = '관리자 계정이 아니에요. 관리자 구글 계정으로 골라 주세요.'; } } catch (e) { $('#err').textContent = '로그인하지 못했어요'; } };
 onAuthStateChanged(auth, (u) => { const ok = !!u && isAdminEmail(u.email); $('#login').hidden = ok; $('#main').hidden = !ok; if (ok) loadList(); });
