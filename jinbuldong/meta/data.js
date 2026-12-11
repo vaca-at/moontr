@@ -231,6 +231,10 @@ export const BODIES = [
   { id: 'slim', label: '날씬한', k: 1, leg: 1.04, th: 1, tw: 0.84, head: 1, limb: 0.85 },
   { id: 'round', label: '조금 동그란', k: 1, leg: 0.96, th: 1.02, tw: 1.2, head: 1.02, limb: 1.12 },
   { id: 'tallslim', label: '키 크고 날씬한', k: 1.06, leg: 1.18, th: 1, tw: 0.8, head: 0.98, limb: 0.8 },   // 진불동 (2026-12-06): 모두 신은혜 선생님처럼 날씬하게
+  // 진불동 (2026-12-11 방유선선생님 비율 시안): 얼굴은 작게 · 몸통은 가늘게 · 다리는 길고 굵게
+  { id: 'jb_a', label: '자연스러운 비율', k: 1, leg: 1.12, th: 0.96, tw: 0.86, head: 0.85, limb: 0.88, legW: 1.12 },
+  { id: 'jb_b', label: '늘씬한 어른 비율', k: 1.02, leg: 1.26, th: 1.02, tw: 0.82, head: 0.8, limb: 0.84, legW: 1.1 },
+  { id: 'jb_c', label: '자연스러운 비율 (통 넓은 바지)', k: 1, leg: 1.14, th: 0.96, tw: 0.86, head: 0.85, limb: 0.88, legW: 1.34 },
   { id: 'mslim', label: '날씬한 (남)', k: 1.02, leg: 1.08, th: 1, tw: 0.86, head: 1, limb: 0.86 },
   { id: 'mtall', label: '키 크고 날씬한 (남)', k: 1.1, leg: 1.2, th: 1.02, tw: 0.9, head: 0.98, limb: 0.9 },
   { id: 'tall', label: '키 큰', k: 1.1, leg: 1.2, th: 1.02, tw: 0.98, head: 0.98, limb: 1 },

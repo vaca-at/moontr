@@ -2,7 +2,7 @@
 // 블록 사람은 Avatar 와 같은 관절(hips, head, 팔다리)을 써서 모든 동작이 그대로 된다.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { mat } from './avatar.js?v=20261211b';
+import { mat } from './avatar.js?v=20261211c';
 
 // 관절(다리·몸통·팔·머리)마다 붙은 불투명 상자들을 정점 색이 있는 메시 하나로 합친다
 const BAKED = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78 });
@@ -79,6 +79,19 @@ function buildHair(head, style, H, S, hy, fz) {
       top(); backHair(0.46); sides(0.46, 0.1); bangs(0.15);
       for (const s of [1, -1]) box(head, H, 0.12, 0.08, 0.2, (side + 0.02) * s, hy - 0.42, 0.1);
       break;
+    case 'softbob':   // 진불동 (2026-12-11 방유선선생님 비율 시안): 얼굴을 감싸는 풍성한 턱선 단발 — 둥근 정수리 · 옆 가르마 앞머리 · 끝은 안으로
+    case 'softlob': { // 어깨에 닿는 풍성한 단발, 끝이 살짝 바깥으로
+      const lob = style === 'softlob', len = lob ? 0.7 : 0.56;
+      top(0.16); box(head, H, W - 0.1, 0.06, W - 0.1, 0, hy + 0.13, -0.01);           // 둥근 정수리
+      backHair(len, 0.15); sides(len - 0.04, 0.13);
+      for (const s of [1, -1]) box(head, H, 0.16, 0.12, W * 0.78, (side + 0.05) * s, hy + 0.04 - len + 0.08, -0.04);   // 끝 볼륨
+      if (lob) for (const s of [1, -1]) box(head, H, 0.1, 0.07, W * 0.6, (side + 0.12) * s, hy + 0.04 - len + 0.03, -0.06);   // 바깥으로 뻗친 끝
+      box(head, H, W + 0.1, 0.12, 0.12, 0, hy + 0.04 - len + 0.06, back - 0.04);   // 뒷머리 끝
+      const fb = box(head, H, W * 0.72, 0.1, 0.08, 0.07, hy - 0.05, fz + 0.02); fb.rotation.z = 0.14;   // 옆으로 넘긴 앞머리
+      box(head, H, W * 0.26, 0.06, 0.08, -0.2, hy - 0.02, fz + 0.02);
+      box(head, H, 0.08, 0.16, 0.08, W / 2 - 0.02, hy - 0.14, fz + 0.02);            // 관자놀이로 내려오는 앞머리
+      break;
+    }
     case 'part': // 2:8 가르마: 한쪽으로 넘긴 앞머리
       top(); backHair(0.32); sides(0.2);
       box(head, H, W * 0.7, 0.1, 0.08, -0.08, hy - 0.04, fz + 0.02);
@@ -218,7 +231,7 @@ function buildHair(head, style, H, S, hy, fz) {
 // 체형 비율 입히기: 다리 길이 · 몸통 · 어깨 너비 · 머리 크기 (머리는 몸통 비율을 되돌려 따로 맞춰요)
 export function applyBody(av, B) {
   const legY = 0.46;
-  for (const leg of [av.legL, av.legR]) { leg.position.y = legY * B.leg; leg.scale.set(B.limb, B.leg, B.limb); }
+  for (const leg of [av.legL, av.legR]) { leg.position.y = legY * B.leg; const lw = B.legW || B.limb; leg.scale.set(lw, B.leg, lw); }   // legW: 다리 굵기만 따로 (진불동 2026-12-11)
   av.hips.position.y = legY * B.leg;
   av.hips.scale.set(B.tw, B.th, B.tw);
   for (const arm of [av.armL, av.armR]) arm.scale.set(B.limb / B.tw, 1, B.limb / B.tw);
