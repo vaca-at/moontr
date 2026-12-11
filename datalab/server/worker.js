@@ -6,12 +6,16 @@
 //        POST /blog   ✍️ 블로그 글쓰기 (moontr.site/blog, 관리자만): 연수 후기 · 개발 일기 글 쓰기 · 고치기 (2026-11-22)
 //  ✈️ 여행한편 아이폰 앱: POST /trip  사진첩에서 묶은 '머문 곳'마다 대표 사진 · 시각 · 근처 후보 → 장소 이름 · 종류 · 메모 · 여행 이름 (2026-12-11)
 //        사진은 저장하지 않아요. 휴대폰마다 하루 6번, 모두 합쳐 하루 300번까지
+//        POST /trip/chat  홈 AI 도우미 대화창 (2026-12-11): task 'brief' = 홈 첫 줄(휴대폰마다 하루 1번), 'chat' = 묻고 답하기(휴대폰마다 하루 10번)
+//        여행 요약(이름 · 날짜 · 장소 이름 · 종류 · 며칠째 · 시각 · 상태 · 개수)만 받아요. 사진 · 메모 · 개인정보는 받지 않아요
+//  📒 먼저 플래너: POST /first/note 오늘의 AI 조언(한 사람 하루 1번) · POST /first/chat 쌤과 이야기(하루 10번), 먼저 플래너 로그인 확인 (first.js, 2026-12-11)
 //  학생은 학번을 보내지 않아요. 하루 사용 횟수만 알아보기 어려운 번호(who)로 세요 (Durable Object 'Quota')
 //  비밀값: ANTHROPIC_API_KEY  (npx wrangler@4 secret put ANTHROPIC_API_KEY)
 import Anthropic from '@anthropic-ai/sdk';
 import { z } from 'zod/v4';   // SDK 의 zodOutputFormat 은 zod v4 문법이 필요해요
 import { zodOutputFormat } from '@anthropic-ai/sdk/helpers/zod';
 import { DurableObject } from 'cloudflare:workers';
+import { firstAI } from './first.js';   // 📒 먼저 플래너 AI 조언 (/first/note · /first/chat)
 
 const MODEL = 'claude-opus-5-5';
 // 안전 분류기가 드물게 거절하면 같은 요청을 알맞은 다른 모델로 다시 돌려요 (서버 쪽 대체, 베타)
@@ -150,6 +154,64 @@ async function tripPlan(req, env, body) {
   });
 }
 
+// ✈️ 여행한편 홈 AI 대화창 (/trip/chat)
+const TRIP_CHAT_LIMIT = { brief: 1, chat: 10, all: 2000 };
+const TRIP_CHAT_BASE = `너는 여행 계획 · 기록 앱 '여행한편'의 AI 도우미야. 홈 화면 작은 대화창에서 사용자와 이야기해.
+사용자의 여행 요약(여행 이름 · 날짜 · 장소 이름 · 종류 · 며칠째 · 시각 · 상태)만 받아. 사진 · 메모는 받지 않아.
+- 한국어, 다정하고 짧게. 존댓말(~요). 이모지 · 마크다운(굵게 · 목록 기호 · 제목)은 쓰지 마.
+- 요약에 있는 사실만 근거로 말하고, 없는 예약 · 가격 · 영업시간 · 날씨를 지어내지 마. 모르면 모른다고 하고 앱에 넣어 두면 볼 수 있다고 말해.
+- 일반적인 여행 상식(환전 · eSIM · 짐 싸기 · 그 도시의 잘 알려진 볼거리)은 짧게 알려 줘도 돼. 최신 정보가 필요한 것은 확인해 보라고 덧붙여.
+- 개인정보(여권 번호 · 카드 번호 · 주소 · 전화번호)를 묻거나 받아 적지 마.
+- 상태 뜻: 알아본 곳 → 가고 싶은 곳 → 후보 → 확정, 다녀옴. '빈 시간'은 그날 확정 · 후보 일정이 없는 아침(~11시) · 점심(11~15시) · 저녁(17시~) 칸이야.`;
+const tripCtxText = (c) => {
+  c = c && typeof c === 'object' ? c : {};
+  const L = [`오늘: ${clean(c.today, 10)}`];
+  const cur = c.current && typeof c.current === 'object' ? c.current : null;
+  if (cur) {
+    L.push(`[${cur.state === 'during' ? '지금 여행 중' : '다가오는 여행'}] ${clean(cur.title, 30)} (${clean(cur.city, 30)} ${clean(cur.country, 30)}) ${clean(cur.start, 10)}~${clean(cur.end, 10)} · ${clean(cur.nights, 10)} · ${clean(cur.dday, 12)}`);
+    for (const s of (Array.isArray(cur.spots) ? cur.spots : []).slice(0, 80))
+      L.push(`- ${+s.day > 0 ? `${+s.day}일째 ` : '날짜 미정 '}${clean(s.time, 5)} ${clean(s.name, 40)} (${clean(s.kind, 6)} · ${clean(s.status, 8)})`);
+    if (Array.isArray(cur.empty) && cur.empty.length) L.push(`빈 시간: ${cur.empty.slice(0, 20).map((x) => clean(x, 20)).join(', ')}`);
+  } else L.push('[다가오는 여행 없음]');
+  const past = (Array.isArray(c.past) ? c.past : []).slice(0, 15);
+  if (past.length) {
+    L.push(`[다녀온 여행 ${Math.max(+c.pastCount || 0, past.length)}번, 최근 것부터]`);
+    for (const t of past) L.push(`- ${clean(t.title, 30)} ${clean(t.start, 10)}~${clean(t.end, 10)} · ${clean(t.nights, 10)} · 장소 ${+t.spots || 0}곳${Array.isArray(t.names) && t.names.length ? ` (${t.names.slice(0, 8).map((n) => clean(n, 30)).join(', ')})` : ''}`);
+  }
+  return L.join('\n').slice(0, 9000);
+};
+async function tripChat(req, env, body) {
+  const who = clean(body.who, 40), task = body.task === 'brief' ? 'brief' : 'chat';
+  if (!/^[a-z0-9]{16,40}$/.test(who)) return json(req, { error: 'bad' }, 400);
+  const q = clean(body.q, 300);
+  if (task === 'chat' && !q) return json(req, { error: 'bad' }, 400);
+  const quota = env.QUOTA.get(env.QUOTA.idFromName('q'));
+  const all = await quota.fetch(`https://q/use?who=all&k=tripchat&max=${TRIP_CHAT_LIMIT.all}`).then((r) => r.json());
+  if (!all.ok) return json(req, { error: '오늘은 AI 도우미가 쉬어요. 내일 다시 물어봐 주세요' }, 429);
+  const one = await quota.fetch(`https://q/use?who=${who}&k=trip${task}&max=${TRIP_CHAT_LIMIT[task]}`).then((r) => r.json());
+  if (!one.ok) return json(req, { error: task === 'brief' ? '오늘 첫 인사는 이미 했어요' : '오늘은 10번 다 물어봤어요. 내일 또 이야기해요' }, 429);
+  const ctx = tripCtxText(body.ctx);
+  const client = new Anthropic({ apiKey: env.ANTHROPIC_API_KEY });
+  let messages;
+  if (task === 'brief') {
+    messages = [{ role: 'user', content: `${ctx}\n\n홈 대화창 첫 줄을 한 문장(35자 안팎)으로 써 줘. 다가오는 여행이 있으면 남은 날과 지금 챙기면 좋을 것 하나(빈 시간 · 숙소 · 항공편 · 확정 안 된 곳)를 짚어. 예) '후쿠오카까지 29일! 둘째 날 저녁이 비어 있어요'. 여행 중이면 오늘 남은 일정 한 가지. 다가오는 여행이 없으면 다녀온 여행 하나를 짧게 떠올려 줘. 따옴표 없이 문장만.` }];
+  } else {
+    const hist = (Array.isArray(body.history) ? body.history : []).slice(-6).flatMap((h) => [{ role: 'user', content: clean(h.q, 300) || '…' }, { role: 'assistant', content: clean(h.a, 700) || '…' }]);
+    messages = [
+      { role: 'user', content: `[내 여행 요약]\n${ctx}` }, { role: 'assistant', content: '네, 이 요약을 보고 짧게 도와드릴게요.' },
+      ...hist, { role: 'user', content: `${q}\n(3~4문장 안으로 답해 줘)` },
+    ];
+  }
+  const res = await client.beta.messages.create({
+    model: MODEL, max_tokens: 2000, output_config: { effort: 'low' }, ...FALLBACK,
+    system: [{ type: 'text', text: TRIP_CHAT_BASE, cache_control: { type: 'ephemeral' } }], messages,
+  });
+  if (res.stop_reason === 'refusal') return json(req, { error: '그 이야기는 도와드리기 어려워요. 여행 이야기로 다시 물어봐 주세요' }, 502);
+  const text = res.content.filter((b) => b.type === 'text').map((b) => b.text).join('').trim().replace(/\*\*/g, '');
+  if (!text) return json(req, { error: 'AI 도우미가 답을 쓰지 못했어요. 잠시 뒤 다시 해 주세요' }, 502);
+  return json(req, task === 'brief' ? { line: text.split('\n')[0].replace(/^["'“‘]|["'”’]$/g, '').slice(0, 80) } : { reply: text.slice(0, 700), left: Math.max(0, TRIP_CHAT_LIMIT.chat - one.n) });
+}
+
 export default {
   async fetch(req, env) {
     const url = new URL(req.url);
@@ -162,6 +224,8 @@ export default {
     const client = new Anthropic({ apiKey: env.ANTHROPIC_API_KEY });
     try {
       if (url.pathname === '/trip') return await tripPlan(req, env, body);
+      if (url.pathname.startsWith('/first/')) return await firstAI(req, env, body, url.pathname, { json, MODEL, FALLBACK, verify: (t) => verifyFirebase(t, true) });
+      if (url.pathname === '/trip/chat') return await tripChat(req, env, body);
       // ── 학생 ──
       if (url.pathname === '/review' || url.pathname === '/partner') {
         const kind = url.pathname.slice(1), who = clean(body.who, 40);
@@ -334,6 +398,7 @@ export class Quota extends DurableObject {
   async fetch(req) {
     const u = new URL(req.url), day = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
     const key = `${day}:${u.searchParams.get('k')}:${u.searchParams.get('who')}`, n = (await this.ctx.storage.get(key)) || 0, max = +u.searchParams.get('max') || 30;
+    if (u.searchParams.get('undo')) { if (n > 0) await this.ctx.storage.put(key, n - 1); return Response.json({ ok: true, n: Math.max(0, n - 1) }); }   // AI 가 실패하면 한 번 되돌려요 (먼저 플래너)
     if (n >= max) return Response.json({ ok: false, n });
     await this.ctx.storage.put(key, n + 1);
     if (Math.random() < 0.02) { const all = await this.ctx.storage.list(); for (const k of all.keys()) if (!k.startsWith(day)) await this.ctx.storage.delete(k); }   // 지난 날짜 정리
@@ -353,7 +418,8 @@ async function firebaseKeys() {
   return googleKeys.keys;
 }
 const b64u = (s) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((s.length + 3) % 4)), (c) => c.charCodeAt(0));
-async function verifyFirebase(token) {
+// anyone = true: 관리자가 아닌 일반 로그인(먼저 플래너 학생, 메일 없는 카카오 · 애플 계정 포함)도 { uid, aud } 로 돌려줘요
+async function verifyFirebase(token, anyone = false) {
   try {
     const [h, p, sgn] = token.split('.'); if (!sgn) return null;
     const head = JSON.parse(new TextDecoder().decode(b64u(h))), pay = JSON.parse(new TextDecoder().decode(b64u(p)));
@@ -363,7 +429,9 @@ async function verifyFirebase(token) {
     const ok = await crypto.subtle.verify('RSASSA-PKCS1-v1_5', key, b64u(sgn), new TextEncoder().encode(`${h}.${p}`));
     const now = Date.now() / 1000;
     if (!ok || !FIREBASE_PROJECTS.includes(pay.aud) || pay.iss !== `https://securetoken.google.com/${pay.aud}`) return null;
-    if (!(pay.exp > now) || !(pay.iat <= now + 60) || !pay.sub || !pay.email || pay.email_verified !== true) return null;
+    if (!(pay.exp > now) || !(pay.iat <= now + 60) || !pay.sub) return null;
+    if (anyone) return { uid: String(pay.sub), aud: pay.aud, email: String(pay.email || '').toLowerCase() };
+    if (!pay.email || pay.email_verified !== true) return null;
     return { email: String(pay.email).toLowerCase() };
   } catch { return null; }
 }
