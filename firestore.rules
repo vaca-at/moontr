@@ -660,18 +660,20 @@ service cloud.firestore {
         && request.resource.data.name.size() <= 20;
     }
 
-    // 함께 쓰는 사진첩 (2026-12-10): 구글 로그인한 분만 보기 · 올리기, 고치기 · 지우기는 올린 분과 관리자
-    // { uid, name(구글 이름), path(Storage), url, cap(설명 100자), day(1~4 · 0), w, h, at }
+    // 함께 쓰는 사진첩 (2026-12-10, 12-11 문쌤: 보기는 누구나 · 올리기는 구글 로그인): 고치기 · 지우기는 올린 분과 관리자
+    // { uid, name(구글 이름 — 화면엔 가려서), path(Storage), url, cap(제목 100자), place(장소 20자), day(예전 칸), w, h, at }
     match /gt_photos/{id} {
-      allow read: if request.auth != null;
+      allow read: if true;
       allow create: if request.auth != null && request.resource.data.uid == request.auth.uid
-        && request.resource.data.keys().hasOnly(['uid', 'name', 'path', 'url', 'cap', 'day', 'w', 'h', 'at'])
+        && request.resource.data.keys().hasOnly(['uid', 'name', 'path', 'url', 'cap', 'place', 'day', 'w', 'h', 'at'])
         && request.resource.data.cap is string && request.resource.data.cap.size() <= 100
+        && (!('place' in request.resource.data) || (request.resource.data.place is string && request.resource.data.place.size() <= 20))
         && request.resource.data.path.matches('gt/photos/' + request.auth.uid + '/.*')
         && request.resource.data.at == request.time;
       allow update: if (request.auth != null && resource.data.uid == request.auth.uid || isTeacher())
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['cap', 'day'])
-        && request.resource.data.cap is string && request.resource.data.cap.size() <= 100;
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['cap', 'place', 'day'])
+        && request.resource.data.cap is string && request.resource.data.cap.size() <= 100
+        && (!('place' in request.resource.data) || (request.resource.data.place is string && request.resource.data.place.size() <= 20));
       allow delete: if request.auth != null && (resource.data.uid == request.auth.uid || isTeacher());
     }
 
