@@ -2,7 +2,7 @@
 // 블록 사람은 Avatar 와 같은 관절(hips, head, 팔다리)을 써서 모든 동작이 그대로 된다.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { mat } from './avatar.js?v=20261206l';
+import { mat } from './avatar.js?v=20261211a';
 
 // 관절(다리·몸통·팔·머리)마다 붙은 불투명 상자들을 정점 색이 있는 메시 하나로 합친다
 const BAKED = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78 });
@@ -234,7 +234,7 @@ export function buildBlock(av, body, look, outfit, skinColor) {
   const P = PRESETS[outfit.preset || look.type] || H;
   const own = outfit.style === 'own';
   const top = own ? P.top : outfit.top;
-  const inner = own ? P.inner : outfit.top;
+  const inner = own ? P.inner : (outfit.inner || outfit.top);   // 가디건처럼 안에 다른 옷이 보이는 옷은 inner
   const bottom = own ? P.bottom : outfit.bottom;
   const female = look.gender !== 'm';
   const legY = 0.46;
@@ -295,6 +295,35 @@ export function buildBlock(av, body, look, outfit, skinColor) {
   if (!own && outfit.deco === 'shirtcollar') {   // 진불동 (2026-12-06): 니트 위로 셔츠 깃 · 소맷부리
     for (const s of [1, -1]) { const c = box(hips, dc, 0.13, 0.08, 0.025, 0.08 * s, 0.53, 0.15); c.rotation.z = -0.35 * s; }
     box(hips, dc, 0.52, 0.04, 0.3, 0, 0.01, 0);
+  }
+  // 진불동 (2026-12-11) 빨간 가디건 시안 셋 — A 앞을 연 긴 가디건 · B 단추 채운 라운드넥 · C 단추 채운 V넥에 흰 티
+  if (!own && outfit.deco === 'cardiopen') {
+    box(hips, inner, 0.16, 0.52, 0.02, 0, 0.3, 0.146);                                  // 안에 입은 검은 티
+    for (const s of [1, -1]) box(hips, dc, 0.02, 0.56, 0.022, 0.09 * s, 0.28, 0.148);   // 앞여밈 띠
+    if (av.skirt) box(av.skirt.parent, inner, 0.14, 0.33, 0.02, 0, -0.12, 0.162);      // 아래도 열려 있어요
+  }
+  if (!own && outfit.deco === 'cardiround') {
+    box(hips, '#1f1f23', 0.14, 0.04, 0.02, 0, 0.54, 0.146);                             // 목에 살짝 보이는 검은 티
+    box(hips, dc, 0.18, 0.025, 0.3, 0, 0.555, 0);                                       // 둥근 목 골지
+    box(hips, dc, 0.02, 0.5, 0.02, 0.012, 0.28, 0.146);                                 // 단추 띠
+    for (let i = 0; i < 5; i++) box(hips, '#f1ece2', 0.026, 0.026, 0.02, 0.012, 0.48 - i * 0.1, 0.156);
+    box(hips, dc, 0.52, 0.04, 0.3, 0, 0.02, 0);                                         // 허리 골지
+  }
+  if (!own && outfit.deco === 'cardiv') {
+    box(hips, '#f4f1ea', 0.2, 0.24, 0.02, 0, 0.44, 0.146);                              // V 안 흰 티
+    for (const s of [1, -1]) { const v = box(hips, top, 0.07, 0.3, 0.024, 0.085 * s, 0.43, 0.149); v.rotation.z = 0.22 * s; }   // V 깃 (양옆에서 가운데로 모여요)
+    for (const s of [1, -1]) box(hips, top, 0.06, 0.24, 0.022, 0.13 * s, 0.44, 0.147);  // V 바깥 가디건 몸판
+    box(hips, dc, 0.02, 0.36, 0.02, 0, 0.2, 0.15);                                      // 단추 띠
+    for (let i = 0; i < 4; i++) box(hips, '#f1ece2', 0.026, 0.026, 0.02, 0, 0.33 - i * 0.09, 0.16);
+    box(hips, dc, 0.52, 0.04, 0.3, 0, 0.02, 0);                                         // 허리 골지
+  }
+  if (!own && outfit.deco === 'cardigan') {   // 진불동 (2026-12-11 다시): 제복 말고 '가디건' 느낌 — 앞을 연 채 안에 검은 티, 엉덩이까지 오는 길이, 니트 결 · 앞여밈 띠 · 주머니
+    box(hips, inner, 0.2, 0.52, 0.02, 0, 0.3, 0.146);                                   // 안에 입은 티 (앞을 열어서 길게 보여요)
+    for (const s of [1, -1]) box(hips, dc, 0.03, 0.62, 0.025, 0.112 * s, 0.26, 0.15);  // 앞여밈 띠 (니트 골지)
+    for (const x of [0.15, 0.19, 0.23]) for (const s of [1, -1]) box(hips, dc, 0.008, 0.46, 0.02, x * s, 0.3, 0.145);   // 니트 결 (세로 골)
+    box(hips, top, 0.52, 0.12, 0.3, 0, -0.04, 0);                                     // 엉덩이까지 내려오는 길이
+    for (const s of [1, -1]) box(hips, dc, 0.19, 0.04, 0.3, 0.165 * s, -0.09, 0);      // 밑단 골지 (가운데는 열려 있어요)
+    for (const s of [1, -1]) box(hips, dc, 0.1, 0.09, 0.02, 0.17 * s, 0.04, 0.16);    // 주머니
   }
   if (!own && outfit.deco === 'trench') {   // 진불동 (2026-12-06): 바바리코트 — 하늘색 셔츠 깃 · 넓은 옷깃 · 단추 두 줄 · 허리띠
     // 사진처럼 앞을 연 채: 하늘색 셔츠가 길게 보이고, 넓은 옷깃 · 단추 두 줄 · 어깨 덧댐, 허리띠는 매지 않아요
@@ -417,6 +446,19 @@ export function buildBlock(av, body, look, outfit, skinColor) {
       box(head, '#dfeef4', 0.15, 0.1, 0.01, x, eyeY, fz + 0.02, { transparent: true, opacity: 0.25 });
     }
     box(head, gm, 0.05, 0.018, 0.015, 0, eyeY + 0.03, fz + 0.025);
+  }
+  if (acc === 'blackhorn') {   // 진불동 (2026-12-11 방유선 회장님): 검정 얇은 뿔테 안경
+    const gm = '#141416', z = fz + 0.028;
+    for (const sx of [1, -1]) {
+      const x = 0.115 * sx;
+      box(head, gm, 0.2, 0.03, 0.022, x, eyeY + 0.065, z);
+      box(head, gm, 0.2, 0.024, 0.022, x, eyeY - 0.062, z);
+      box(head, gm, 0.026, 0.15, 0.022, x + 0.087 * sx, eyeY, z);
+      box(head, gm, 0.024, 0.15, 0.022, x - 0.088 * sx, eyeY, z);
+      box(head, '#dfeef4', 0.15, 0.1, 0.01, x, eyeY, fz + 0.02, { transparent: true, opacity: 0.2 });
+      box(head, gm, 0.024, 0.03, S / 2 + 0.02, (S / 2 + 0.025) * sx, eyeY + 0.05, fz / 2);
+    }
+    box(head, gm, 0.05, 0.024, 0.022, 0, eyeY + 0.035, z);
   }
   if (acc === 'hornglasses') {   // 진불동 (2026-12-06 방유선 회장님): 크고 굵은 호피 무늬 뿔테 안경
     const gm = '#a8722f', sp = '#2e1b10', z = fz + 0.03;

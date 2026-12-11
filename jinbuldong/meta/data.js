@@ -97,6 +97,11 @@ export const OUTFITS = [
   { id: 'trench', name: '바바리코트', cap: '베이지 트렌치코트에 하늘색 셔츠 · 검은 바지', top: '#cdae7e', bottom: '#202127', decoC: '#a98a5c', deco: 'trench', shoe: '#1f1f22', style: 'coat' },   // 진불동 (2026-12-06)
   { id: 'blacktee', name: '검정 티셔츠', cap: '검정 티셔츠에 베이지 바지', top: '#242428', bottom: '#cbbb9c', shoe: '#2a2a2c', style: 'plain' },   // 진불동 (2026-12-06)
   { id: 'blackcollar', name: '검은 니트와 셔츠 깃', cap: '검은 니트 위로 하늘색 셔츠 깃 · 청바지', top: '#202126', bottom: '#2a3450', decoC: '#a9c1e4', deco: 'shirtcollar', shoe: '#1f1f22', style: 'plain' },   // 진불동 (2026-12-06)
+  { id: 'cardired_a', name: '빨간 가디건 A (앞을 연 긴 가디건)', cap: '쨍한 빨간 긴 가디건에 검은 티', top: '#E8102E', inner: '#1f1f23', bottom: '#222228', decoC: '#C40C26', deco: 'cardiopen', shoe: '#1f1f22', style: 'coat' },
+  { id: 'cardired_b', name: '빨간 가디건 B (라운드넥 단추)', cap: '쨍한 빨간 라운드넥 가디건 · 검은 바지', top: '#E8102E', bottom: '#222228', decoC: '#C40C26', deco: 'cardiround', shoe: '#1f1f22', style: 'plain' },
+  { id: 'cardired_c', name: '빨간 가디건 C (V넥에 흰 티)', cap: '쨍한 빨간 V넥 가디건에 흰 티 · 검은 바지', top: '#E8102E', bottom: '#222228', decoC: '#C40C26', deco: 'cardiv', shoe: '#1f1f22', style: 'plain' },
+  { id: 'cardired', name: '빨간 가디건', cap: '쨍한 빨간 가디건에 검은 티 · 검은 바지', top: '#E8102E', inner: '#1f1f23', bottom: '#222228', decoC: '#B80A22', deco: 'cardigan', shoe: '#1f1f22', style: 'plain' },   // 진불동 (2026-12-11 방유선 회장님 시안)
+  { id: 'cardigreen', name: '초록 가디건', cap: '초록 가디건에 검은 티 · 검은 바지', top: '#2f7d4f', inner: '#1f1f23', bottom: '#222228', decoC: '#1f5a38', deco: 'cardigan', shoe: '#1f1f22', style: 'plain' },   // 진불동 (2026-12-11 방유선 회장님 시안)
   { id: 'leopardcoat', name: '검은 코트와 호피 스카프', cap: '긴 검은 코트에 호피 무늬 스카프', top: '#232326', bottom: '#1d1d21', decoC: '#b98a4e', deco: 'leopard', shoe: '#1f1f22', style: 'coat' },   // 진불동 (2026-12-06)
   { id: 'blackdress', name: '검은 원피스', cap: '검은 재킷에 발목 위까지 오는 긴 원피스', top: '#25252a', bottom: '#1d1d21', sash: '#34343a', style: 'dress' },   // 진불동 (2026-12-06)
   { id: 'wizard', name: '보라 마법사 옷', cap: '별무늬 긴 옷과 망토 · 남녀 공용', top: '#5b3f94', bottom: '#4a3279', sash: '#f2c94c', style: 'wizard' },
