@@ -431,13 +431,20 @@ async function callAI(body){
   return j;
 }
 let busy = false;
+/* 앱 노트 (2026-12-11): blog/notes/앱.md = 그 앱의 구조 · 알고리즘 · 고민한 결정 · 일정 · 숫자.
+   글을 쓸 때 AI 에게 함께 보내서 '오늘 한 일'만이 아니라 앱 전체 이야기를 깊게 쓰게 해요. 노트가 없는 앱은 그냥 건너뛰어요. */
+async function appNotes(){
+  if (cur.kind === "training" || !cur.app) return "";
+  try { const r = await fetch(`./notes/${encodeURIComponent(cur.app)}.md`, { cache:"no-store" }); return r.ok ? (await r.text()).replace(/<!--[\s\S]*?-->/g, "").slice(0, 20000) : ""; } catch (e){ return ""; }
+}
 $("#goBtn").onclick = async () => {
   if (busy) return;
-  const has = Object.values(cur.fields).some(v => String(v || "").trim()) || photos.length || (cur.commits || "").trim();
+  const notes = await appNotes();
+  const has = Object.values(cur.fields).some(v => String(v || "").trim()) || photos.length || (cur.commits || "").trim() || notes;
   if (!has) return toast("재료를 하나라도 넣어 주세요");
   busy = true; $("#goBtn").disabled = true; $("#pvBody").innerHTML = '<div class="busy"><i></i>선생님 블로그 형식으로 쓰는 중… (30초~1분)</div>';
   try {
-    cur.result = await callAI({ op:"write", kind:cur.kind, fields:cur.fields, commits:(cur.commits || "").split("\n").filter(Boolean), photos:photos.map(p => ({ type:p.type, data:p.data, note:p.note })), length:cur.opts.length, tone:cur.opts.tone });
+    cur.result = await callAI({ op:"write", kind:cur.kind, fields:cur.fields, commits:(cur.commits || "").split("\n").filter(Boolean), photos:photos.map(p => ({ type:p.type, data:p.data, note:p.note })), notes, length:cur.opts.length, tone:cur.opts.tone });
     cur.sel = 0; renderPv(); save(true);
   } catch (e){ $("#pvBody").innerHTML = `<div class="empty">글을 쓰지 못했어요<br><b>${esc(e.message)}</b><br>잠시 뒤 다시 눌러 주세요</div>`; }
   busy = false; $("#goBtn").disabled = false;
