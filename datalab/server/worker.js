@@ -4,6 +4,8 @@
 //  선생님(관리자 구글 로그인 표 확인): POST /seteuk 세특 초안 · POST /reflect 수업 실천 성찰문 초안
 //        POST /report 일괄 출력용 학생 한 명: 잘한 점 · 격려(학생에게) · 예상 세특 (2026-11-17)
 //        POST /blog   ✍️ 블로그 글쓰기 (moontr.site/blog, 관리자만): 연수 후기 · 개발 일기 글 쓰기 · 고치기 (2026-11-22)
+//  ✈️ 여행한편 아이폰 앱: POST /trip  사진첩에서 묶은 '머문 곳'마다 대표 사진 · 시각 · 근처 후보 → 장소 이름 · 종류 · 메모 · 여행 이름 (2026-12-11)
+//        사진은 저장하지 않아요. 휴대폰마다 하루 6번, 모두 합쳐 하루 300번까지
 //  학생은 학번을 보내지 않아요. 하루 사용 횟수만 알아보기 어려운 번호(who)로 세요 (Durable Object 'Quota')
 //  비밀값: ANTHROPIC_API_KEY  (npx wrangler@4 secret put ANTHROPIC_API_KEY)
 import Anthropic from '@anthropic-ai/sdk';
@@ -90,6 +92,64 @@ const BLOG_BASE = `너는 '문선생'(고등학교 윤리 · 통합사회 교사
 - 학생 이름 · 학교 안 개인정보는 쓰지 마. 연수 강사 이름은 재료에 있어도 '강사님'으로.
 - 광고처럼 들뜨지 말고, 선생님이 직접 겪은 이야기처럼 솔직하게. 검색 낱말은 제목과 첫머리에 자연스럽게.`;
 
+// ✈️ 여행한편 (/trip)
+const TRIP_LIMIT = { one: 6, all: 300 };
+const TripPlan = z.object({
+  title: z.string(),   // 여행 이름 (도시 · 나라, 10자 안팎)
+  line: z.string(),    // 여행 전체 한 줄
+  stops: z.array(z.object({
+    i: z.number().int(),
+    name: z.string(),
+    kind: z.enum(['stay', 'food', 'cafe', 'sight', 'shop', 'move', 'etc']),
+    memo: z.string(),
+  })),
+});
+const TRIP_BASE = `너는 여행 기록 앱 '여행한편'의 AI 도우미야. 사용자가 다녀온 여행의 사진첩을 휴대폰이 시각 · 위치로 '머문 곳'으로 묶었어.
+머문 곳마다 [번호] 며칠째 · 시각 · 도시 · 사진 수 · 휴대폰이 짐작한 이름 · 근처 가게/볼거리 후보(애플 지도, 가까운 순) · 대표 사진 한 장(없을 수도 있어)이 주어져.
+할 일: 머문 곳마다 실제로 어디였는지 이름(name) · 종류(kind) · 한 줄 메모(memo)를 정하고, 여행 이름(title)과 여행 전체 한 줄(line)을 써.
+- name: 대표 사진의 간판 · 메뉴 · 건물 · 풍경과 후보 목록을 맞춰 보고 가장 그럴듯한 곳. 후보 이름을 쓸 때는 그대로 옮겨(괄호 속 종류 · 거리는 빼고). 확실한 곳이 없으면 사진에 보이는 것으로 짧게(예: '바닷가 산책', '라멘 가게', '호텔 방'). 15자 안팎, 한국어(현지 고유 이름은 원래 이름 그대로 써도 돼).
+- kind: stay 숙소 · food 식당 · 술집 · cafe 카페 · 디저트 · sight 볼거리 · 공원 · 전시 · shop 가게 · 시장 · move 공항 · 역 · 이동 중 · etc 그 밖. stay 로 표시된 곳은 숙소로 둬.
+- memo: 사진에서 보이는 것을 한 줄(30자 안팎) 일기 투로. 예) '진한 돈코츠 라멘, 줄 서서 먹음', '해 질 무렵 등불이 켜진 거리'. 사진이 없으면 시각 · 후보로 짐작해 짧게, 모르면 빈 글.
+- title: '도쿄', '제주 바다', '오사카 · 교토' 처럼 짧게. line: 여행 전체를 40자 안팎 한 문장으로.
+- 사진 속 사람의 얼굴 · 나이 · 외모 · 누구인지는 말하지 마. 사람 이름 · 차 번호 · 주소 같은 개인정보는 쓰지 마.
+- 보이지 않는 사실(가격 · 메뉴 이름 · 날씨)을 지어내지 마. 모든 번호를 빠짐없이 한 번씩 돌려줘.`;
+
+async function tripPlan(req, env, body) {
+  const who = clean(body.who, 40);
+  const stops = Array.isArray(body.stops) ? body.stops.slice(0, 120) : [];
+  if (!/^[a-z0-9]{16,40}$/.test(who) || !stops.length) return json(req, { error: 'bad' }, 400);
+  const q = env.QUOTA.get(env.QUOTA.idFromName('q'));
+  const all = await q.fetch(`https://q/use?who=all&k=trip&max=${TRIP_LIMIT.all}`).then((r) => r.json());
+  if (!all.ok) return json(req, { error: '오늘은 AI 도우미가 쉬어요. 내일 다시 해 주세요' }, 429);
+  const one = await q.fetch(`https://q/use?who=${who}&k=trip&max=${TRIP_LIMIT.one}`).then((r) => r.json());
+  if (!one.ok) return json(req, { error: '오늘 AI 도우미를 다 썼어요. 내일 다시 해 주세요' }, 429);
+  const content = [];
+  let pics = 0;
+  for (const s of stops) {
+    const near = (Array.isArray(s.near) ? s.near : []).slice(0, 8).map((n) => clean(n, 80)).filter(Boolean);
+    content.push({ type: 'text', text: `[${Number.isInteger(s.i) ? s.i : -1}] ${Math.max(1, +s.day || 1)}일째 ${clean(s.from, 5)}~${clean(s.to, 5)} · ${clean(s.city, 40)} ${clean(s.country, 30)} · 사진 ${+s.photos || 0}장${s.stay ? ' · 숙소(밤 · 아침 사진)' : ''}
+휴대폰 짐작: ${clean(s.guess, 60) || '없음'}
+근처 후보: ${near.join(' / ') || '없음'}` });
+    const img = typeof s.img === 'string' ? s.img : '';
+    if (img && pics < 40 && img.length < 400000 && /^[A-Za-z0-9+/=]+$/.test(img.slice(0, 200))) {
+      content.push({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: img } }); pics++;
+    }
+  }
+  content.push({ type: 'text', text: `여행은 ${Math.max(1, +body.days || 1)}일이야. 위 ${stops.length}곳 모두 정해 줘.` });
+  const client = new Anthropic({ apiKey: env.ANTHROPIC_API_KEY });
+  const res = await client.messages.parse({
+    model: MODEL, max_tokens: 16000, output_config: { effort: 'low', format: zodOutputFormat(TripPlan) },
+    system: [{ type: 'text', text: TRIP_BASE, cache_control: { type: 'ephemeral' } }],
+    messages: [{ role: 'user', content }],
+  });
+  if (res.stop_reason === 'refusal' || !res.parsed_output) return json(req, { error: 'AI 도우미가 이 사진들을 정리하지 못했어요' }, 502);
+  const p = res.parsed_output;
+  return json(req, {
+    title: p.title.slice(0, 30), line: p.line.slice(0, 120),
+    stops: p.stops.map((x) => ({ i: x.i, name: x.name.slice(0, 40), kind: x.kind, memo: x.memo.slice(0, 200) })),
+  });
+}
+
 export default {
   async fetch(req, env) {
     const url = new URL(req.url);
@@ -101,6 +161,7 @@ export default {
     if (url.pathname === '/fs') return fsProxy(req, body);
     const client = new Anthropic({ apiKey: env.ANTHROPIC_API_KEY });
     try {
+      if (url.pathname === '/trip') return await tripPlan(req, env, body);
       // ── 학생 ──
       if (url.pathname === '/review' || url.pathname === '/partner') {
         const kind = url.pathname.slice(1), who = clean(body.who, 40);
