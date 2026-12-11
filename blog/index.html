@@ -437,14 +437,20 @@ async function appNotes(){
   if (cur.kind === "training" || !cur.app) return "";
   try { const r = await fetch(`./notes/${encodeURIComponent(cur.app)}.md`, { cache:"no-store" }); return r.ok ? (await r.text()).replace(/<!--[\s\S]*?-->/g, "").slice(0, 20000) : ""; } catch (e){ return ""; }
 }
+/* 글 견본 (2026-12-11): blog/notes/_sample-devlog.md = 선생님이 직접 다듬어 올린 개발 일기 한 편.
+   개발 일기 · 앱 소개를 쓸 때 AI 에게 '짜임 · 줄 길이 · 말투'를 그대로 따라 하라고 함께 보내요. 더 좋은 글을 올리면 그 파일만 바꿔요. */
+async function sampleText(){
+  if (cur.kind === "training") return "";
+  try { const r = await fetch("./notes/_sample-devlog.md", { cache:"no-store" }); return r.ok ? (await r.text()).replace(/<!--[\s\S]*?-->/g, "").trim().slice(0, 8000) : ""; } catch (e){ return ""; }
+}
 $("#goBtn").onclick = async () => {
   if (busy) return;
-  const notes = await appNotes();
+  const notes = await appNotes(), sample = await sampleText();
   const has = Object.values(cur.fields).some(v => String(v || "").trim()) || photos.length || (cur.commits || "").trim() || notes;
   if (!has) return toast("재료를 하나라도 넣어 주세요");
   busy = true; $("#goBtn").disabled = true; $("#pvBody").innerHTML = '<div class="busy"><i></i>선생님 블로그 형식으로 쓰는 중… (30초~1분)</div>';
   try {
-    cur.result = await callAI({ op:"write", kind:cur.kind, fields:cur.fields, commits:(cur.commits || "").split("\n").filter(Boolean), photos:photos.map(p => ({ type:p.type, data:p.data, note:p.note })), notes, length:cur.opts.length, tone:cur.opts.tone });
+    cur.result = await callAI({ op:"write", kind:cur.kind, fields:cur.fields, commits:(cur.commits || "").split("\n").filter(Boolean), photos:photos.map(p => ({ type:p.type, data:p.data, note:p.note })), notes, sample, length:cur.opts.length, tone:cur.opts.tone });
     cur.sel = 0; renderPv(); save(true);
   } catch (e){ $("#pvBody").innerHTML = `<div class="empty">글을 쓰지 못했어요<br><b>${esc(e.message)}</b><br>잠시 뒤 다시 눌러 주세요</div>`; }
   busy = false; $("#goBtn").disabled = false;
