@@ -261,7 +261,7 @@ async function processCapture(capId) {
       : cap.bundle
       ? `공문 파일 ${files.length}개(본문 · 첨부)를 한 묶음으로 넣었어요. 모두 같은 공문이에요. 파일 이름: ${files.map((f) => f.name || f.path.split('/').pop()).join(', ')}`
       : tiles > 1 ? `긴 캡쳐 한 장을 위에서부터 ${tiles}조각으로 나눈 거예요 (조각끼리 조금 겹쳐요).` : '';
-    const capInfo = { ...cap, storagePath: cap.storagePath || files[0].path };
+    const capInfo = { ...cap, storagePath: cap.storagePath || files[0]?.path || "" };   // 붙여 넣은 글은 파일이 없어요 (2026-12-12 오류: reading 'path')
     const read = await readWithClaude(blocks, capInfo, about);
     // 붙여 넣은 글은 선생님이 '넣어줘' 한 것이라 확인을 마친 카드로 (에이전트 lab.mjs 와 같아요)
     const cards = read.cards.map((c) => cleanCard(c, capInfo, capId)).map((c) => (cap.text && c.room !== 'unknown' ? { ...c, status: 'done', by: 'rail', confirmedAt: FieldValue.serverTimestamp() } : c));
