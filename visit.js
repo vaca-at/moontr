@@ -6,6 +6,7 @@
      - 이름: 영어·숫자로 된 앱 이름 (폴더 이름과 같게). 관리자 허브 [홈]에서 이 이름으로 모읍니다
      - &pos=br 을 붙이면 오른쪽 아래, 기본은 왼쪽 아래
      - &hide=1 을 붙이면 세기만 하고 화면에는 안 보임
+     - &read=1 을 붙이면 '읽은 수 N · 오늘 M' (가이드 · 매뉴얼용)
      - &policy=주소 를 붙이면 숫자 옆에 [이용약관·개인정보] 링크 (푸터를 둘 수 없는 화면용)
        &policy=gas 는 "구글 시트로 만든 수업 웹앱" 안내를 이 화면 안에 작은 창으로 띄웁니다 (이 웹앱에 대한 내용만)
 
@@ -101,7 +102,7 @@ async function start(){
   const [t, n] = await Promise.all([getDoc(todayRef), getDoc(totalRef)]);
   const today = t.exists() ? t.data().n || 0 : 0, total = n.exists() ? n.data().n || 0 : 0;
   el.setAttribute('aria-label', `오늘 방문 ${today}회, 누적 방문 ${total}회`);
-  num.textContent = `오늘 ${today.toLocaleString()} · 누적 ${total.toLocaleString()}`;
+  num.textContent = q.get('read') === '1' ? `읽은 수 ${total.toLocaleString()} · 오늘 ${today.toLocaleString()}` : `오늘 ${today.toLocaleString()} · 누적 ${total.toLocaleString()}`;   // &read=1: 가이드 · 매뉴얼은 '읽은 수' (2026-12-12)
 }
 
 /* 이 기기 기록 (같은 기기인지 알아보는 무작위 번호만, 이름 · 연락처는 없음) */
