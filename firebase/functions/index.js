@@ -252,16 +252,19 @@ async function processCapture(capId) {
   const capRef = db.doc(`ailab_captures/${capId}`);
   const cap = (await capRef.get()).data() || {};
   try {
-    // 묶음은 files 목록, 사진 한 장은 storagePath 하나
-    const files = cap.files?.length ? cap.files : [{ path: cap.storagePath, type: 'image' }];
-    if (!files[0]?.path) throw new Error('원본 파일을 찾지 못했어요');
-    const { blocks, pdfs, tiles } = await toBlocks(files);
-    const about = cap.bundle
+    // 붙여 넣은 글(레일 채팅 '연구소에 넣어줘', 2026-12-12): 파일 없이 글만 읽어요
+    const files = cap.text ? [] : cap.files?.length ? cap.files : [{ path: cap.storagePath, type: 'image' }];
+    if (!cap.text && !files[0]?.path) throw new Error('원본 파일을 찾지 못했어요');
+    const { blocks, pdfs, tiles } = cap.text ? { blocks: [{ type: 'text', text: `<붙여 넣은 글>\n${cap.text}\n</붙여 넣은 글>` }], pdfs: 0, tiles: 0 } : await toBlocks(files);
+    const about = cap.text
+      ? '선생님이 휴대폰으로 받은 문자(또는 안내 글)를 붙여 넣었어요. 선생님 본인에게 온 문자라서, "선정되셨습니다"처럼 선생님께 직접 알리는 문자면 대상자 여부는 "나 (선정 문자 받음)"으로 적어요. 문자를 받은 날짜가 없으면 date 는 글 속 행사 · 연수가 시작하는 날로 적어요. 글 속 링크 주소(줌 · 유튜브 · 자료집)는 periods 나 fields 에 빠짐없이 옮기고, 가장 중요한 주소 하나는 url 에도 적어요.'
+      : cap.bundle
       ? `공문 파일 ${files.length}개(본문 · 첨부)를 한 묶음으로 넣었어요. 모두 같은 공문이에요. 파일 이름: ${files.map((f) => f.name || f.path.split('/').pop()).join(', ')}`
       : tiles > 1 ? `긴 캡쳐 한 장을 위에서부터 ${tiles}조각으로 나눈 거예요 (조각끼리 조금 겹쳐요).` : '';
     const capInfo = { ...cap, storagePath: cap.storagePath || files[0].path };
     const read = await readWithClaude(blocks, capInfo, about);
-    const cards = read.cards.map((c) => cleanCard(c, capInfo, capId));
+    // 붙여 넣은 글은 선생님이 '넣어줘' 한 것이라 확인을 마친 카드로 (에이전트 lab.mjs 와 같아요)
+    const cards = read.cards.map((c) => cleanCard(c, capInfo, capId)).map((c) => (cap.text && c.room !== 'unknown' ? { ...c, status: 'done', by: 'rail', confirmedAt: FieldValue.serverTimestamp() } : c));
     const batch = db.batch();
     cards.forEach((c) => batch.set(db.collection('ailab_cards').doc(), c));
     // 문서대장 화면: 줄마다 문서번호를 열쇠로 ailab_meta/registry 의 rows 에 쌓아요 (같은 번호는 새 값으로)
@@ -292,7 +295,7 @@ async function processCapture(capId) {
     }, { merge: true });
     await batch.commit();
     logger.info('ailab capture read', { capId, pdfs, tiles, cards: cards.length });
-    return cards.length;
+    return cap.text ? cards : cards.length;
   } catch (e) {
     logger.error('ailab capture failed', { capId, error: e.message, status: e.status });
     const msg = e instanceof Anthropic.RateLimitError ? 'AI가 지금 바빠요. 잠시 뒤 다시 읽기를 눌러 주세요.'
@@ -478,7 +481,7 @@ export const rereadCapture = onCall(
     if (!/^[A-Za-z0-9]{10,40}$/.test(capId)) throw new HttpsError('invalid-argument', '사진 번호가 이상해요.');
     const capRef = db.doc(`ailab_captures/${capId}`);
     const cap = (await capRef.get()).data();
-    if (!cap?.storagePath && !cap?.files?.length) throw new HttpsError('not-found', '원본 파일을 찾지 못했어요.');
+    if (!cap?.storagePath && !cap?.files?.length && !cap?.text) throw new HttpsError('not-found', '원본 파일을 찾지 못했어요.');
     // 아직 확인 전인 카드만 지우고 다시 만들어요. 선생님이 [맞아요]로 보관한 카드는 그대로 둬요.
     const old = await db.collection('ailab_cards').where('captureId', '==', capId).get();
     const batch = db.batch();
@@ -486,7 +489,8 @@ export const rereadCapture = onCall(
     batch.set(capRef, { status: 'reading', claimed: true, error: FieldValue.delete() }, { merge: true });
     await batch.commit();
     try {
-      return { cardCount: await processCapture(capId) };
+      const n = await processCapture(capId);
+      return { cardCount: Array.isArray(n) ? n.length : n };
     } catch {
       throw new HttpsError('internal', (await capRef.get()).data()?.error || '읽지 못했어요.');
     }
@@ -503,18 +507,19 @@ const CHAT_SYSTEM = `당신은 문쌤(고등학교 도덕·윤리 선생님)의 
 - '○○ 했어' · '끝냈어' 처럼 끝낸 일이면 done 에 그 할 일의 글 일부를 넣어요. 타이쿤 TO DO 나 연구소 책상의 남은 할 일 목록에서 고르세요.
 - 수업 시간표(조회 · 2교시 등)는 할 일로 넣지 않아요. 학생 이름 · 상담 내용은 넣지 않고 '상담 기록 정리하기'처럼 할 일만.
 - 할 일을 넣거나 체크했으면 reply 에 한 줄로 알려 줘요 (예: '타이쿤 TO DO 에 2개 넣었어요').
-- 정보가 확실하지 않으면 지어내지 말고 모른다고 해요.`;
+- 정보가 확실하지 않으면 지어내지 말고 모른다고 해요.
+- 문쌤이 문자 · 공문 · 안내 글을 붙여 넣고 '연구소에 넣어줘'(연구소로, 연구소에 저장, 넣어 줘) 하면 lab 을 true 로 해요. 그러면 서버가 그 글을 읽어 연구소 카드로 넣고, 넣은 결과를 reply 뒤에 붙여요. 이때 reply 는 '연구소에 넣을게요' 정도로 아주 짧게, add 는 비워요. 그런 부탁이 없으면 lab 은 false.`;
 const CHAT_SCHEMA = {
-  type: 'object', additionalProperties: false, required: ['reply', 'add', 'done'],
-  properties: { reply: str, add: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['t', 'g'], properties: { t: str, g: str } } }, done: { type: 'array', items: str } },
+  type: 'object', additionalProperties: false, required: ['reply', 'add', 'done', 'lab'],
+  properties: { reply: str, lab: { type: 'boolean' }, add: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['t', 'g'], properties: { t: str, g: str } } }, done: { type: 'array', items: str } },
 };
 const sameT = (a, b) => String(a || '').replace(/\s+/g, '') === String(b || '').replace(/\s+/g, '');
 export const railChat = onCall(
-  { region: 'asia-northeast3', memory: '512MiB', timeoutSeconds: 120, maxInstances: 3, secrets: [ANTHROPIC_API_KEY] },
+  { region: 'asia-northeast3', memory: '512MiB', timeoutSeconds: 300, maxInstances: 3, secrets: [ANTHROPIC_API_KEY] },
   async (req) => {
     if (!isTeacher(req.auth)) throw new HttpsError('permission-denied', '관리자 계정으로 로그인해 주세요.');
     const msgs = (Array.isArray(req.data?.msgs) ? req.data.msgs : []).slice(-30)
-      .map((m) => ({ role: m?.r === 'a' ? 'assistant' : 'user', content: String(m?.t || '').slice(0, 2000) })).filter((m) => m.content.trim());
+      .map((m) => ({ role: m?.r === 'a' ? 'assistant' : 'user', content: String(m?.t || '').slice(0, 6000) })).filter((m) => m.content.trim());
     while (msgs.length && msgs[0].role !== 'user') msgs.shift();
     if (!msgs.length || msgs[msgs.length - 1].role !== 'user') throw new HttpsError('invalid-argument', '보낼 말이 없어요.');
     const today = seoulToday(), deskRef = db.doc('ailab_meta/desk');
@@ -559,7 +564,21 @@ export const railChat = onCall(
       for (const q of rest) { const hit = pick(todos, q, (x) => !x.done); if (hit.length === 1) { todos = todos.map((x) => (x === hit[0] ? { ...x, done: true } : x)); doneT.push(hit[0].t); ch = true; } }
       if (ch) tx.set(deskRef, { todos, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
     });
-    return { reply: cut(r.reply, 3000), added, done: doneT };
+    // 📥 '연구소에 넣어줘' (2026-12-12 문쌤: 아이폰 문자를 맥미니에서 바로 연구소로): 최근 말 셋 가운데 붙여 넣은 글(60자 넘는 가장 최근 말, 없으면 가장 긴 말)을 카드로
+    let reply = cut(r.reply, 3000), lab = null;
+    if (r.lab) {
+      const us = msgs.filter((m) => m.role === 'user').slice(-3).reverse(), body = (us.find((m) => m.content.length > 60) || [...us].sort((a, b) => b.content.length - a.content.length)[0])?.content || '';
+      try {
+        if (body.length < 20) throw new Error('넣을 글이 너무 짧아요. 문자를 붙여 넣고 다시 말해 주세요');
+        const d = new Date(Date.now() + 9 * 3600e3), cap = db.collection('ailab_captures').doc();
+        await cap.set({ status: 'reading', claimed: true, by: 'rail', text: body.slice(0, 6000), name: `붙여 넣은 글 ${d.getUTCMonth() + 1}월 ${d.getUTCDate()}일 ${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')}`, storagePath: '', createdAt: FieldValue.serverTimestamp() });
+        const cards = await processCapture(cap.id), ok = cards.filter((c) => c.room !== 'unknown');
+        lab = { id: cap.id, cards: cards.map((c) => ({ room: c.room, title: c.title })) };
+        reply = ok.length ? `연구소에 ${ok.length}장 넣었어요.\n${ok.map((c) => `· ${ROOMS[c.room]?.name || c.room} — ${c.title}`).join('\n')}`
+          : cards.length ? `어느 방인지 몰라서 연구소 '확인 전' 칸에 ${cards.length}장 두었어요. 연구소에서 방을 골라 주세요.` : '이 글에서 연구소에 넣을 내용을 찾지 못했어요.';
+      } catch (e) { logger.error('railChat lab failed', { error: e.message }); reply = `연구소에 넣지 못했어요 (${cut(e.message, 60)})`; }
+    }
+    return { reply, added, done: doneT, ...(lab ? { lab } : {}) };
   },
 );
 
