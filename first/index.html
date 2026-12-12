@@ -698,6 +698,22 @@ body .mh-form input{font:16px/1.4 var(--font,'OngleipUnz'),var(--sys);padding:11
 body .mh-form input:focus{box-shadow:0 0 0 2px var(--mode-soft)}
 body .mh-form button{font:700 15px var(--font,'OngleipUnz'),var(--sys);padding:11px 14px;border-radius:12px;background:var(--mode);color:#fff}
 body .mh-note{font-size:12px;color:var(--sub);padding:4px 20px 12px;background:var(--bg);text-align:center}
+/* ✔ 체크 움직임 · 체크 시각 · 모두 체크 (2026-12-12) */
+.dot.fill{border-color:var(--mode)!important;animation:dotFill .32s ease-out forwards}
+@keyframes dotFill{from{box-shadow:inset 0 0 0 0 var(--mode)}to{box-shadow:inset 0 0 0 13px var(--mode)}}
+.dot.fill::after,.done .dot::after{content:"";position:absolute;left:8px;top:4px;width:5px;height:10px;border:solid #fff;border-width:0 2.4px 2.4px 0;transform:rotate(45deg)}
+.dot.fill::after{animation:ckIn .22s .26s both}
+@keyframes ckIn{from{opacity:0;transform:rotate(45deg) scale(.3)}}
+.dl .dd.fill{border-color:var(--mode);animation:ddFill .26s ease-out forwards}
+@keyframes ddFill{from{box-shadow:inset 0 0 0 0 var(--mode)}to{box-shadow:inset 0 0 0 10px var(--mode)}}
+.dl .dd.fill::after{content:"";position:absolute;left:5px;top:1.5px;width:4px;height:9px;border:solid #fff;border-width:0 2px 2px 0;transform:rotate(45deg);animation:ckIn .2s .2s both}
+.dl li.filled span{color:var(--sub);transition:color .3s}
+.item.leaving{animation:leave .3s .48s ease-in forwards}
+@keyframes leave{to{opacity:0;transform:translateY(10px) scale(.98)}}
+.dl li .tm{margin-left:auto;flex:none;font-size:11px;color:var(--sub);opacity:.8;padding-top:2px}
+.dl li.allc{padding-left:30px}
+.dl li.allc .link{font-size:12.5px;font-weight:600}
+.dbi .tm{flex:none;font-size:11px;color:var(--sub);opacity:.8;margin-left:6px}
 </style>
 </head>
 <body>
@@ -1027,6 +1043,14 @@ const liveSec = () => secOf(today()) + (D.timer ? tsec() : 0);
 const unitsOf = p => p.det.length ? p.det.map((t, i) => ({ t, d:!!(p.dd || [])[i] })) : [{ t:p.s, d:!!p.done }];
 const countUnits = L => { let n = 0, all = 0; for (const p of L.filter(realPlan)) for (const u of unitsOf(p)){ all++; if (u.d) n++; } return { n, all }; };
 const syncDone = p => { if (p.det.length){ p.dd = p.det.map((_, i) => !!(p.dd || [])[i]); p.done = p.dd.every(Boolean); } };
+/* ⏰ 체크한 시각 (2026-12-12): p.dt = { 세부 계획 글:때 } · p.at = 과목을 다 한 때. 풀면 지워요 (글로 묶어서 순서를 바꿔도 그대로) */
+function stamp(p){
+  const now = Date.now(), o = {};
+  p.det.forEach((t, i) => { if ((p.dd || [])[i]) o[t] = (p.dt || {})[t] || now; });
+  if (Object.keys(o).length) p.dt = o; else delete p.dt;
+  if (p.done) p.at = p.at || now; else delete p.at;
+}
+const hmTime = ms => { const d = new Date(ms), h = d.getHours(); return `${h < 12 ? "오전" : "오후"} ${h % 12 || 12}:${pad(d.getMinutes())}`; };
 /* 진행 막대 = 체크한 할 일 비율 · 오른쪽 글씨 = 오늘 순공 전체(재는 중인 타이머 포함). 과목별 시간은 정하지 않아요 */
 function progHtml(){ const c = countUnits(plansOf(today()));
   return { txt:`순공 ${hm(liveSec())}`, pct:c.all ? c.n / c.all * 100 : 0, n:c.n, all:c.all }; }
@@ -1186,7 +1210,7 @@ function planCard(p, i, k, w){
     ${pic ? `<button type="button" class="ib pic" data-act="picView" data-v="${pic}" aria-label="원본 사진 보기">🖼</button>` : ""}
     <button type="button" class="grip" aria-label="꾹 눌러 위아래로 끌어 순서 바꾸기">${GRIP}</button>
     </div>
-    ${p.det.length ? `<ul class="dl">${unitsOf(p).map((u, j) => `<li class="${u.d ? "ok" : ""}"><button type="button" class="dd" data-act="dchk" data-v="${p.id}" data-i="${j}" data-k="${k}" aria-label="${esc(u.t)} 했어요" aria-pressed="${u.d}"></button><span data-act="dchk" data-v="${p.id}" data-i="${j}" data-k="${k}">${esc(u.t)}</span></li>`).join("")}</ul>` : ""}
+    ${p.det.length ? `<ul class="dl">${unitsOf(p).map((u, j) => `<li class="${u.d ? "ok" : ""}"><button type="button" class="dd" data-act="dchk" data-v="${p.id}" data-i="${j}" data-k="${k}" aria-label="${esc(u.t)} 했어요" aria-pressed="${u.d}"></button><span data-act="dchk" data-v="${p.id}" data-i="${j}" data-k="${k}">${esc(u.t)}</span>${u.d && (p.dt || {})[u.t] ? `<small class="tm">${hmTime(p.dt[u.t])}</small>` : ""}</li>`).join("")}${p.det.length >= 3 && !p.done ? `<li class="allc"><button type="button" class="link" data-act="check" data-v="${p.id}" data-k="${k}">모두 체크</button></li>` : ""}</ul>` : ""}
     ${o ? `${p.det.length ? "" : `<p class="det" style="list-style:none"><button type="button" class="link" data-act="edit" data-v="${p.id}">＋ 세부 계획을 추가해 보세요</button></p>`}
       <div class="det-act"><button type="button" class="ib" data-act="edit" data-v="${p.id}" aria-label="고치기"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4zM14 6l4 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></button><button type="button" class="ib del" data-act="del" data-v="${p.id}" aria-label="지우기"><svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path d="M5 7h14M10 7V5h4v2M7 7l1 13h8l1-13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></svg></button></div>` : ""}</div>`;
 }
@@ -1203,7 +1227,7 @@ function schoolCard(p, k){
     <div class="nm" data-act="toggle" data-v="${p.id}"><span>${empty ? "" : "🏫 "}학교${newB("school")}</span>${p.det.length ? `<small>${unitsOf(p).filter(u => u.d).length}/${p.det.length}</small>` : `<small class="hint">준비물 · 제출 · 수행평가 준비</small>`}</div>
     <button type="button" class="grip" aria-label="꾹 눌러 위아래로 끌어 순서 바꾸기">${GRIP}</button></div>
     ${ev ? `<ul class="evs">${ev}</ul>` : ""}
-    ${p.det.length ? `<ul class="dl">${unitsOf(p).map((u, j) => `<li class="${u.d ? "ok" : ""}"><button type="button" class="dd" data-act="dchk" data-v="${p.id}" data-i="${j}" data-k="${k}" aria-label="${esc(u.t)} 했어요" aria-pressed="${u.d}"></button><span data-act="dchk" data-v="${p.id}" data-i="${j}" data-k="${k}">${esc(u.t)}</span></li>`).join("")}</ul>` : ""}
+    ${p.det.length ? `<ul class="dl">${unitsOf(p).map((u, j) => `<li class="${u.d ? "ok" : ""}"><button type="button" class="dd" data-act="dchk" data-v="${p.id}" data-i="${j}" data-k="${k}" aria-label="${esc(u.t)} 했어요" aria-pressed="${u.d}"></button><span data-act="dchk" data-v="${p.id}" data-i="${j}" data-k="${k}">${esc(u.t)}</span>${u.d && (p.dt || {})[u.t] ? `<small class="tm">${hmTime(p.dt[u.t])}</small>` : ""}</li>`).join("")}${p.det.length >= 3 && !p.done ? `<li class="allc"><button type="button" class="link" data-act="check" data-v="${p.id}" data-k="${k}">모두 체크</button></li>` : ""}</ul>` : ""}
     ${o && !empty ? `<div class="det-act"><button type="button" class="ib" data-act="edit" data-v="${p.id}" aria-label="고치기"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4zM14 6l4 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></button><button type="button" class="ib del" data-act="del" data-v="${p.id}" aria-label="지우기"><svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path d="M5 7h14M10 7V5h4v2M7 7l1 13h8l1-13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></svg></button></div>` : ""}</div>`;
 }
 /* 오늘 화면 아래 사용 안내: 처음 쓰기 시작한 날 하루만 보여요 (✕로 닫으면 바로 안 보임) */
@@ -1218,7 +1242,7 @@ const planDone = p => !!p.done && !(isSchool(p.s) && !p.det.length);
 function doneBox(DN, k){
   if (!DN.length) return "";
   return `<div class="donebox"><div class="dbh"><b>다 한 일 ${DN.length}개</b><small>누르면 다시 할 일로</small></div>
-    <div class="dbl">${DN.map(p => `<button type="button" class="dbi" data-act="check" data-v="${p.id}" data-k="${k}" aria-label="${esc(isSchool(p.s) ? "학교" : p.s)} 다시 할 일로"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg><b>${esc(isSchool(p.s) ? "학교" : p.s)}</b>${p.det.length ? `<span>${esc(p.det.join(" · "))}</span>` : ""}</button>`).join("")}</div></div>`;
+    <div class="dbl">${DN.map(p => `<button type="button" class="dbi" data-act="check" data-v="${p.id}" data-k="${k}" aria-label="${esc(isSchool(p.s) ? "학교" : p.s)} 다시 할 일로"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg><b>${esc(isSchool(p.s) ? "학교" : p.s)}</b><span>${p.det.length ? esc(p.det.join(" · ")) : ""}</span>${p.at ? `<small class="tm">${hmTime(p.at)}</small>` : ""}</button>`).join("")}</div></div>`;
 }
 function viewToday(){
   seedToday();
@@ -2261,10 +2285,20 @@ document.addEventListener("click", e => {
       let got;
       if (a === "dchk"){ syncDone(p); const j = +b.dataset.i; p.dd[j] = !p.dd[j]; got = p.dd[j]; syncDone(p); }
       else { p.done = !p.done; if (p.det.length) p.dd = p.det.map(() => p.done); got = p.done; }
-      save(); render();
-      if (got){ haptic("ok"); if (k !== today()) return; const c = countUnits(plansOf(k)), all = c.n === c.all;
-        if (all) setTimeout(() => moment(D.mode === "t" ? `오늘 할 일 ${c.all}개를 다 했어. 순공은 ${hm(liveSec())}이야.` : "오늘 할 일 다 했다! 정말 대단해", "🎉 오늘 할 일 끝!"), 350);
-        else mateSay(D.mode === "t" ? "하나 끝. 다음 칸으로 가자." : ["잘했어!", "하나 끝! 최고야", "좋아, 다음 칸 가자!"][Math.floor(Math.random() * 3)]); }
+      stamp(p); save();
+      /* ✔ 동그라미가 차오르는 움직임을 보여 주고 나서 다시 그려요 (2026-12-12). 과목을 다 하면 카드가 살짝 내려앉은 뒤 '다 한 일' 칸으로 */
+      const it = b.closest(".item"), mark = a === "dchk" ? b.closest("li")?.querySelector(".dd") : it?.querySelector(".dot");
+      if (got && it && mark && !b.closest(".donebox")){
+        mark.classList.add("fill"); if (a === "dchk") mark.closest("li").classList.add("filled");
+        if (p.done){ it.querySelector(".dot")?.classList.add("fill"); it.classList.add("leaving"); }
+        clearTimeout(S.chkT); S.chkT = setTimeout(render, p.done ? 800 : 450);
+      } else render();
+      if (got){ haptic("ok"); if (k !== today()) return; const c = countUnits(plansOf(k)), all = c.n === c.all, w = weakSubj(), T = D.mode === "t";
+        if (all) setTimeout(() => moment(T ? `오늘 할 일 ${c.all}개를 다 했어. 순공은 ${hm(liveSec())}이야.` : "오늘 할 일 다 했다! 정말 대단해", "🎉 오늘 할 일 끝!"), 850);
+        /* 💪 약한 과목 칭찬 (2026-12-12): 약한 과목을 끝내면 크게, 한 줄만 해도 따로 */
+        else if (w && p.s === w && p.done) setTimeout(() => moment(T ? `${josa(w, "을/를")} 끝냈어. 가장 약한 과목을 먼저 한 게 오늘 제일 큰 일이야.` : `${josa(w, "을/를")} 해냈어! 제일 어려운 걸 끝냈으니 오늘은 이미 이긴 거야`, `💪 약한 과목 ${w} 끝!`), 850);
+        else if (w && p.s === w) mateSay(T ? `${w} 한 줄 끝. 약한 과목이라 한 줄도 커.` : [`${w} 한 줄 했다! 약한 과목이라 더 대단해`, `${josa(w, "을/를")} 하고 있구나, 멋져!`][Math.floor(Math.random() * 2)]);
+        else mateSay(T ? "하나 끝. 다음 칸으로 가자." : ["잘했어!", "하나 끝! 최고야", "좋아, 다음 칸 가자!"][Math.floor(Math.random() * 3)]); }
       return; }
     case "bgSet": D.bg = v; D.acc = (BGS.find(b => b[0] === v) || [])[3] ?? D.acc; save(); break;
     case "accSet": D.acc = +v; save(); break;
@@ -2775,7 +2809,7 @@ async function natChecks(){
   for (const c of Array.isArray(L) ? L : []){
     const P = D.plans[c.date]; if (!P) continue;
     const [pid, jj] = String(c.id || "").split(":"), p = P.find(x => x.id === pid); if (!p) continue;
-    if (jj !== undefined){ if (!p.det.length) continue; syncDone(p); let j = +jj; if (c.x && p.det[j] !== c.x) j = p.det.indexOf(c.x); if (j < 0) continue; p.dd[j] = !!c.d; syncDone(p); n++; }
+    if (jj !== undefined){ if (!p.det.length) continue; syncDone(p); let j = +jj; if (c.x && p.det[j] !== c.x) j = p.det.indexOf(c.x); if (j < 0) continue; p.dd[j] = !!c.d; syncDone(p); stamp(p); n++; }
     else { p.done = !!c.d; if (p.det.length) p.dd = p.det.map(() => p.done); n++; }
   }
   if (n){ save(); if (!S.sheet && !S.editing) render(); }
