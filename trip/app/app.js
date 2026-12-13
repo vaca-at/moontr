@@ -2,7 +2,7 @@
 // 탭: 여행 · 계획 · 홈(가운데) · 지도 · AI 도우미. 여행 하나 = 일기장(표지 · 날짜 색인 · 줄 공책)
 // 저장: localStorage 'trip.data.v1' (여행 · 계획 · 사진 정보) + IndexedDB(사진 사본, photos.js). 로그인 없음
 // 앱과 다른 점: 사진첩 대신 사진 파일을 골라요 · 애플 지도 대신 OpenStreetMap · 위젯 · 알림은 없어요
-import * as P from './photos.js?v=20261213c';
+import * as P from './photos.js?v=20261213d';
 
 // ───── 작은 도구 ─────
 const $ = (s, r = document) => r.querySelector(s);
@@ -371,15 +371,15 @@ function renderTabs(p) {
 let planPick = null;
 function vHome() {
   const w = when();
-  const isPlan = planPick ?? (w.k === 'before');
   const title = w.k === 'during' ? `${w.t.title} ${D.days(T.s(w.t), new Date()) + 1}일째` : (ls.get('hd.title') || Deco.defaultTitle);
   const done = S.trips.filter((t) => t.end < todayS()).length, found = ls.num('foundTrips', -1);
   const l = [];
   if (found > 0) l.push(`사진에서 찾은 여행 ${found}번`);
   if (done > 0 || found > 0) l.push(`일기와 사진으로 정리한 여행 ${done}번`);
   const sub = l.length ? l.join('\n') : '사진이 여행 일기가 되는 곳';
-  const left = [w.k === 'during' ? duringHome(w.t) : '', isPlan && w.k === 'before' ? beforeHome(w.t) : ''].join('');
-  const right = [!isPlan ? aiCard() : '', planSwitch(isPlan), oneTrip(isPlan ? 'plan' : 'rec')].join('');
+  // 홈 = 기록 (2026-12-13 문쌤: [기록 | 계획] 스위치 뺌, 계획은 두 번째 '계획' 탭에서)
+  const left = [w.k === 'during' ? duringHome(w.t) : '', aiCard()].join('');
+  const right = oneTrip('rec');
   return `<header class="head">${headerArt(title, sub, deco())}
     <div class="btns"><button type="button" class="round" data-a="deco" data-v="0" aria-label="내 홈 꾸미기 · 설정">${ic('gear')}</button><button type="button" class="round" data-a="mainmenu" aria-label="메뉴">${ic('menu')}</button></div></header>
     <div class="home-grid"><div class="col">${left}</div><div class="col">${right}</div></div>`;
