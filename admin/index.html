@@ -692,7 +692,8 @@ const ICONS = {
   office:'<path d="M4 21V6l8-3 8 3v15"/><path d="M10 21v-4h4v4"/><path d="M8 9h2M14 9h2M8 13h2M14 13h2"/><path d="M2 21h20"/>',
   cube:'<path d="M12 2l9 5v10l-9 5-9-5V7z"/><path d="M12 22V12"/><path d="M21 7l-9 5-9-5"/>',
   phone:'<rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M11 18h2"/>',
-  star:'<path d="M12 3l2.8 5.8 6.2.9-4.5 4.4 1 6.3L12 17.5 6.5 20.4l1-6.3L3 9.7l6.2-.9z"/>'
+  star:'<path d="M12 3l2.8 5.8 6.2.9-4.5 4.4 1 6.3L12 17.5 6.5 20.4l1-6.3L3 9.7l6.2-.9z"/>',
+  chat:'<path d="M4 5h16v11H9l-5 4z"/><path d="M8 9h8M8 12h5"/>'
 };
 const svg = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICONS[k] || ''}</svg>`;
 const CARET = '<svg class="caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>';
@@ -1062,7 +1063,8 @@ setInterval(() => { if (auth.currentUser && !document.hidden) loadWaits(); }, 3 
 
 /* ---------- 지금 보고 있는 화면 ---------- */
 /* 허브를 열면 늘 [홈]부터 보여 줍니다 */
-let cur = 'home';         // 'home' = 홈, null = 즐겨찾기, 그 밖에는 고른 앱
+let cur = 'home';
+const helpApp = () => ALL_APPS.find(a => a.admin === '/help/');         // 'home' = 홈, null = 즐겨찾기, 그 밖에는 고른 앱
 
 function renderTabs(){
   $('#tabs').innerHTML = ADMIN_GROUPS.map((g, gi) => {
@@ -1071,7 +1073,9 @@ function renderTabs(){
     const n = g.items.reduce((s, a) => s + waitCount(a), 0);
     return `<div class="tab ${on ? 'on' : ''}" style="--gc:${g.color || 'var(--accent)'}"><button type="button" data-g="${gi}" ${multi ? 'aria-haspopup="menu"' : ''}>
       ${svg(g.icon)}${esc(g.title)}${n ? `<span class="nbadge" title="학생이 기다리는 것 ${n}건">${n}</span>` : ''}${on && multi ? `<span class="cur">· ${esc(cur.name)}</span>` : ''}${multi ? CARET : ''}</button></div>`;
-  }).join('') + `<div class="tab ${cur ? '' : 'on'}"><button type="button" data-bm>${svg('star')}즐겨찾기</button></div>`;
+  }).join('') + `<div class="tab ${cur ? '' : 'on'}"><button type="button" data-bm>${svg('star')}즐겨찾기</button></div>`
+    + (() => { const h = helpApp(), n = h ? waitCount(h) : 0;   // 💬 앱 문의함 (2026-12-14 문쌤): 즐겨찾기 옆에 바로 — 메타버스 · 아이폰 앱 문의를 한곳에 (/help/)
+        return h ? `<div class="tab ${cur === h ? 'on' : ''}"><button type="button" data-help>${svg('chat')}앱문의함${n ? `<span class="nbadge" title="답을 기다리는 문의 ${n}건">${n}</span>` : ''}</button></div>` : ''; })();
   $('#tabs').insertAdjacentHTML('afterbegin', `<div class="tab ${cur === 'home' ? 'on' : ''}"><button type="button" data-home>${svg('chart')}홈</button></div>`);
 }
 /* tab: 그 관리자 화면 안의 탭부터 열기 (예: 'a-reports' = 신고 탭) */
@@ -1122,6 +1126,7 @@ function closeMenu(){ $('#menu').hidden = true; menuFor = null; }
 $('#tabs').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
   if (b.hasAttribute('data-bm')) return show(null);
+  if (b.hasAttribute('data-help')) return show(helpApp());
   if (b.hasAttribute('data-home')) return show('home');
   const gi = +b.dataset.g, g = ADMIN_GROUPS[gi];
   if (g.items.length === 1) return show(g.items[0]);
