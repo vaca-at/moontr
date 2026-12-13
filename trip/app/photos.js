@@ -155,6 +155,18 @@ export async function storePhoto(shot) {
   await putPhoto({ id, big, small, at: shot.at, lat: shot.lat, lon: shot.lon, w: img.width, h: img.height });
   return id;
 }
+/// 가족 · 친구와 같이 보기에 올릴 JPEG (2026-12-13): 큰 사본을 긴 변 1600 · 품질 0.8 로 다시 담아요. 2MB 넘으면 더 줄여요
+export async function shareJpeg(id) {
+  const r = await getPhoto(id).catch(() => null);
+  if (!r || !r.big) return null;
+  try {
+    const img = await bitmap(r.big);
+    let b = await shrink(img, 1600, 0.8);
+    for (const [m, q] of [[1400, 0.72], [1200, 0.65]]) { if (b && b.size < 2 * 1024 * 1024 - 4096) break; b = await shrink(img, m, q); }
+    if (img.close) img.close();
+    return b && b.size < 2 * 1024 * 1024 ? b : null;
+  } catch { return r.big.type === 'image/jpeg' && r.big.size < 2 * 1024 * 1024 ? r.big : null; }
+}
 /// AI 에 보낼 작은 JPEG (긴 변 512, base64)
 export async function aiThumb(id) {
   const r = await getPhoto(id).catch(() => null);

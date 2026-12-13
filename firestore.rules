@@ -1129,6 +1129,77 @@ service cloud.firestore {
       allow read, write: if request.auth != null && request.auth.uid == uid;
     }
 
+    // ===== 여행한편 가족 · 친구와 같이 보기 (웹판 moontr.site/trip/app · 아이폰 앱이 같이 써요, 2026-12-13) =====
+    // ① 사람 잇기: trip_invites/{초대 12자} = { owner, name, made } → 받은 사람이 trip_links/{두 uid 사전순 _ 이음} 을 만들어요
+    // ② 여행 하나 공유: trip_shares/{무작위 20자} = 여행 일정 · 메모 · 사진 목록 (owner 가 viewers · names 를 정해요)
+    //    사진은 Storage trip_shares/{sid}/{사진id}.jpg (storage.rules 에 같은 이름 블록)
+    function tripMe() { return request.auth != null; }
+
+    // 초대: 열쇠(code)를 아는 사람만 하나씩 읽어요. 목록 훑기 금지. 만든 사람만 지워요. 고치기 없음
+    match /trip_invites/{code} {
+      allow get: if tripMe();
+      allow create: if tripMe()
+        && code.matches('^[A-Za-z0-9]{12}$')
+        && request.resource.data.keys().hasOnly(['owner', 'name', 'made'])
+        && request.resource.data.owner == request.auth.uid
+        && request.resource.data.name is string && request.resource.data.name.size() <= 40
+        && request.resource.data.made is int;
+      allow delete: if tripMe() && resource.data.owner == request.auth.uid;
+      allow list, update: if false;
+    }
+
+    // 이어진 두 사람: 둘만 읽고 둘 다 끊을(지울) 수 있어요. 고치기 없음
+    // 만들기 = 초대받은 사람이. 다른 한 명은 그 초대를 만든 사람이고, 초대는 만든 지 7일 안
+    function tripLinkOk(id, d) {
+      let a = d.members[0];
+      let b = d.members[1];
+      let other = a == request.auth.uid ? b : a;
+      let inv = get(/databases/$(database)/documents/trip_invites/$(d.invite)).data;
+      return d.keys().hasOnly(['members', 'names', 'invite', 'made'])
+        && d.members is list && d.members.size() == 2
+        && a is string && b is string && a < b
+        && request.auth.uid in d.members
+        && id == a + '_' + b
+        && d.names is map && d.names.keys().hasOnly([a, b])
+        && d.invite is string
+        && inv.owner == other
+        && inv.made is int
+        && request.time.toMillis() - inv.made < 7 * 24 * 60 * 60 * 1000
+        && inv.made <= request.time.toMillis() + 10 * 60 * 1000;
+    }
+    match /trip_links/{id} {
+      // 없는 문서 하나 읽기(이미 이어졌는지 보기)는 괜찮아요
+      allow get: if tripMe() && (resource == null || request.auth.uid in resource.data.members);
+      allow list: if tripMe() && request.auth.uid in resource.data.members;
+      allow create: if tripMe() && tripLinkOk(id, request.resource.data);
+      allow delete: if tripMe() && request.auth.uid in resource.data.members;
+      allow update: if false;
+    }
+
+    // 공유한 여행: owner 와 viewers 만 읽기 (viewers array-contains 내 uid 쿼리도 이 규칙으로 통해요)
+    // owner 만 만들고 고치고 지워요. 같이 보는 사람은 viewers · names 에서 자기 하나만 빼는 것(그만 보기)만
+    match /trip_shares/{sid} {
+      allow read: if tripMe()
+        && (resource.data.owner == request.auth.uid || request.auth.uid in resource.data.viewers);
+      allow create: if tripMe()
+        && sid.matches('^[A-Za-z0-9]{20}$')
+        && request.resource.data.owner == request.auth.uid
+        && request.resource.data.viewers is list && request.resource.data.viewers.size() <= 50
+        && request.resource.data.names is map
+        && request.resource.size() < 900000;
+      allow update: if tripMe() && (
+        (resource.data.owner == request.auth.uid
+          && request.resource.data.owner == request.auth.uid
+          && request.resource.data.viewers is list && request.resource.data.viewers.size() <= 50
+          && request.resource.data.names is map)
+        || (request.auth.uid in resource.data.viewers
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['viewers', 'names'])
+          && request.resource.data.viewers.toSet() == resource.data.viewers.toSet().difference([request.auth.uid].toSet())
+          && request.resource.data.names.diff(resource.data.names).affectedKeys().hasOnly([request.auth.uid])
+          && !(request.auth.uid in request.resource.data.names)));
+      allow delete: if tripMe() && resource.data.owner == request.auth.uid;
+    }
+
     match /{document=**} { allow read, write: if false; }
   }
 }

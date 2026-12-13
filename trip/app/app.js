@@ -1,8 +1,9 @@
 // 여행한편 웹판 (2026-12-13) — 아이폰 앱(~/Documents/trip-ios, SwiftUI)의 화면 · 기능을 웹으로
 // 탭: 여행 · 계획 · 홈(가운데) · 지도 · AI 도우미. 여행 하나 = 일기장(표지 · 날짜 색인 · 줄 공책)
-// 저장: localStorage 'trip.data.v1' (여행 · 계획 · 사진 정보) + IndexedDB(사진 사본, photos.js). 로그인 없음
+// 저장: localStorage 'trip.data.v1' (여행 · 계획 · 사진 정보) + IndexedDB(사진 사본, photos.js). 로그인 없이 다 써요
+// 가족 · 친구와 같이 보기 (share.js): 로그인은 메뉴 · 같이 볼 사람 · 초대 링크에서만, 고른 여행만 서버(trip_shares)에
 // 앱과 다른 점: 사진첩 대신 사진 파일을 골라요 · 애플 지도 대신 OpenStreetMap · 위젯 · 알림은 없어요
-import * as P from './photos.js?v=20261213e';
+import * as P from './photos.js?v=20261213p';
 
 // ───── 작은 도구 ─────
 const $ = (s, r = document) => r.querySelector(s);
@@ -44,15 +45,16 @@ S.trips.forEach((t) => (t.spots || []).forEach((sp) => { if (/ 어딘가$/.test(
 function save() {
   try { localStorage.setItem(KEY, JSON.stringify(S)); }
   catch { toast('이 브라우저 저장 공간이 꽉 찼어요. 설정 › 기록 내보내기로 보관해 주세요'); }
+  if (S.trips.some((t) => t.share)) syncSoon();   // 같이 보는 여행이 바뀌면 잠시 뒤 다시 올려요
 }
 const KINDS = { flight: '항공편', stay: '숙소', food: '식당', cafe: '카페', sight: '볼거리', shop: '가게', move: '이동', etc: '그 밖' };
 const KIND_IC = { flight: 'plane', stay: 'bed', food: 'fork', cafe: 'cup', sight: 'camera', shop: 'bag', move: 'tram', etc: 'pin' };
 const STATUS = { seen: '알아본 곳', want: '가고 싶은 곳', maybe: '후보', fixed: '확정', visited: '다녀옴' };
 function newTrip(o) {
-  return { id: uid(), title: '', country: '', city: '', start: D.str(D.today()), end: D.str(D.today()), made: Date.now(), fromPhotos: false, photoCount: 0, summary: '', mates: '', coverTall: false, coverX: 0.5, coverY: 0.4, coverID: '', finished: true, keepSimilar: false, oneSimilar: false, spots: [], ...o };
+  return { id: uid(), title: '', country: '', city: '', start: D.str(D.today()), end: D.str(D.today()), made: Date.now(), fromPhotos: false, photoCount: 0, summary: '', memo: '', mates: '', coverTall: false, coverX: 0.5, coverY: 0.4, coverID: '', finished: true, keepSimilar: false, oneSimilar: false, spots: [], ...o };
 }
 function newSpot(o) {
-  return { id: uid(), name: '', kind: 'etc', status: 'seen', start: null, end: null, lat: null, lon: null, city: '', country: '', photoIDs: [], note: '', stars: 0, again: false, favIDs: [], hiddenIDs: [], photoMemo: {}, url: '', code: '', from: '', to: '', ...o };
+  return { id: uid(), name: '', kind: 'etc', status: 'seen', start: null, end: null, lat: null, lon: null, city: '', country: '', photoIDs: [], note: '', stars: 0, again: false, must: false, order: 0, noTime: false, favIDs: [], hiddenIDs: [], photoMemo: {}, url: '', code: '', from: '', to: '', ...o };
 }
 const T = {
   s: (t) => D.parse(t.start), e: (t) => D.parse(t.end),
@@ -106,6 +108,9 @@ function hydrate(root = document) {
     el.dataset.done = '1';
     P.photoURL(el.dataset.pid, el.dataset.big === '1').then((u) => { if (u) el.src = u; });
   });
+  // 같이 보는 여행 사진 (Storage, data-sp="sid/사진id")
+  const sp = $$('img[data-sp]:not([data-done])', root);
+  if (sp.length) fb().then((m) => sp.forEach((el) => { el.dataset.done = '1'; const [sid, pid] = el.dataset.sp.split('/'); m.photoURL(sid, pid).then((u) => { if (u) el.src = u; else el.classList.add('noimg'); }); })).catch(() => {});
 }
 
 // ───── 그림 (SF Symbols 대신 직접 그린 선 그림) ─────
@@ -158,6 +163,11 @@ const IC = {
   home2: ['', 'M3 11 12 3l9 8M5 9.5V21h5v-6h4v6h5V9.5'],
   globe: ['', 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18ZM3 12h18M12 3c2.5 2.5 3.5 5.5 3.5 9s-1 6.5-3.5 9c-2.5-2.5-3.5-5.5-3.5-9s1-6.5 3.5-9Z'],
   hand: ['', 'M9 11V5a1.5 1.5 0 0 1 3 0v5M12 10V4a1.5 1.5 0 0 1 3 0v6M15 10V6a1.5 1.5 0 0 1 3 0v8a7 7 0 0 1-7 7h-.5a6 6 0 0 1-4.6-2.2L3.2 15a1.6 1.6 0 0 1 2.4-2.1L9 15.5V11'],
+  people: ['', 'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM2 21v-1a6 6 0 0 1 6-6h2a6 6 0 0 1 6 6v1M16 3.2a4 4 0 0 1 0 7.6M22 21v-1a6 6 0 0 0-4-5.6'],
+  link: ['', 'M10 14a4.5 4.5 0 0 0 6.4 0l3.2-3.2a4.5 4.5 0 0 0-6.4-6.4L12 5.6M14 10a4.5 4.5 0 0 0-6.4 0l-3.2 3.2a4.5 4.5 0 0 0 6.4 6.4l1.2-1.2'],
+  shareUp: ['', 'M12 15V3M7.5 7.5 12 3l4.5 4.5M5 11v8a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-8'],
+  logout: ['', 'M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 16l-4-4 4-4M6 12h10'],
+  user: ['', 'M12 12a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9ZM3.5 21a8.5 8.5 0 0 1 17 0'],
   bubbleText: ['f', 'M4 3h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-5 4v-4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Zm3 5v2h10V8Zm0 4v2h7v-2Z'],
 };
 const ic = (n, cls = '') => { const [f, d] = IC[n] || IC.pin; return `<svg class="i ${f} ${cls}" viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`; };
@@ -308,7 +318,7 @@ function openMenu(anchor, items) {
   bg.className = 'menu-bg';
   const r = anchor.getBoundingClientRect();
   const left = Math.max(10, Math.min(window.innerWidth - 286, r.right - 276));
-  bg.innerHTML = `<div class="menu" role="menu" style="top:${r.bottom + 8}px;left:${left}px">${tape(C.yel, 58, 18, 'top:-9px;right:22px;transform:rotate(6deg)')}${items.map((it, i) => it === '-' ? '<hr>' : `<button type="button" role="menuitem" data-i="${i}">${ic(it.icon)}<span>${esc(it.t)}</span></button>`).join('')}</div>`;
+  bg.innerHTML = `<div class="menu" role="menu" style="top:${r.bottom + 8}px;left:${left}px">${tape(C.yel, 58, 18, 'top:-9px;right:22px;transform:rotate(6deg)')}${items.map((it, i) => it === '-' ? '<hr>' : `<button type="button" role="menuitem" data-i="${i}" class="${it.small ? 'small' : ''}">${ic(it.icon)}<span>${esc(it.t)}</span></button>`).join('')}</div>`;
   document.body.appendChild(bg);
   const close = () => { bg.remove(); document.removeEventListener('keydown', key); };
   const key = (e) => { if (e.key === 'Escape') close(); };
@@ -347,6 +357,7 @@ function render() {
   let html = '';
   v.className = 'view';
   if (r.p === 'trip' && getTrip(r.id)) html = vTrip(getTrip(r.id));
+  else if (r.p === 'shared' && r.id) html = vShared(r.id);
   else if (r.p === 'trips') { html = vTrips(); v.className = 'view wide'; }
   else if (r.p === 'plan') { html = vPlan(); v.className = 'view wide'; }
   else if (r.p === 'map') { html = vMap(); v.className = 'view wide'; }
@@ -361,7 +372,7 @@ function render() {
 
 // ── 아래 탭 줄 (PaperTabBar)
 function renderTabs(p) {
-  const cur = p === 'trip' ? '' : p;
+  const cur = p === 'trip' || p === 'shared' ? '' : p;
   const t = (k, name, icon, color) => `<button type="button" class="t ${cur === k ? 'on' : ''}" data-a="tab" data-v="${k}" style="--c:${color}" aria-label="${name}" ${cur === k ? 'aria-current="page"' : ''}><span class="ic">${ic(icon)}</span><span class="nm">${name}</span></button>`;
   $('#tabbar').innerHTML = `${tape(C.pink, 46, 16, 'left:-6px;top:-4px;transform:rotate(-24deg)')}${tape(C.mint2, 46, 16, 'right:-6px;top:-4px;transform:rotate(22deg)')}
     ${t('trips', '여행', 'suitcase', C.clay)}${t('plan', '계획', 'map', C.yel)}
@@ -389,15 +400,21 @@ function vHome() {
 
 // 가기 전: 탑승권 · 사다리 · 확정한 것
 function boardingPass(t, link = true) {
-  const f = T.flight(t), n = D.days(new Date(), T.s(t)), st = T.stay(t);
+  const f = PL.out(t), b = PL.back(t), n = D.days(new Date(), T.s(t)), stays = PL.stays(t), st = stays[0] || T.stay(t);
   const fs = f && f.start ? D.parse(f.start) : null, fe = f && f.end ? D.parse(f.end) : null;
-  return `<${link ? `button type="button" data-a="opentrip" data-id="${t.id}"` : 'div'} class="pass">
+  // 계획 화면(link=false)에서는 항공편 · 숙소 칸을 누르면 넣기 창 (2026-12-13 문쌤: '항공편 없음'에 클릭하면 넣게)
+  const ed = !link, codes = [f, b].filter(Boolean).map((x) => x.code || '편명 없음').join(' · ');
+  const fchip = ed ? `<button type="button" class="pchip ${f ? '' : 'empty'}" data-a="pl-flight" data-id="${t.id}">${ic(f ? 'plane' : 'plus')}<span>${esc(codes || '항공편 없음')}</span></button>` : `<span>${esc(f && f.code ? f.code : '항공편 없음')}</span>`;
+  const sname = st ? `숙소 ${st.name}${stays.length > 1 ? ` 외 ${stays.length - 1}` : ''}` : '숙소 아직';
+  const schip = ed ? `<button type="button" class="pchip ${st ? '' : 'empty'}" data-a="pl-stay" data-id="${t.id}">${ic(st ? 'bed' : 'plus')}<span>${esc(sname)}</span></button>` : `<span>${esc(sname)}</span>`;
+  const mc = PL.must(t);
+  return `<${link ? `button type="button" data-a="opentrip" data-id="${t.id}"` : 'div'} class="pass ${ed ? 'edit' : ''}">
     <div class="top"><span class="nm">${esc(T.title(t))} ${T.nights(t)}</span><span class="dd">${n > 0 ? `D-${n}` : n === 0 ? '오늘' : `${D.days(T.s(t), new Date()) + 1}일째`}</span></div>
-    <div class="route"><div><div class="ap">${esc(f && f.from ? f.from : '출발')}</div><div class="cap" style="opacity:.85">${fs ? `${D.md(fs)} ${D.hm(fs)}` : D.md(T.s(t))}</div></div>
+    <${ed ? `button type="button" data-a="pl-flight" data-id="${t.id}" aria-label="항공편 넣기"` : 'div'} class="route"><div><div class="ap">${esc(f && f.from ? f.from : '출발')}</div><div class="cap" style="opacity:.85">${fs ? `${D.md(fs)} ${D.hm(fs)}` : ed ? `${D.md(T.s(t))} 시각 넣기` : D.md(T.s(t))}</div></div>
     <div class="dash">${ic('plane')}</div>
-    <div style="text-align:right"><div class="ap">${esc(f && f.to ? f.to : '도착')}</div><div class="cap" style="opacity:.85">${fe ? D.hm(fe) : D.md(T.e(t))}</div></div></div>
+    <div style="text-align:right"><div class="ap">${esc(f && f.to ? f.to : '도착')}</div><div class="cap" style="opacity:.85">${fe ? D.hm(fe) : b && b.start ? `오는 편 ${D.hm(D.parse(b.start))}` : D.md(T.e(t))}</div></div></${ed ? 'button' : 'div'}>
     <div class="cut"></div>
-    <div class="foot"><span>${esc(f && f.code ? f.code : '항공편 없음')}</span><span>${st ? `숙소 ${esc(st.name)}` : '숙소 아직'}</span><span>확정 ${T.count(t, 'fixed')}</span></div>
+    <div class="foot">${fchip}${schip}<span>${mc ? `♡ ${mc}` : `확정 ${T.count(t, 'fixed')}`}</span></div>
   </${link ? 'button' : 'div'}>`;
 }
 const ladder = (t) => `<div class="ladder">${['seen', 'want', 'maybe', 'fixed'].map((s) => `<div class="${s === 'fixed' ? 'last' : ''}"><b>${T.count(t, s)}</b><span>${STATUS[s]}</span></div>`).join('')}</div>`;
@@ -777,26 +794,14 @@ function vTrips() {
   return `<div class="row" style="padding-top:max(14px,env(safe-area-inset-top));margin-bottom:4px"><h1 class="hand grow" style="${fz(34)};margin:0">내 여행</h1>
     <button type="button" class="paper lbtn" data-a="reco" aria-label="다녀온 곳 추천: 명소 · 식당 · 숙소">${ic('thumbs')} 추천</button></div>
     ${!past.length ? '<p class="sub mute">아직 다녀온 여행이 없어요. 홈의 AI 도우미에게 사진을 맡기면 여행을 찾아 정리해 드려요. 갈 여행은 \'계획\' 탭에 있어요.</p>' : ''}
+    ${sharedBlock()}
     ${years.map((y) => `<div class="year">${y}</div><div class="tickets">${past.filter((t) => t.start.startsWith(y)).map(ticket).join('')}</div>`).join('')}`;
 }
 
 // ───────── 계획 탭 (PlanTab) ─────────
 let newIdea = '';
 const ICOL = [C.yel, C.mint2, C.pink, C.paper];
-function vPlan() {
-  const plans = [...S.plans].sort((a, b) => b.made - a.made);
-  const up = tripsAsc().filter((t) => t.end >= todayS());
-  return `<h1 class="hand title-big" style="margin:0 0 14px">계획</h1>
-  <div class="stack s14">
-    ${label2('언젠가 가고 싶은 곳 · 날짜 없이')}
-    <div class="addidea"><input placeholder="어디 가고 싶어요? (예: 아이슬란드 오로라)" value="${esc(newIdea)}" data-in="idea" data-enter="addidea" aria-label="가고 싶은 곳" maxlength="60"><button type="button" data-a="addidea" ${newIdea.trim() ? '' : 'disabled'}>적기</button></div>
-    ${!plans.length ? '<p class="foot mute" style="margin:6px 0 0">가고 싶은 곳을 생각나는 대로 적어 두세요. 언제쯤 · 하고 싶은 것을 더해 두었다가, 날짜가 정해지면 여행으로 바꿔요.</p>' : ''}
-    ${plans.length ? `<div class="ideas">${plans.map((p, n) => { const w = wishList(p); return `<button type="button" class="idea" style="background:${ICOL[n % 4]};transform:rotate(${n % 2 ? 1.2 : -1.5}deg)" data-a="editplan" data-id="${p.id}"><span class="t">${esc(p.title)}</span>${p.when ? `<span class="w">${esc(p.when)}</span>` : ''}${w.slice(0, 3).map((x) => `<span class="l">· ${esc(x)}</span>`).join('')}${w.length > 3 ? `<span class="cap2 mute">외 ${w.length - 3}개</span>` : ''}</button>`; }).join('')}</div>` : ''}
-    <div style="padding-top:14px">${label2('날짜 정한 여행')}</div>
-    ${up.length ? `<div class="tickets">${up.map(ticket).join('')}</div>` : ''}
-    ${oneTrip('plan')}
-  </div>`;
-}
+// 계획 탭 vPlan 은 아래 '갈 여행 계획' 묶음에 (2026-12-13 다시 짬)
 const wishList = (p) => String(p.wishes || '').split('\n').map((s) => s.trim()).filter(Boolean);
 
 // ───────── 지도 탭 (MapTab · AfterHome) ─────────
@@ -895,6 +900,7 @@ function coverId(t) {
 }
 function vTrip(t) {
   if (TD.id !== t.id) { TD.id = t.id; TD.day = 0; TD.map = false; }
+  if (t.end >= todayS()) return planTrip(t);   // 갈 여행 = 계획 화면 (2026-12-13)
   const upcoming = t.end >= todayS(), n = T.dayCount(t);
   if (TD.day >= n) TD.day = 0;
   const list = T.day(t, TD.day), cv = coverId(t);
@@ -907,6 +913,7 @@ function vTrip(t) {
       <button type="button" class="plate" data-a="tripedit" data-id="${t.id}"><b>${esc(T.title(t))}</b><span>${esc(line)}</span></button>
       <button type="button" class="pick" data-a="coverpick" data-id="${t.id}">${ic('photos')} 표지 사진 고르기</button>
       <div class="dstamp" aria-hidden="true"><span class="a">TRIP</span><span class="b" style="${sameDay ? fz(20) : ''}">${D.f(T.s(t), 'M.d')}</span>${sameDay ? '' : `<span class="c">~ ${D.f(T.e(t), sameMonth ? 'd' : 'M.d')}</span>`}<span class="a">${D.f(T.s(t), 'yyyy')}</span></div></div>`}
+    ${shareTag(t)}
     ${!upcoming ? matesRow(t) : ''}
     ${t.summary ? `<div class="ainote">${tape(C.mint2, 46, 18, 'right:18px;top:-9px;transform:rotate(4deg)')}<div class="k">AI 도우미 한 줄</div><div class="t">${esc(t.summary)}</div></div>` : ''}
     <div>
@@ -962,7 +969,8 @@ function spotSheet(spotId) {
         ${s.kind === 'flight' ? pbox('항공편', C.sea35, `<input class="field sans" data-k="code" value="${esc(s.code)}" placeholder="편명 (KE723)" style="text-transform:uppercase"><div class="row"><input class="field sans" data-k="from" value="${esc(s.from)}" placeholder="출발 ICN" style="text-transform:uppercase"><input class="field sans" data-k="to" value="${esc(s.to)}" placeholder="도착 KIX" style="text-transform:uppercase"></div>`) : ''}
         ${pbox('날짜 · 시각', C.yel, `<label class="toggle"><input type="checkbox" data-a="spottime" data-id="${s.id}" ${s.start ? 'checked' : ''}><span class="hand" style="${fz(20)}">날짜 · 시각 있음</span></label>
           ${s.start ? `<div class="dtrow"><label class="hand" for="st">시작</label><input id="st" type="datetime-local" data-k="start" value="${s.start}" min="${a}T00:00" max="${bEnd}T23:59"></div><div class="dtrow"><label class="hand" for="en">끝</label><input id="en" type="datetime-local" data-k="end" value="${s.end || s.start}" min="${a}T00:00" max="${bEnd}T23:59"></div>` : ''}`, '여행 기간 안에서만 골라요.')}
-        ${pbox('한 줄 느낌', C.pink, `<textarea class="field" rows="2" data-k="note" placeholder="쓰고 싶을 때만" maxlength="300">${esc(s.note)}</textarea>`)}
+        ${t.end >= todayS() ? pbox('메모', C.pink, `<textarea class="field sans" rows="3" data-k="note" placeholder="예약 번호 · 영업시간 · 꼭 먹을 것" maxlength="300">${esc(s.note)}</textarea>`) + (s.kind !== 'flight' ? `<button type="button" class="pl-mustbtn ${s.must ? 'on' : ''}" data-a="spotmust" data-id="${s.id}">${ic(s.must ? 'heartF' : 'heart')}<span>${s.must ? '꼭 갈 곳이에요' : '꼭 갈 곳으로 하트'}</span></button>` : '')
+          : pbox('한 줄 느낌', C.pink, `<textarea class="field" rows="2" data-k="note" placeholder="쓰고 싶을 때만" maxlength="300">${esc(s.note)}</textarea>`)}
         ${shown ? pbtn(`사진 보기 · 빼기 (${shown}장)`, 'photos', C.sea, 'spotphotos', `data-id="${s.id}"`) : ''}
         ${pbtn('사진 더하기', 'plus', C.mint, 'spotaddphotos', `data-id="${s.id}"`)}
         <button type="button" class="hand" style="${fz(20)};color:${C.clay};width:100%;height:44px" data-a="spotdel" data-id="${s.id}">이 일정 지우기</button>
@@ -1263,6 +1271,7 @@ function decoSheet(tab = 0) {
         ${handTitle('보기', C.yel, 28)}
         ${pbox('정리한 여행 보기', C.yel, choice([['이어쓰기', 'flow'], ['꼬리표', 'tags'], ['한 줄씩', 'rows']], ls.get('doneStyle', 'flow'), 'ds-done'), "홈 AI 도우미 카드 아래 '정리한 여행'을 어떻게 보일지 골라요. 구분(국내/해외 · 연도 · 함께 간 사람)은 홈에서 바꿔요.")}
         ${pbox('AI 도우미', C.pink, crow('사진으로 일정 쓰기', c1, 'aiConsent.photos') + crow('홈 AI 도우미 대화창', c2, 'aiConsent.chat') + `<a class="foot bb" style="color:${C.sea};text-decoration:none" href="../privacy.html" target="_blank" rel="noopener">개인정보 처리방침 보기 ›</a>`, '사진 정리와 대화창은 따로 동의해요. 끄면 다음에 쓸 때 다시 물어봐요. 사진 동의를 끄면 사진 정리는 AI 없이 OpenStreetMap 으로 해요.')}
+        ${settingsShareBox()}
         ${handTitle('이 브라우저에 저장', C.sea35, 28)}
         ${pbox('기록 보관', C.sea35, `<div class="row">${pbtn('내보내기', 'down', C.sea, 'ds-export')}${pbtn('불러오기', 'up', C.mint, 'ds-import')}</div><div class="cap mute storage-line">저장 공간 살펴보는 중…</div>`, '여행 · 계획 · 메모는 이 브라우저에만 저장돼요. 다른 기기로 옮기거나 브라우저 기록을 지우기 전에 내보내 두세요 (사진은 빠져요). 사파리는 오래 열지 않은 사이트의 저장을 지울 수 있어요.')}
         ${handTitle('도움말', C.yel, 28)}
@@ -1281,7 +1290,7 @@ function decoSheet(tab = 0) {
 function infoSheet(kind) {
   const how = kind === 'how';
   const lines = how ? [['photos', '사진 파일을 고르면 사진마다 찍은 시각 · 위치(사진 속 정보)를 읽어요. 그림은 이 브라우저 안에서만 풀어요'], ['home2', '사진을 아주 많이 고르면 여러 달 자주 찍은 곳을 \'사는 곳\'으로 보고, 80km 넘게 떨어진 날만 여행으로 봐요'], ['plane', '찍은 날이 이어지면(2일 넘게 비지 않으면) 한 여행으로 묶어요'], ['hand', '찾은 여행을 눌러 고르고(여러 개도 돼요) [AI 도우미에게 맡기기]를 누르면 그 사진으로 일정을 써요']]
-    : [['device', '사진 원본 파일은 내 기기에 그대로 있어요. 작게 줄인 사본만 이 브라우저에 담아요'], ['home2', '여행 간 날 묶기는 이 브라우저 안에서 계산해요'], ['map', '장소 · 도시 이름은 사진 위치(좌표)로 OpenStreetMap(Nominatim)에 물어봐요. 지도 그림도 OpenStreetMap 에서 받아요'], ['sparkles', "AI 도우미는 처음 쓸 때 동의를 받아요. 동의하면 사진 정리 때 머문 곳마다 작게 줄인 사진 한 장 · 근처 장소 이름 · 날짜와 시각을, 대화창에서는 질문과 여행 요약을 여행한편 서버(Cloudflare)를 거쳐 Anthropic 의 AI 'Claude'에 보내요. 일정 · 답을 쓰는 데만 쓰고 서버에 저장하지 않아요"], ['num', '하루 쓸 수 있는 횟수를 세려고 이 브라우저에서 만든 무작위 번호만 함께 보내요'], ['help', '☰ › 문의하기에 쓴 글은 만든 선생님이 답하려고 문의함 서버에 남아요. AI 가 먼저 답해요. 이름 · 연락처는 적지 말아 주세요']];
+    : [['device', '사진 원본 파일은 내 기기에 그대로 있어요. 작게 줄인 사본만 이 브라우저에 담아요'], ['home2', '여행 간 날 묶기는 이 브라우저 안에서 계산해요'], ['map', '장소 · 도시 이름은 사진 위치(좌표)로 OpenStreetMap(Nominatim)에 물어봐요. 지도 그림도 OpenStreetMap 에서 받아요'], ['sparkles', "AI 도우미는 처음 쓸 때 동의를 받아요. 동의하면 사진 정리 때 머문 곳마다 작게 줄인 사진 한 장 · 근처 장소 이름 · 날짜와 시각을, 대화창에서는 질문과 여행 요약을 여행한편 서버(Cloudflare)를 거쳐 Anthropic 의 AI 'Claude'에 보내요. 일정 · 답을 쓰는 데만 쓰고 서버에 저장하지 않아요"], ['num', '하루 쓸 수 있는 횟수를 세려고 이 브라우저에서 만든 무작위 번호만 함께 보내요'], ['people', '가족 · 친구와 같이 보기를 쓸 때만 구글로 로그인해요. 계정 이메일 · 이름과, 같이 보기로 고른 여행의 일정 · 메모 · 사진(긴 쪽 1600px)만 Firebase 서버에 두고 고른 사람만 봐요. 공유 그만하기 · 계정 지우기를 하면 지워요'], ['help', '☰ › 문의하기에 쓴 글은 만든 선생님이 답하려고 문의함 서버에 남아요. AI 가 먼저 답해요. 이름 · 연락처는 적지 말아 주세요']];
   const o = openSheet({
     title: how ? '여행 찾는 방법' : '사진 · 개인정보', tape: how ? C.yel : C.pink, showTitle: false, right: { t: '닫기', fn: () => o.close() },
     render: () => `<div class="stack">${handTitle(how ? '여행 찾는 방법' : '사진 · 개인정보', how ? C.yel : C.pink, 28)}
@@ -1327,6 +1336,378 @@ function helpSheet() {
   load();
 }
 
+// ═════════════════════ 가족 · 친구와 같이 보기 (2026-12-13) ═════════════════════
+// 로그인은 여기서만 (덮개 없이): 메뉴 › 로그인 · 내 가족 · 친구, 여행 메뉴 › 같이 볼 사람, 초대 링크(#/friend/코드)를 열 때
+// 사람 잇기: 초대 링크 → trip_links. 여행 공유: 고른 사람만 trip_shares/{sid} 의 viewers. 받는 쪽은 보기만 (share.js)
+const SHARE_SRC = /[?&]fake=/.test(location.search) ? './share-fake.js' : './share.js?v=20261213p';   // ?fake= 는 화면 점검용 가짜 서버 (저장소에는 없어요)
+const SH = { ready: false, user: null, name: '', email: '', links: null, shared: null, err: '', cache: {}, timer: 0, syncing: false };
+let SHM = null;
+function fb() {
+  if (!SHM) SHM = import(SHARE_SRC).then((m) => {
+    m.watch((u) => {
+      const was = SH.user && SH.user.uid;
+      SH.ready = true; SH.user = u || null; SH.name = u ? m.myName() : ''; SH.email = u ? (u.email || '') : '';
+      ls.set('trip.fb', u ? '1' : '');
+      if (!u) { SH.links = null; SH.shared = null; SH.cache = {}; }
+      else if (u.uid !== was) refreshShare();
+      render();
+    });
+    return m;
+  }).catch((e) => { SHM = null; throw e; });
+  return SHM;
+}
+const IN_APP = /KAKAOTALK|NAVER\(inapp|Instagram|FBAN|FBAV|Line\//i.test(navigator.userAgent);
+const REL = () => { try { return JSON.parse(ls.get('trip.share.rel', '{}')) || {}; } catch { return {}; } };   // 가족 / 친구 표시 (이 브라우저에만)
+const relOf = (uid) => REL()[uid] || 'family';
+const AVC = [C.clay, C.sea, C.pink, C.blue, C.olive, C.yel];
+const avc = (s) => AVC[[...String(s || '')].reduce((a, c) => a + c.charCodeAt(0), 0) % AVC.length];
+const av = (name, uid, size = 38) => `<span class="av" style="background:${avc(uid || name)};width:${size}px;height:${size}px;font-size:${Math.round(size * .5)}px">${esc([...String(name || '?')][0])}</span>`;
+const GLOGO = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="#4285F4" d="M23.5 12.3c0-.9-.1-1.6-.2-2.3H12v4.4h6.5a5.6 5.6 0 0 1-2.4 3.6v3h3.9c2.2-2.1 3.5-5.1 3.5-8.7Z"/><path fill="#34A853" d="M12 24c3.2 0 6-1.1 7.9-2.9l-3.9-3c-1 .7-2.4 1.2-4 1.2-3.1 0-5.7-2.1-6.6-4.9h-4v3.1A12 12 0 0 0 12 24Z"/><path fill="#FBBC05" d="M5.4 14.4a7.2 7.2 0 0 1 0-4.7V6.6h-4a12 12 0 0 0 0 10.8l4-3Z"/><path fill="#EA4335" d="M12 4.8c1.7 0 3.3.6 4.5 1.8l3.4-3.4A12 12 0 0 0 1.4 6.6l4 3.1C6.3 6.9 8.9 4.8 12 4.8Z"/></svg>';
+const ERR = {
+  denied: ['아직 문이 열리지 않았어요', '같이 보기 서버를 준비하고 있어요. 조금 뒤에 다시 해 주세요. 내 여행 기록은 이 브라우저에 그대로 있어요.'],
+  network: ['인터넷이 잠깐 끊겼어요', '연결을 확인하고 다시 눌러 주세요. 고친 것은 이 브라우저에 그대로 있어요.'],
+  login: ['로그인이 풀렸어요', '메뉴 › 로그인으로 다시 들어와 주세요.'],
+  quota: ['오늘은 서버가 바빠요', '잠시 뒤에 다시 해 주세요.'],
+  gone: ['이 여행을 더 볼 수 없어요', '보여 주던 분이 공유를 그만했거나, 같이 볼 사람에서 빠졌어요.'],
+  etc: ['잠깐 문제가 생겼어요', '잠시 뒤에 다시 해 주세요. 계속 안 되면 메뉴 › 문의하기로 알려 주세요.'],
+};
+const errBox = (k) => { const [t, m] = ERR[k] || ERR.etc; return `<div class="errbox" role="alert">${tape(C.pink, 70, 18, 'top:-9px;left:22px;transform:rotate(-5deg)')}<span class="eic">${ic(k === 'network' ? 'refresh' : k === 'denied' ? 'lock' : 'help')}</span><div class="grow"><b>${esc(t)}</b><p>${esc(m)}</p></div></div>`; };
+const spinBox = (t) => `<div class="loadbox"><span class="spin"></span><span>${esc(t)}</span></div>`;
+function loginBox(why) {
+  return `<div class="loginbox">${tape(C.yel, 76, 20, 'top:-10px;right:26px;transform:rotate(5deg)')}
+    <div class="row" style="gap:12px;align-items:flex-start"><span class="lic">${ic('people')}</span><div class="grow"><div class="hand" style="${fz(25)}">구글로 로그인</div><p class="sub" style="margin:4px 0 0">${esc(why)}</p></div></div>
+    ${IN_APP ? `<p class="sub" style="margin:0;color:${C.clay}">카카오톡 · 네이버 같은 앱 안에서는 구글이 로그인을 막아요. 화면 구석 메뉴에서 'Safari로 열기' 또는 '다른 브라우저로 열기'를 눌러 주세요.</p><button type="button" class="ghost" data-a="sh-copyurl">이 주소 복사하기</button>`
+      : `<button type="button" class="gbtn" data-a="sh-login">${GLOGO}<span>Google 계정으로 계속</span></button>`}
+    <p class="cap mute" style="margin:0">로그인하지 않아도 여행한편은 그대로 다 써요. 로그인하면 계정 이메일 · 이름만 서버에 두고, 내가 같이 보기로 고른 여행만 올라가요.</p></div>`;
+}
+async function login() {
+  if (IN_APP) { toast('Safari 나 크롬에서 열어 주세요'); return null; }
+  try { const m = await fb(); const u = await m.signIn(); if (u) toast(`${m.myName()}님, 반가워요`); return u; }
+  catch (e) { let k = 'etc'; try { k = (await fb()).why(e); } catch {} toast(ERR[k][0]); return null; }
+}
+async function logoutAsk() {
+  if (!(await ask({ q: '로그아웃할까요?', m: '이 브라우저의 여행 기록은 그대로예요. 같이 보는 여행은 다시 로그인하면 보여요.', ok: '로그아웃' }))) return;
+  try { const m = await fb(); await m.logOut(); toast('로그아웃했어요'); } catch {}
+}
+async function refreshShare() {
+  const m = await fb(); if (!m.user()) return;
+  try {
+    const [l, s] = await Promise.all([m.links(), m.sharedWithMe()]);
+    SH.links = l; SH.shared = s; SH.err = ''; s.forEach((d) => { SH.cache[d.sid] = d; });
+  } catch (e) { SH.err = m.why(e); SH.links = SH.links || []; SH.shared = SH.shared || []; }
+  render();
+  syncSoon(500);
+}
+// 설정 › 가족 · 친구와 같이 보기
+function settingsShareBox() {
+  const inner = !SH.user
+    ? `<div class="crow"><span style="font-size:22px;color:${C.mute}">${ic('user')}</span><div class="grow"><div class="hand" style="${fz(20)}">로그인 안 함</div><div class="cap mute">여행한편은 로그인 없이 다 써요</div></div><button type="button" class="lbtn" style="background:#fff;color:${C.sea};height:34px;${fz(18)}" data-a="sh-login">로그인</button></div>`
+    : `<div class="crow">${av(SH.name, SH.user.uid, 34)}<div class="grow"><div class="hand" style="${fz(20)}">${esc(SH.name)}</div><div class="cap mute ell">${esc(SH.email)} · 구글</div></div><button type="button" class="lbtn" style="background:#fff;color:${C.mute};height:34px;${fz(18)}" data-a="sh-logout">로그아웃</button></div>`;
+  return pbox('가족 · 친구와 같이 보기', C.mint2, `${inner}<button type="button" class="linkrow" style="height:44px;padding:0 4px" data-a="sh-people">${ic('people')}<span class="grow">내 가족 · 친구</span>${ic('chevR')}</button>`, '여행 일기 메뉴 › 같이 볼 사람에서 여행마다 고른 가족 · 친구만 그 여행을 봐요 (보기만).');
+}
+
+// ── 내 가족 · 친구 (초대 링크 · 이어진 사람 · 끊기 · 계정 지우기)
+function myInvite() { try { const v = JSON.parse(ls.get('trip.share.inv', 'null')); if (v && SH.user && v.uid === SH.user.uid && Date.now() - v.made < 6 * 86400000) return v; } catch {} return null; }
+function peopleSheet() {
+  fb().catch(() => {});
+  const st = { inv: myInvite(), busy: '', err: '' };
+  const o = openSheet({
+    title: '내 가족 · 친구', tape: C.mint2, showTitle: false, right: { t: '닫기', fn: () => o.close() }, sync: () => o.redraw(),
+    render: () => {
+      const head = `${handTitle('내 가족 · 친구', C.mint2, 30)}<p class="sub mute" style="margin:6px 0 0">한 번 이어 두면, 여행마다 같이 볼 사람을 골라요. 고르지 않은 여행은 가족이라도 보이지 않아요.</p>`;
+      if (!SH.ready) return `<div class="stack">${head}${spinBox('불러오는 중')}</div>`;
+      if (!SH.user) return `<div class="stack">${head}${howCard()}${loginBox('가족 · 친구를 잇고 여행을 같이 보려면 로그인이 필요해요.')}</div>`;
+      const L = SH.links, rel = REL();
+      const inv = st.inv ? `<div class="linkbox"><div class="cap mute">초대 링크</div><div class="url">${esc(inviteURL(st.inv.code))}</div></div>
+          <div class="row">${pbtn('링크 복사', 'link', C.sea, 'sh-invcopy')}${navigator.share ? pbtn('보내기', 'shareUp', C.clay, 'sh-invsend') : ''}</div>
+          <p class="cap mute" style="margin:0">${D.f(new Date(st.inv.made + 7 * 86400000), 'M월 d일')}까지 여러 명이 쓸 수 있어요. 받은 사람이 열고 로그인하면 이어져요.</p>`
+        : pbtn(st.busy === 'inv' ? '만드는 중…' : '초대 링크 만들기', 'link', C.sea, 'sh-invite');
+      return `<div class="stack">${head}
+        <div class="acct">${av(SH.name, SH.user.uid, 44)}<div class="grow"><div class="hand" style="${fz(23)}">${esc(SH.name)}</div><div class="cap mute ell">${esc(SH.email)} · 구글로 로그인</div></div><button type="button" class="lbtn" style="background:var(--bg);color:${C.mute};height:36px;${fz(18)}" data-a="sh-logout">${ic('logout')} 로그아웃</button></div>
+        ${pbox('가족 · 친구 초대', C.yel, inv, '카톡 · 문자로 링크를 보내요. 링크를 여는 사람은 웹판이나 아이폰 앱에서 구글로 로그인해요.')}
+        ${SH.err ? errBox(SH.err) : ''}${st.err ? errBox(st.err) : ''}
+        ${pbox(`이어진 사람${L && L.length ? ` ${L.length}명` : ''}`, C.pink, L == null ? spinBox('불러오는 중') : !L.length ? '<p class="sub mute" style="margin:0">아직 이어진 사람이 없어요. 위 초대 링크를 보내 보세요.</p>'
+          : L.map((p) => `<div class="person">${av(p.name, p.uid)}<div class="grow"><b class="hand" style="${fz(22)}">${esc(p.name)}</b><div class="cap mute">${p.made ? D.f(new Date(p.made), 'yyyy.M.d') + ' 이어짐' : ''}</div></div>
+            <div class="relsw" role="group" aria-label="${esc(p.name)} 표시">${[['family', '가족'], ['friend', '친구']].map(([v, n]) => `<button type="button" class="${(rel[p.uid] || 'family') === v ? 'on' : ''}" data-a="sh-rel" data-id="${esc(p.uid)}" data-v="${v}">${n}</button>`).join('')}</div>
+            <button type="button" class="xs" data-a="sh-unlink" data-id="${esc(p.id)}" data-v="${esc(p.name)}">끊기</button></div>`).join(''), "'가족 · 친구' 표시는 이 브라우저에만 저장돼요. 끊으면 서로 같이 보던 여행도 더는 고를 수 없어요.")}
+        <button type="button" class="cap" style="color:${C.clay};align-self:center;display:block;margin:10px auto 0;text-decoration:underline" data-a="sh-delacct">계정 지우기 (서버에 둔 것 모두 지우기)</button></div>`;
+    },
+  });
+  o.st = st;
+  o.invite = async () => {
+    if (st.busy) return; st.busy = 'inv'; st.err = ''; o.redraw();
+    try { const m = await fb(); const v = await m.createInvite(); st.inv = v; ls.set('trip.share.inv', JSON.stringify(v)); const all = (() => { try { return JSON.parse(ls.get('trip.share.invs', '[]')); } catch { return []; } })(); all.push(v.code); ls.set('trip.share.invs', JSON.stringify(all.slice(-30))); }
+    catch (e) { st.err = (await fb()).why(e); }
+    st.busy = ''; o.redraw();
+  };
+  return o;
+}
+const inviteURL = (code) => `https://moontr.site/trip/app/#/friend/${code}`;
+const howCard = () => `<div class="howcard">${[['link', '초대 링크 보내기', '가족 · 친구에게 한 번만'], ['people', '여행마다 고르기', '이 여행은 엄마 · 아빠만'], ['eye', '보기만 해요', '장소 · 메모 · 사진']].map(([i, t, s], n) => `<div style="transform:rotate(${[-1.5, 1, -.6][n]}deg)"><span class="icon-tile">${ic(i)}</span><b class="hand">${t}</b><span class="cap mute">${s}</span></div>`).join('')}</div>`;
+async function copyText(s, msg = '링크를 복사했어요') {
+  try { await navigator.clipboard.writeText(s); }
+  catch { const i = document.createElement('textarea'); i.value = s; document.body.appendChild(i); i.select(); try { document.execCommand('copy'); } catch {} i.remove(); }
+  toast(msg);
+}
+
+// ── 초대 받기 (#/friend/코드)
+function friendSheet(code) {
+  const st = { phase: 'idle', res: null, err: '' };
+  fb().catch(() => { st.err = 'network'; });
+  const run = async () => {
+    if (st.phase === 'busy' || st.res) return;
+    st.phase = 'busy'; o.redraw();
+    try { const m = await fb(); st.res = await m.acceptInvite(code); if (st.res.status === 'linked' || st.res.status === 'already') refreshShare(); }
+    catch (e) { st.err = (await fb().catch(() => ({ why: () => 'network' }))).why(e); }
+    st.phase = 'done'; o.redraw();
+  };
+  const o = openSheet({
+    title: '초대', tape: C.yel, showTitle: false, right: { t: '닫기', fn: () => o.close() },
+    sync: () => { o.redraw(); if (SH.user && st.phase === 'idle') run(); },
+    render: () => {
+      const r = st.res, name = r && r.name ? r.name : '';
+      const top = `<div class="invitecard">${tape(C.pink, 90, 22, 'top:-11px;left:50%;margin-left:-45px;transform:rotate(-4deg)')}<span class="env">${ic('people')}</span>
+        <div class="hand" style="${fz(30)}">${r && (r.status === 'linked' || r.status === 'already') ? `${esc(name)}님과 이어졌어요` : '여행한편 초대장'}</div>
+        <p class="sub" style="margin:6px 0 0">${r && r.status === 'linked' ? `이제 ${esc(name)}님이 여행을 골라 같이 보기로 하면 '여행' 탭에 떠요. 나도 내 여행을 골라 보여 줄 수 있어요.` : r && r.status === 'already' ? `이미 이어져 있었어요. ${esc(name)}님이 보여 주는 여행은 '여행' 탭에 있어요.` : '가족 · 친구가 여행한편에서 여행을 같이 보자고 초대했어요. 이어 두면 서로 고른 여행만 보기로 볼 수 있어요.'}</p></div>`;
+      let body = '';
+      if (st.err) body = errBox(st.err);
+      else if (!SH.ready) body = spinBox('불러오는 중');
+      else if (!SH.user) body = loginBox('초대를 받으려면 로그인이 필요해요. 로그인하면 바로 이어져요.');
+      else if (st.phase !== 'done') body = spinBox('초대를 확인하는 중');
+      else if (r.status === 'linked' || r.status === 'already') body = `${pbox('어떤 사이인가요?', C.yel, `<div class="relsw big">${[['family', '가족'], ['friend', '친구']].map(([v, n]) => `<button type="button" class="${relOf(r.other) === v ? 'on' : ''}" data-a="sh-rel" data-id="${esc(r.other)}" data-v="${v}">${n}</button>`).join('')}</div>`, '이 브라우저에만 저장되는 표시예요.')}
+          ${pbtn('같이 보는 여행 보러 가기', 'suitcase', C.sea, 'sh-gotrips')}`;
+      else body = errBox(r.status === 'mine' ? 'mine' : r.status === 'expired' ? 'expired' : 'nolink');
+      return `<div class="stack" style="max-width:520px;margin:0 auto">${top}${body}</div>`;
+    },
+  });
+  if (SH.user) run();
+  return o;
+}
+Object.assign(ERR, {
+  mine: ['내가 만든 초대 링크예요', '이 링크를 가족 · 친구에게 보내 주세요. 받은 사람이 열면 이어져요.'],
+  expired: ['기한이 지난 초대예요', '초대 링크는 7일 동안만 쓸 수 있어요. 보낸 분께 새 링크를 부탁해 주세요.'],
+  nolink: ['없는 초대 링크예요', '링크가 잘렸거나 보낸 분이 지웠어요. 주소를 다시 확인해 주세요.'],
+});
+
+// ── 같이 볼 사람 고르기 (여행 하나, 보내는 쪽)
+function shareData(t) {
+  const bad = new Set((t.share && t.share.bad) || []), all = [];
+  const ms = (v) => { const d = D.parse(v); return d ? d.getTime() : null; };
+  const spots = T.sorted(t).map((s) => {
+    const photos = Shots.shown(s, t).filter((id) => /^[A-Za-z0-9-]+$/.test(id) && !bad.has(id));   // 일기에 보이는 사진만 (숨긴 사진 · 겹친 사진 빼고)
+    all.push(...photos);
+    const ph = new Set(photos);
+    return { id: s.id, name: s.name || '', kind: s.kind, status: s.status, start: ms(s.start), end: ms(s.end), lat: s.lat ?? null, lon: s.lon ?? null, memo: s.note || '',
+      photos, favs: (s.favIDs || []).filter((x) => ph.has(x)), photoMemo: Object.fromEntries(Object.entries(s.photoMemo || {}).filter(([k, v]) => ph.has(k) && v)) };
+  });
+  const cv = coverId(t);
+  return { data: { title: T.title(t), country: t.country || '', city: t.city || '', start: t.start, end: t.end, summary: t.summary || '', mates: t.mates || '', cover: cv && all.includes(cv) ? cv : '', spots }, photos: [...new Set(all)] };
+}
+const fpOf = (data, viewers) => JSON.stringify([data, [...viewers].sort()]);
+// uids 가 비면 공유 그만하기. ui = { step(n, total), phase(t) }
+async function doShare(t, uids, ui = {}) {
+  const m = await fb(), u = m.user(); if (!u) throw Object.assign(new Error('login'), { code: 'need-login' });
+  const mine = t.share && t.share.uid === u.uid ? t.share : null;
+  if (!uids.length) {
+    if (mine) { ui.phase && ui.phase('stop'); await m.stopShare(mine.sid, mine.photos || []); }
+    delete t.share; save(); return;
+  }
+  const L = SH.links || [], names = {};
+  uids.forEach((x) => { const p = L.find((l) => l.uid === x); names[x] = p ? p.name : ((mine && mine.names && mine.names[x]) || '가족'); });
+  const sid = mine ? mine.sid : m.newSid();
+  if (!mine) t.share = { sid, uid: u.uid, viewers: [], names: {}, photos: [], bad: [], fp: '', at: 0 };
+  const { data, photos } = shareData(t);
+  data.viewers = uids; data.names = names;
+  const had = new Set(t.share.photos || []);
+  const upload = photos.filter((x) => !had.has(x)), remove = [...had].filter((x) => !photos.includes(x));
+  ui.phase && ui.phase(upload.length ? 'up' : 'doc');
+  let r;
+  try { r = await m.pushShare(sid, data, { upload, remove, blobOf: P.shareJpeg, onStep: ui.step }); }
+  catch (e) { if (!mine) delete t.share; save(); throw e; }
+  const ok = new Set([...[...had].filter((x) => photos.includes(x)), ...r.done]);
+  t.share = { sid, uid: u.uid, viewers: uids, names, photos: [...ok], bad: [...new Set([...(t.share.bad || []), ...r.fail])], at: Date.now(), fp: '' };
+  t.share.fp = fpOf(shareData(t).data, uids);
+  save();
+  return r;
+}
+// 바뀌면 잠시 뒤 다시 올리기
+function syncSoon(ms = 6000) {
+  clearTimeout(SH.timer);
+  SH.timer = setTimeout(async () => {
+    if (SH.syncing || !SH.user) return;
+    SH.syncing = true;
+    for (const t of S.trips.filter((x) => x.share && x.share.uid === SH.user.uid)) {
+      if (fpOf(shareData(t).data, t.share.viewers || []) === t.share.fp) continue;
+      try { await doShare(t, t.share.viewers || []); } catch (e) { SH.syncErr = true; }
+    }
+    SH.syncing = false;
+    const o = topSheet(); if (o && o.sync) o.sync();
+  }, ms);
+}
+function shareTag(t) {
+  if (!t.share || !(t.share.viewers || []).length) return '';
+  const n = Object.values(t.share.names || {});
+  return `<button type="button" class="sharetag" data-a="sharepick" data-id="${t.id}"><span class="avs">${(t.share.viewers || []).slice(0, 3).map((x) => av((t.share.names || {})[x], x, 26)).join('')}</span><span class="grow ell"><b class="hand" style="${fz(19)}">${esc(n.slice(0, 2).join(' · '))}${n.length > 2 ? ` 외 ${n.length - 2}명` : ''}</b> 님과 같이 보는 중</span>${ic('chevR')}</button>`;
+}
+function sharePickSheet(tid) {
+  fb().catch(() => {});
+  const t0 = getTrip(tid); if (!t0) return;
+  const cur = () => { const t = getTrip(tid); return t && t.share && SH.user && t.share.uid === SH.user.uid ? t.share : null; };
+  const st = { sel: new Set(cur() ? cur().viewers : []), init: !!cur(), phase: '', n: 0, total: 0, err: '', note: '' };
+  const o = openSheet({
+    title: '같이 볼 사람', tape: C.pink, showTitle: false, right: { t: '닫기', fn: () => o.close() },
+    sync: () => { if (!st.init && cur()) { st.sel = new Set(cur().viewers); st.init = true; } o.redraw(); },
+    render: () => {
+      const t = getTrip(tid); if (!t) return '';
+      const sh = cur();
+      const head = `${handTitle('같이 볼 사람', C.pink, 30)}<p class="sub mute" style="margin:6px 0 0">'${esc(T.title(t))}' 여행의 장소 · 메모 · 사진을 고른 가족 · 친구가 <b>보기만</b> 할 수 있어요. 숨긴 사진은 올리지 않아요.</p>`;
+      if (!SH.ready) return `<div class="stack">${head}${spinBox('불러오는 중')}</div>`;
+      if (!SH.user) return `<div class="stack">${head}${howCard()}${loginBox('여행을 같이 보려면 로그인이 필요해요.')}</div>`;
+      const L = SH.links, busy = !!st.phase;
+      const list = L == null ? spinBox('가족 · 친구를 불러오는 중') : !L.length
+        ? `<div class="emptyppl"><span class="icon-tile" style="width:44px;height:44px;font-size:22px">${ic('people')}</span><div class="grow"><b class="hand" style="${fz(22)}">아직 이어진 사람이 없어요</b><p class="cap mute" style="margin:2px 0 0">초대 링크를 먼저 보내 가족 · 친구를 이어 주세요.</p></div></div>${pbtn('가족 · 친구 초대하기', 'link', C.sea, 'sh-people')}`
+        : `${[['family', '가족'], ['friend', '친구']].map(([rv, rn]) => { const g = L.filter((p) => relOf(p.uid) === rv); return g.length ? `<div class="cap b mute" style="margin:2px 2px 0">${rn}</div>${g.map((p) => `<button type="button" class="prow ${st.sel.has(p.uid) ? 'on' : ''}" data-a="sh-pick" data-v="${esc(p.uid)}" ${busy ? 'disabled' : ''} aria-pressed="${st.sel.has(p.uid)}">${av(p.name, p.uid)}<b class="grow hand" style="${fz(22)}">${esc(p.name)}</b><span class="ck">${ic('check')}</span></button>`).join('')}` : ''; }).join('')}
+          <button type="button" class="dashbtn" data-a="sh-people">${ic('plus')} 다른 사람 이어 두기</button>`;
+      const prog = st.phase === 'up' ? `<div class="progcard">${tape(C.yel, 60, 16, 'top:-8px;right:20px;transform:rotate(4deg)')}<div class="row"><span class="spin" style="color:${C.sea}"></span><b class="hand grow" style="${fz(21)}">사진 올리는 중</b><span class="cap b">${st.n} / ${st.total}</span></div><div class="prog"><i style="width:${st.total ? Math.round(st.n / st.total * 100) : 0}%"></i></div><p class="cap mute" style="margin:0">창을 닫지 말고 잠시 기다려 주세요. 긴 쪽 1600px 로 줄여서 올려요.</p></div>`
+        : st.phase === 'doc' ? spinBox('여행을 올리는 중') : st.phase === 'stop' ? spinBox('공유를 거두는 중 (사진도 지워요)') : '';
+      const state = sh && !busy ? `<div class="sharestate"><span class="avs">${(sh.viewers || []).slice(0, 4).map((x) => av((sh.names || {})[x], x, 30)).join('')}</span><div class="grow"><b class="hand" style="${fz(21)}">${(sh.viewers || []).length}명이 같이 보고 있어요</b><div class="cap mute">마지막으로 올린 때 ${D.f(new Date(sh.at || Date.now()), 'M.d HH:mm')} · 고치면 잠시 뒤 저절로 다시 올려요${(sh.bad || []).length ? ` · 열 수 없는 사진 ${sh.bad.length}장은 빼고 올렸어요` : ''}</div></div></div>` : '';
+      return `<div class="stack">${head}${state}${st.note ? `<div class="okcard">${ic('check')}<span>${esc(st.note)}</span></div>` : ''}${prog}${st.err ? errBox(st.err) : ''}${SH.err && !st.err ? errBox(SH.err) : ''}
+        ${pbox('누구와 볼까요?', C.yel, list)}
+        ${sh && !busy ? `<button type="button" class="cap" style="color:${C.clay};display:block;margin:4px auto 0;text-decoration:underline" data-a="sh-stop">이 여행 공유 그만하기 (올린 사진도 지워요)</button>` : ''}</div>`;
+    },
+    foot: () => {
+      if (!SH.user || !SH.links || !SH.links.length) return '';
+      const sh = cur(), same = sh && sh.viewers.length === st.sel.size && sh.viewers.every((x) => st.sel.has(x));
+      const label = st.phase ? '올리는 중…' : st.sel.size ? (sh ? (same ? '지금 그대로 다시 올리기' : `${st.sel.size}명으로 바꾸기`) : `${st.sel.size}명과 같이 보기`) : sh ? '아무도 안 보게 하기 (공유 그만)' : '같이 볼 사람을 골라 주세요';
+      return `<button type="button" class="pbtn" style="--c:${st.sel.size ? C.sea : sh ? C.clay : C.rule}" data-a="sh-save" ${st.phase || (!st.sel.size && !sh) ? 'disabled' : ''}>${ic(st.sel.size ? 'people' : 'x')}<span>${esc(label)}</span></button>`;
+    },
+  });
+  o.st = st; o.tid = tid;
+  o.go = async (uids) => {
+    const t = getTrip(tid); if (!t || st.phase) return;
+    if (!uids.length && cur() && !(await ask({ q: '공유를 그만할까요?', m: '같이 보던 가족 · 친구가 더는 이 여행을 볼 수 없고, 서버에 올린 사진도 지워요. 내 여행 기록은 그대로예요.', ok: '공유 그만하기', danger: true }))) return;
+    st.err = ''; st.note = ''; st.locked = true; o.locked = true;
+    try {
+      const r = await doShare(t, uids, { phase: (p) => { st.phase = p; o.redraw(); }, step: (n, total) => { st.n = n; st.total = total; o.redraw(); } });
+      st.note = uids.length ? `${uids.length}명이 이 여행을 볼 수 있어요${r && r.fail.length ? ` (열 수 없는 사진 ${r.fail.length}장은 빼고)` : ''}` : '공유를 그만했어요. 올린 사진도 지웠어요';
+      st.sel = new Set(uids);
+    } catch (e) { st.err = (await fb()).why(e); }
+    st.phase = ''; o.locked = false; o.redraw(); render();
+  };
+  return o;
+}
+
+// ── 같이 보는 여행 (받는 쪽, 보기만)
+function sharedBlock() {
+  if (!SH.user) return `<button type="button" class="sharedhint" data-a="sh-people">${ic('people')}<span class="grow"><b class="hand" style="${fz(20)}">가족 · 친구가 보여 주는 여행</b><span class="cap mute">로그인하면 같이 보는 여행이 여기에 떠요</span></span>${ic('chevR')}</button>`;
+  const L = SH.shared;
+  return `<div class="stack s10" style="margin-top:14px">${label2('가족 · 친구가 같이 보는 여행', C.mint2)}
+    ${SH.err ? errBox(SH.err) : L == null ? spinBox('불러오는 중') : !L.length ? '<p class="foot mute" style="margin:0">아직 없어요. 이어진 가족 · 친구가 여행을 골라 보여 주면 여기에 떠요. 메뉴 › 내 가족 · 친구에서 초대 링크를 보낼 수 있어요.</p>'
+      : `<div class="tickets">${L.map(sharedTicket).join('')}</div>`}</div>`;
+}
+const sdate = (s) => D.parse(s) || D.today();
+function sharedTicket(d) {
+  const ph = (d.spots || []).flatMap((s) => s.photos || []);
+  const first = d.cover ? [d.cover, ...ph.filter((x) => x !== d.cover)] : ph;
+  const a = sdate(d.start), b = sdate(d.end);
+  return `<button type="button" class="ticket shared" data-a="openshared" data-id="${esc(d.sid)}">
+    <div class="tail" style="--c:${C.sea}"><b>${a.getMonth() + 1}월</b><span>${D.nights(a, b)}</span></div>
+    <div class="body"><div class="row" style="gap:6px"><span class="nm grow">${esc(d.title || '이름 없는 여행')}</span><span class="from">${av(d.ownerName, d.owner, 20)}${esc(d.ownerName || '')}</span></div>
+    <div class="meta">${esc([`${D.ymd(a)} ~ ${D.md(b)}`, d.country, `${(d.spots || []).length}곳`, ph.length ? `사진 ${ph.length}장` : ''].filter(Boolean).join(' · '))}</div>
+    ${first.length ? `<div class="ph">${first.slice(0, 4).map((x) => `<img data-sp="${esc(d.sid)}/${esc(x)}" alt="">`).join('')}</div>` : ''}</div></button>`;
+}
+const SD = { sid: '', day: 0, loading: '', err: '' };
+async function loadShared(sid) {
+  if (SD.loading === sid) return;
+  SD.loading = sid; SD.err = '';
+  try { const m = await fb(); await m.ready; if (!m.user()) { SD.loading = ''; render(); return; } const d = await m.getShare(sid); if (d) SH.cache[sid] = d; else SD.err = 'gone'; }
+  catch (e) { try { SD.err = (await fb()).why(e); } catch { SD.err = 'network'; } if (SD.err === 'denied') SD.err = 'gone'; }
+  SD.loading = ''; render();
+}
+const spMs = (v) => (v == null ? null : new Date(v));
+function vShared(sid) {
+  const d = SH.cache[sid];
+  const nav = (title) => `<div class="navbar"><button type="button" class="round" data-a="back" aria-label="뒤로">${ic('chevL')}</button><div class="ttl">${esc(title)}</div>${d ? `<button type="button" class="round" data-a="sharedmenu" data-id="${esc(sid)}" aria-label="같이 보는 여행 메뉴">${ic('dots')}</button>` : '<span style="width:40px"></span>'}</div>`;
+  if (!d) {
+    if (!SD.err && SD.loading !== sid && (!SH.ready || SH.user)) setTimeout(() => loadShared(sid));
+    return `${nav('같이 보는 여행')}<div class="stack">${SD.err ? errBox(SD.err) : SH.ready && !SH.user ? loginBox('가족 · 친구가 보여 주는 여행을 보려면 로그인이 필요해요.') : spinBox('여행을 불러오는 중')}</div>`;
+  }
+  if (SD.sid !== sid) { SD.sid = sid; SD.day = 0; }
+  const a = sdate(d.start), b = sdate(d.end), n = Math.max(1, D.days(a, b) + 1);
+  if (SD.day >= n) SD.day = 0;
+  const spots = [...(d.spots || [])].sort((x, y) => (x.start ?? 9e15) - (y.start ?? 9e15));
+  const dayStr = D.str(D.add(a, SD.day));
+  const list = spots.filter((s) => s.start != null && D.str(spMs(s.start)) === dayStr);
+  const loose = spots.filter((s) => s.start == null);
+  const outside = spots.filter((s) => s.start != null && (D.str(spMs(s.start)) < d.start || D.str(spMs(s.start)) > d.end));
+  const allPh = spots.flatMap((s) => s.photos || []), cv = d.cover || allPh[0];
+  const sameDay = d.start === d.end, sameMonth = String(d.start).slice(0, 7) === String(d.end).slice(0, 7);
+  const line = [`${D.ymd(a)} ~ ${D.md(b)}`, D.nights(a, b), allPh.length ? `사진 ${allPh.length}장` : ''].filter(Boolean).join(' · ');
+  const entry = (s) => {
+    const ph = s.photos || [], st = spMs(s.start), fav = new Set(s.favs || []);
+    const kl = [KINDS[s.kind] || '', STATUS[s.status] && s.status !== 'visited' ? STATUS[s.status] : '', ph.length ? `사진 ${ph.length}장` : ''].filter(Boolean).join(' · ');
+    return `<div class="entry ro"><span class="tm">${st ? D.hm(st) : ''}</span><div class="bd"><div class="nm"><b>${esc(s.name)}</b><span>${esc(kl)}</span></div>
+      ${ph.length ? `<div class="pics">${ph.slice(0, 4).map((x, i) => `<button type="button" class="pbt" data-a="sv-photo" data-id="${esc(s.id)}" data-v="${i}" aria-label="사진 크게 보기">${fav.has(x) ? `<span class="fv">${ic('starF')}</span>` : ''}<img data-sp="${esc(sid)}/${esc(x)}" alt=""></button>`).join('')}${ph.length > 4 ? `<button type="button" class="more" data-a="sv-photo" data-id="${esc(s.id)}" data-v="4">+${ph.length - 4}</button>` : ''}</div>` : ''}
+      ${s.memo ? `<div class="memo">${esc(s.memo)}</div>` : ''}</div></div>`;
+  };
+  const row = (s) => { const st = spMs(s.start); return `<div class="spotrow ro"><span class="tm">${st ? D.hm(st) : '-'}</span><span class="ki" style="color:${s.kind === 'food' || s.kind === 'cafe' ? C.clay : C.sea}">${ic(KIND_IC[s.kind] || 'pin')}</span><div class="grow"><b>${esc(s.name)}</b><div class="k">${esc([KINDS[s.kind], STATUS[s.status]].filter(Boolean).join(' · '))}</div>${s.memo ? `<div class="sub">${esc(s.memo)}</div>` : ''}</div></div>`; };
+  return `${nav(d.title || '같이 보는 여행')}
+  <div class="stack">
+    <div class="rohead">${av(d.ownerName, d.owner, 30)}<span class="grow"><b class="hand" style="${fz(20)}">${esc(d.ownerName || '가족')}</b>님이 같이 보여 주는 여행이에요</span><span class="robadge">${ic('eye')} 보기만</span></div>
+    <div class="cover ro">
+      <div class="ph">${cv ? `<img data-sp="${esc(sid)}/${esc(cv)}" alt="">` : ''}</div>
+      <div class="plate"><b>${esc(d.title || '이름 없는 여행')}</b><span>${esc(line)}</span></div>
+      <div class="dstamp" aria-hidden="true"><span class="a">TRIP</span><span class="b" style="${sameDay ? fz(20) : ''}">${D.f(a, 'M.d')}</span>${sameDay ? '' : `<span class="c">~ ${D.f(b, sameMonth ? 'd' : 'M.d')}</span>`}<span class="a">${D.f(a, 'yyyy')}</span></div></div>
+    ${d.mates ? `<div class="row" style="gap:8px">${label2('함께 간 사람', C.pink)}<span class="matechip">${esc(d.mates)}</span></div>` : ''}
+    ${d.summary ? `<div class="ainote">${tape(C.mint2, 46, 18, 'right:18px;top:-9px;transform:rotate(4deg)')}<div class="k">AI 도우미 한 줄</div><div class="t">${esc(d.summary)}</div></div>` : ''}
+    <div>
+      <div class="daytabs ${n <= 4 ? 'wide' : ''}" role="tablist">${Array.from({ length: n }, (_, i) => `<button type="button" role="tab" aria-selected="${SD.day === i}" class="${SD.day === i ? 'on' : ''}" style="--c:${DCOL[i % 5]}" data-a="sv-day" data-v="${i}"><b>${i + 1}일</b><span>${D.f(D.add(a, i), 'M.d E')}</span></button>`).join('')}</div>
+      <div class="lined">${!list.length ? '<p class="sub mute" style="margin:6px 0">이 날은 비어 있어요.</p>' : ''}${list.map(entry).join('')}</div>
+    </div>
+    ${loose.length ? `<div class="stack s10" style="padding-top:4px">${label2('날짜 없는 곳')}${loose.map(row).join('')}</div>` : ''}
+    ${outside.length ? `<div class="stack s10" style="padding-top:4px">${label2('여행 날짜 밖 일정')}${outside.map(row).join('')}</div>` : ''}
+    <p class="cap mute" style="text-align:center;margin-top:18px">${esc(d.ownerName || '보여 주는 분')}님이 고치면 여기에도 바뀌어요${d.updated ? ` · ${D.f(new Date(d.updated), 'M.d HH:mm')} 기준` : ''}</p>
+  </div>`;
+}
+// 같이 보는 여행 사진 크게 보기 (★ · 메모는 보기만)
+function sharedViewer(sid, spotId, page) {
+  const d = SH.cache[sid]; const s = d && (d.spots || []).find((x) => x.id === spotId); if (!s) return;
+  const ids = s.photos || []; let p = Math.min(page, ids.length - 1);
+  const el = document.createElement('div');
+  el.className = 'viewer'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', '사진 크게 보기');
+  document.body.appendChild(el);
+  const draw = () => {
+    const id = ids[p], memo = (s.photoMemo || {})[id], fav = (s.favs || []).includes(id);
+    el.innerHTML = `<div class="vtop"><b class="sub grow">${esc(s.name)} · ${p + 1} / ${ids.length}</b><button type="button" class="xbtn" data-v="x" aria-label="닫기">${ic('x')}</button></div>
+      <div class="vimg"><img data-sp="${esc(sid)}/${esc(id)}" alt="">${p > 0 ? `<button type="button" class="nav l" data-v="prev" aria-label="앞 사진">${ic('chevL')}</button>` : ''}${p < ids.length - 1 ? `<button type="button" class="nav r" data-v="next" aria-label="다음 사진">${ic('chevR')}</button>` : ''}</div>
+      ${memo || fav ? `<div class="vbot"><div class="romemo">${fav ? `<span style="color:${C.yel}">${ic('starF')}</span>` : ''}${memo ? `<span>${esc(memo)}</span>` : '<span class="cap">즐겨찾기한 사진</span>'}</div></div>` : ''}`;
+    hydrate(el);
+  };
+  const move = (k) => { const n = p + k; if (n < 0 || n >= ids.length) return; p = n; draw(); };
+  const close = () => { el.remove(); removeEventListener('keydown', key); };
+  const key = (e) => { if (e.key === 'ArrowLeft') move(-1); else if (e.key === 'ArrowRight') move(1); else if (e.key === 'Escape') close(); };
+  addEventListener('keydown', key);
+  el.addEventListener('click', (e) => { const b = e.target.closest('[data-v]'); if (!b) return; const v = b.dataset.v; if (v === 'x') close(); else if (v === 'prev') move(-1); else if (v === 'next') move(1); });
+  let sx = null;
+  el.addEventListener('pointerdown', (e) => { if (e.target.closest('.vimg')) sx = e.clientX; });
+  el.addEventListener('pointerup', (e) => { if (sx == null) return; const dx = e.clientX - sx; sx = null; if (Math.abs(dx) > 50) move(dx < 0 ? 1 : -1); });
+  draw();
+  $('.xbtn', el)?.focus();
+}
+// 계정 지우기
+async function deleteAccountFlow() {
+  if (!(await ask({ q: '계정을 지울까요?', m: '내가 같이 보기로 올린 여행 · 사진, 이어진 가족 · 친구, 초대 링크를 서버에서 모두 지우고 로그인 계정도 지워요. 이 브라우저의 여행 기록은 그대로예요. 되돌릴 수 없어요.', ok: '계정 지우기', danger: true }))) return;
+  try {
+    const m = await fb();
+    let codes = []; try { codes = JSON.parse(ls.get('trip.share.invs', '[]')); } catch {}
+    toast('서버에 둔 것을 지우는 중이에요');
+    await m.deleteAccount(codes, (t) => toast(t));
+    S.trips.forEach((t) => { delete t.share; }); save();
+    ['trip.share.inv', 'trip.share.invs', 'trip.share.rel', 'trip.fb'].forEach(ls.del);
+    toast('계정과 서버에 둔 것을 모두 지웠어요');
+  } catch (e) { let k = 'etc'; try { k = (await fb()).why(e); } catch {} toast(ERR[k][0]); }
+}
+
 // ═════════════════════ 누르기 ═════════════════════
 const A = {
   tab: (el) => { const v = el.dataset.v; if (route().p !== v) go('#/' + v); else scrollTo({ top: 0, behavior: 'smooth' }); },
@@ -1337,7 +1718,9 @@ const A = {
   mainmenu: (el) => openMenu(el, [
     { t: '여행 넣기', icon: 'plus', fn: addSheet }, { t: '내 홈 꾸미기', icon: 'brush', fn: () => decoSheet(0) }, { t: '설정', icon: 'gear', fn: () => decoSheet(1) }, '-',
     { t: '사용 설명서', icon: 'book', fn: guideSheet }, { t: '사진에서 여행 찾는 방법', icon: 'photos', fn: () => infoSheet('how') },
-    { t: '사진 · 개인정보 안내 · AI 동의', icon: 'lock', fn: () => infoSheet('privacy') }, { t: '문의하기', icon: 'help', fn: helpSheet },
+    { t: '사진 · 개인정보 안내 · AI 동의', icon: 'lock', fn: () => infoSheet('privacy') }, { t: '문의하기', icon: 'help', fn: helpSheet }, '-',
+    { t: '내 가족 · 친구', icon: 'people', fn: peopleSheet },
+    SH.user ? { t: `로그아웃 · ${SH.name || '구글 계정'}`, icon: 'logout', small: true, fn: logoutAsk } : { t: '로그인 (같이 보기용)', icon: 'user', small: true, fn: () => login() },
   ]),
   // 대화
   chathide: () => { Chat.hidden = !Chat.hidden; if (Chat.hidden) Chat.open = false; render(); },
@@ -1383,7 +1766,8 @@ const A = {
     ...(t.end < todayS() ? [{ t: '표지 사진 고르기', icon: 'photo', fn: () => coverSheet(t.id) }] : []),
     { t: '이 날에 한 곳 더하기', icon: 'plus', fn: () => addSpot(t.id) },
     { t: TD.map ? '지도 숨기기' : '그날 지도 보기', icon: 'map', fn: () => { TD.map = !TD.map; render(); } }, '-',
-    { t: '이 여행 지우기', icon: 'trash', fn: async () => { if (await ask({ q: `'${T.title(t)}' 여행을 지울까요?`, m: '이 여행의 일정 · 메모 · ♡ 와 이 브라우저에 담은 사진 사본이 모두 지워지고 되돌릴 수 없어요. 원본 사진 파일은 그대로예요.', ok: '여행 지우기', danger: true })) { S.trips = S.trips.filter((x) => x.id !== t.id); save(); gcPhotos(); location.hash = '#/trips'; } } },
+    { t: t.share ? `같이 볼 사람 (${(t.share.viewers || []).length}명)` : '가족 · 친구와 같이 보기', icon: 'people', fn: () => sharePickSheet(t.id) }, '-',
+    { t: '이 여행 지우기', icon: 'trash', fn: async () => { if (await ask({ q: `'${T.title(t)}' 여행을 지울까요?`, m: `이 여행의 일정 · 메모 · ♡ 와 이 브라우저에 담은 사진 사본이 모두 지워지고 되돌릴 수 없어요. 원본 사진 파일은 그대로예요.${t.share ? ' 가족 · 친구와 같이 보던 것도 거둬요.' : ''}`, ok: '여행 지우기', danger: true })) { if (t.share) { try { const m = await fb(); if (m.user() && m.user().uid === t.share.uid) await m.stopShare(t.share.sid, t.share.photos || []); } catch {} } S.trips = S.trips.filter((x) => x.id !== t.id); save(); gcPhotos(); location.hash = '#/trips'; } } },
   ]); },
   day: (el) => { TD.day = +el.dataset.v; render(); },
   addspot: (el) => addSpot(el.dataset.id),
@@ -1473,7 +1857,402 @@ const A = {
   guide: () => guideSheet(),
   info: (el) => infoSheet(el.dataset.v),
   'help-send': () => topSheet().send(),
+  // 가족 · 친구와 같이 보기
+  'sh-login': () => login(),
+  'sh-logout': () => logoutAsk(),
+  'sh-people': () => peopleSheet(),
+  'sh-invite': () => { const o = topSheet(); o && o.invite && o.invite(); },
+  'sh-invcopy': () => { const o = topSheet(); if (o && o.st && o.st.inv) copyText(inviteURL(o.st.inv.code), '초대 링크를 복사했어요. 카톡 · 문자에 붙여 넣어 보내요'); },
+  'sh-invsend': async () => { const o = topSheet(); if (!o || !o.st || !o.st.inv) return; const url = inviteURL(o.st.inv.code); try { await navigator.share({ title: '여행한편 초대', text: `${SH.name || '가족'}님이 여행한편에서 여행을 같이 보자고 초대했어요`, url }); } catch (e) { if (!e || e.name !== 'AbortError') copyText(url); } },
+  'sh-rel': (el) => { const r = REL(); r[el.dataset.id] = el.dataset.v; ls.set('trip.share.rel', JSON.stringify(r)); topSheet()?.redraw(); },
+  'sh-unlink': async (el) => {
+    if (!(await ask({ q: `${el.dataset.v}님과 연결을 끊을까요?`, m: '서로 이어진 사람 목록에서 빠져요. 이미 같이 보던 여행은 그 여행의 \'같이 볼 사람\'에서 따로 빼 주세요.', ok: '끊기', danger: true }))) return;
+    try { const m = await fb(); await m.unlink(el.dataset.id); SH.links = (SH.links || []).filter((x) => x.id !== el.dataset.id); toast('연결을 끊었어요'); } catch (e) { toast(ERR[(await fb()).why(e)][0]); }
+    topSheet()?.redraw();
+  },
+  'sh-delacct': () => deleteAccountFlow(),
+  'sh-copyurl': () => copyText(location.href, '주소를 복사했어요. Safari 나 크롬 주소 칸에 붙여 넣어 주세요'),
+  'sh-gotrips': () => { closeSheet(topSheet()); go('#/trips'); },
+  sharepick: (el) => sharePickSheet(el.dataset.id),
+  'sh-pick': (el) => { const o = topSheet(), v = el.dataset.v; o.st.sel.has(v) ? o.st.sel.delete(v) : o.st.sel.add(v); o.redraw(); },
+  'sh-save': () => { const o = topSheet(); o.go([...o.st.sel]); },
+  'sh-stop': () => { const o = topSheet(); o.go([]); },
+  openshared: (el) => { SD.err = ''; go('#/shared/' + encodeURIComponent(el.dataset.id)); },
+  sharedmenu: (el) => { const sid = el.dataset.id, d = SH.cache[sid]; openMenu(el, [
+    { t: '새로 고침', icon: 'refresh', fn: async () => { delete SH.cache[sid]; render(); await loadShared(sid); } },
+    { t: '이 여행 그만 보기', icon: 'eyeOff', fn: async () => {
+      if (!(await ask({ q: '이 여행을 그만 볼까요?', m: `'${d ? d.title : ''}' 여행이 내 목록에서 빠져요. ${d ? d.ownerName : ''}님이 다시 고르면 또 볼 수 있어요.`, ok: '그만 보기', danger: true }))) return;
+      try { const m = await fb(); await m.leaveShare(sid); delete SH.cache[sid]; SH.shared = (SH.shared || []).filter((x) => x.sid !== sid); toast('이 여행을 목록에서 뺐어요'); location.hash = '#/trips'; } catch (e) { toast(ERR[(await fb()).why(e)][0]); }
+    } },
+  ]); },
+  'sv-day': (el) => { SD.day = +el.dataset.v; render(); },
+  'sv-photo': (el) => sharedViewer(SD.sid, el.dataset.id, +el.dataset.v),
 };
+// ═════════════════════ 갈 여행 계획 (2026-12-13 문쌤: 후쿠오카 3박 4일 계획, 앱 PlanTrip.swift 와 같이) ═════════════════════
+// 탑승권의 '항공편 없음' → 항공편 넣기 · '숙소 아직' → 숙소 넣기(1박 · 2박 … 한 번에)
+// [일정 더하기] [가고 싶은 곳] [메모], 일정 · 가고 싶은 곳마다 ♡ 꼭 갈 곳(must), 꾹 눌러 끌어 순서 바꾸기(order), 시각 미정(noTime)
+const plOrd = (a, b) => ((a.order || 0) - (b.order || 0)) || ((a.start || '9999') < (b.start || '9999') ? -1 : (a.start || '9999') > (b.start || '9999') ? 1 : 0);
+const PL = {
+  day: (t, i) => T.day(t, i).filter((s) => s.kind !== 'stay').sort(plOrd),
+  undated: (t) => T.loose(t).filter((s) => s.status === 'fixed' || s.status === 'maybe' || s.kind === 'flight' || s.kind === 'stay').sort(plOrd),
+  wants: (t) => { const u = new Set(PL.undated(t).map((s) => s.id)); return T.loose(t).filter((s) => !u.has(s.id)).sort(plOrd); },
+  stays: (t) => t.spots.filter((s) => s.kind === 'stay' && s.start).sort((a, b) => a.start < b.start ? -1 : 1),
+  flights: (t) => T.sorted(t).filter((s) => s.kind === 'flight' && s.start),
+  out: (t) => { const f = PL.flights(t); return f.find((s) => s.start.slice(0, 10) === t.start) || f[0] || T.flight(t); },
+  back: (t) => { const f = PL.flights(t), o = PL.out(t); return (t.end !== t.start && f.slice().reverse().find((s) => s !== o && s.start.slice(0, 10) === t.end)) || f.find((s) => s !== o) || null; },
+  must: (t) => t.spots.filter((s) => s.must).length,
+  nights: (s) => Math.max(1, D.days(D.parse(s.start), D.parse(s.end || s.start))),
+  // 그날 밤 묵는 숙소 [숙소, 몇 박째, 모두]
+  night: (t, i) => { const d = D.str(D.add(T.s(t), i)); return PL.stays(t).filter((s) => { const a = s.start.slice(0, 10), b = (s.end || s.start).slice(0, 10); return d >= a && (d < b || (a === b && d === a)); }).map((s) => [s, D.days(D.parse(s.start), D.parse(d)) + 1, PL.nights(s)]); },
+  checkout: (t, i) => { const d = D.str(D.add(T.s(t), i)); return PL.stays(t).filter((s) => s.end && s.end.slice(0, 10) === d && s.start.slice(0, 10) < d); },
+  renum: (list) => list.forEach((s, i) => { s.order = i + 1; }),
+  place: (s, list) => { const l = list.filter((x) => x !== s); let at = l.length; if (!s.noTime && s.start) { const i = l.findIndex((x) => !x.noTime && x.start && x.start > s.start); if (i >= 0) at = i; } l.splice(at, 0, s); PL.renum(l); },
+};
+const hm2 = (s) => (s && s.start && !s.noTime ? D.hm(D.parse(s.start)) : '');
+
+function planTrip(t) {
+  const n = T.dayCount(t); if (TD.day >= n) TD.day = 0;
+  const list = PL.day(t, TD.day), und = PL.undated(t), ws = PL.wants(t);
+  const ins = PL.night(t, TD.day), outs = PL.checkout(t, TD.day);
+  // 막연한 계획에서 넘어온 '메모' 일정 → 여행 메모로 (예전 방식)
+  const old = !t.memo && T.loose(t).find((s) => s.name === '메모' && s.kind === 'etc' && !s.photoIDs.length);
+  if (old) { t.memo = old.note; t.spots = t.spots.filter((x) => x !== old); save(); }
+  const card = (s, act = 'editspot') => `<div class="pl-card ${s.must ? 'must' : ''}" data-drag="${s.id}" data-a="${act}" data-id="${s.id}" role="button" tabindex="0" aria-label="${esc(s.name)} 고치기">
+    <span class="grip" aria-hidden="true"></span><span class="tm">${hm2(s)}</span><span class="ki" style="color:${s.kind === 'food' || s.kind === 'cafe' ? C.clay : C.sea}">${ic(KIND_IC[s.kind] || 'pin')}</span>
+    <div class="grow"><b>${esc(s.name)}</b><div class="k">${esc([KINDS[s.kind], s.kind === 'flight' && s.code ? s.code : '', s.must ? '꼭 갈 곳' : ''].filter(Boolean).join(' · '))}</div>${s.note ? `<div class="memo">${esc(s.note)}</div>` : ''}</div>
+    ${s.kind !== 'flight' ? `<button type="button" class="heart ${s.must ? 'on' : ''}" data-a="pl-must" data-id="${s.id}" aria-label="${s.must ? '꼭 갈 곳 빼기' : '꼭 갈 곳으로'}">${ic(s.must ? 'heartF' : 'heart')}</button>` : ''}</div>`;
+  const want = (s) => `<div class="pl-want ${s.must ? 'must' : ''}" data-drag="${s.id}" data-a="editspot" data-id="${s.id}" role="button" tabindex="0" aria-label="${esc(s.name)} 고치기">
+    <span class="grip" aria-hidden="true"></span><span class="ki" style="color:${s.kind === 'food' || s.kind === 'cafe' ? C.clay : C.sea}">${ic(KIND_IC[s.kind] || 'pin')}</span>
+    <div class="grow"><b class="hand">${esc(s.name)}</b>${s.note ? `<div class="k">${esc(s.note)}</div>` : ''}</div>
+    <button type="button" class="todate" data-a="pl-todate" data-id="${s.id}">${ic('calendar')}<span>일정에</span></button>
+    <button type="button" class="heart ${s.must ? 'on' : ''}" data-a="pl-must" data-id="${s.id}" data-top="1" aria-label="${s.must ? '꼭 갈 곳 빼기' : '꼭 갈 곳으로'}">${ic(s.must ? 'heartF' : 'heart')}</button></div>`;
+  return `<div class="navbar"><button type="button" class="round" data-a="back" aria-label="뒤로">${ic('chevL')}</button><div class="ttl">${esc(T.title(t))}</div><button type="button" class="round" data-a="tripmenu" data-id="${t.id}" aria-label="여행 메뉴">${ic('dots')}</button></div>
+  <div class="stack plan-trip">
+    ${boardingPass(t, false)}
+    <div class="pl-tools">
+      <button type="button" style="--c:${C.clay};--r:-1.2deg" data-a="pl-add" data-id="${t.id}">${ic('calendar')}<span>일정 더하기</span></button>
+      <button type="button" style="--c:${C.pink};--r:.8deg" data-a="pl-wishgo">${ic('heart')}<span>가고 싶은 곳</span></button>
+      <button type="button" class="ink" style="--c:${C.yel};--r:-.6deg" data-a="pl-memo" data-id="${t.id}">${ic('pencil')}<span>${t.memo ? '메모 고치기' : '메모'}</span></button>
+    </div>
+    ${shareTag(t)}
+    ${t.summary ? `<div class="ainote">${tape(C.mint2, 46, 18, 'right:18px;top:-9px;transform:rotate(4deg)')}<div class="k">AI 도우미 한 줄</div><div class="t">${esc(t.summary)}</div></div>` : ''}
+    ${t.memo ? `<button type="button" class="pl-memo" data-a="pl-memo" data-id="${t.id}">${tape(C.pink, 54, 18, 'left:50%;margin-left:-27px;top:-9px;transform:rotate(-5deg)')}<span class="k">여행 메모</span><span class="t">${esc(t.memo)}</span></button>` : ''}
+    <div>
+      <div class="daytabs ${n <= 4 ? 'wide' : ''}" role="tablist">${Array.from({ length: n }, (_, i) => `<button type="button" role="tab" aria-selected="${TD.day === i}" class="${TD.day === i ? 'on' : ''}" style="--c:${DCOL[i % 5]}" data-a="day" data-v="${i}"><b>${i + 1}일</b><span>${D.f(D.add(T.s(t), i), 'M.d E')}</span></button>`).join('')}</div>
+      <div class="pl-day">
+        ${outs.map((s) => `<button type="button" class="pl-stay out" data-a="pl-stay" data-id="${t.id}">${ic('bed')}<span>${D.hm(D.parse(s.end))} 체크아웃 · ${esc(s.name)}</span>${ic('chevR')}</button>`).join('')}
+        ${ins.map(([s, k, all]) => `<button type="button" class="pl-stay" data-a="pl-stay" data-id="${t.id}">${ic('bed')}<span>오늘 밤 숙소 · ${esc(s.name)}${all > 1 ? `  (${all}박 중 ${k}박째)` : ''}</span>${ic('chevR')}</button>`).join('')}
+        ${!list.length && !ins.length && !outs.length ? '<p class="sub mute" style="margin:4px 0">이 날은 아직 비어 있어요.</p>' : ''}
+        <div class="pl-list" data-list="day">${list.map(card).join('')}</div>
+        <button type="button" class="pl-dash" data-a="pl-add" data-id="${t.id}">${ic('plus')} ${TD.day + 1}일째에 일정 더하기</button>
+        ${list.length > 1 ? '<p class="cap2 mute" style="margin:0">꾹 눌러 위아래로 끌면 순서가 바뀌어요.</p>' : ''}
+      </div>
+    </div>
+    ${und.length ? `<div class="stack s10">${label2('날짜 미정 일정 (눌러서 날짜를 정해요)', C.mint2)}<div class="pl-list" data-list="und">${und.map((s) => card(s, 'pl-todate')).join('')}</div></div>` : ''}
+    <div class="stack s10" id="pl-wish">${label2('가고 싶은 곳 (♡ 꼭 갈 곳은 위로)', C.pink)}
+      <div class="addidea pl-wishin"><input placeholder="가고 싶은 곳 이름 (예: 이치란 본점)" data-in="plwish" data-enter="pl-wishadd" data-id="${t.id}" aria-label="가고 싶은 곳" maxlength="60"><button type="button" data-a="pl-wishadd" data-id="${t.id}" disabled>적기</button></div>
+      ${ws.length ? `<div class="pl-list" data-list="want">${ws.map(want).join('')}</div><p class="cap2 mute" style="margin:0">꾹 눌러 끌면 순서 바꾸기 · '일정에'를 누르면 날짜를 정해요.</p>` : '<p class="foot mute" style="margin:0">생각나는 곳을 이름만 빨리 적어 두세요. 엔터를 누르면 이어서 하나 더 적어요.</p>'}
+    </div>
+    ${T.outside(t).length ? `<div class="stack s10">${label2('여행 날짜 밖 일정 (눌러서 날짜를 고쳐요)')}${T.outside(t).map((s) => spotRow(t, s)).join('')}</div>` : ''}
+  </div>`;
+}
+
+// 창 위 손글씨 제목
+const plHead = (t, color) => `<div style="padding:2px 4px 2px">${handTitle(t, color, 30)}</div>`;
+const tm = (s) => (s ? s.slice(11, 16) : '');
+const withTime = (day, hhmm) => `${day}T${hhmm || '12:00'}`;
+
+// ✈︎ 항공편 넣기 (가는 편 · 오는 편)
+function flightSheet(tid) {
+  const t = getTrip(tid); if (!t) return;
+  const o0 = PL.out(t), b0 = PL.back(t), two = t.start !== t.end;
+  const leg = (s, h) => ({ code: s ? s.code : '', from: s ? s.from : '', to: s ? s.to : '', dep: s && s.start ? tm(s.start) : `${pad(h)}:00`, arr: s && s.end ? tm(s.end) : `${pad(h + 1)}:30`, id: s ? s.id : '', del: false, touched: false });
+  const st = { go: leg(o0, 9), bk: leg(b0 && b0 !== o0 ? b0 : null, 18) };
+  const m = {};   // data-k 는 평평한 이름: go_code · bk_dep …
+  ['go', 'bk'].forEach((k) => ['code', 'from', 'to', 'dep', 'arr'].forEach((f) => Object.defineProperty(m, `${k}_${f}`, { get: () => st[k][f], set: (v) => { st[k][f] = v; if (f === 'dep' || f === 'arr') st[k].touched = true; }, enumerable: true })));
+  const box = (k, title, day, color) => {
+    const l = st[k], over = l.arr && l.dep && l.arr < l.dep;
+    return `<div style="opacity:${l.del ? .45 : 1}">${pbox(`${title} · ${D.f(D.parse(day), 'M.d E')}`, color, `
+      <input class="field sans up" data-k="${k}_code" value="${esc(l.code)}" placeholder="편명 (예: KE787)" autocapitalize="characters" maxlength="10">
+      <div class="row pl-times"><label class="pl-time"><span>출발 시각</span><input type="time" data-k="${k}_dep" value="${l.dep}"></label><span class="mute">${ic('plane')}</span><label class="pl-time"><span>도착 시각 ${over ? `<b style="color:${C.clay}">+1일</b>` : ''}</span><input type="time" data-k="${k}_arr" value="${l.arr}"></label></div>
+      <div class="row"><input class="field sans up" data-k="${k}_from" value="${esc(l.from)}" placeholder="출발 공항 (${k === 'go' ? 'ICN' : st.go.to || 'FUK'})" maxlength="8"><input class="field sans up" data-k="${k}_to" value="${esc(l.to)}" placeholder="도착 공항 (${k === 'go' ? 'FUK' : st.go.from || 'ICN'})" maxlength="8"></div>
+      <div class="cap2 mute">공항은 몰라도 괜찮아요.</div>
+      ${l.id ? `<button type="button" class="hand" style="${fz(18)};color:${C.clay};align-self:flex-start" data-a="fl-del" data-v="${k}">${l.del ? '지우지 않기' : '이 편 지우기'}</button>` : ''}`)}</div>`;
+  };
+  const apply = (k, day, name, dfFrom, dfTo) => {
+    const l = st[k];
+    if (l.del) { if (l.id) t.spots = t.spots.filter((x) => x.id !== l.id); return; }
+    if (!(l.touched || l.id || l.code.trim() || l.from.trim() || l.to.trim())) return;
+    let s = l.id && t.spots.find((x) => x.id === l.id);
+    if (!s) { s = newSpot({ kind: 'flight', status: 'fixed' }); t.spots.push(s); }
+    s.code = l.code.trim().toUpperCase(); s.from = (l.from.trim() || dfFrom).toUpperCase(); s.to = (l.to.trim() || dfTo).toUpperCase();
+    s.start = withTime(day, l.dep || '09:00');
+    s.end = l.arr && l.arr < (l.dep || '') ? withTime(D.str(D.add(D.parse(day), 1)), l.arr) : withTime(day, l.arr || l.dep);
+    s.noTime = false;
+    s.name = s.from && s.to ? `${name} ${s.from} → ${s.to}` : name;
+    PL.place(s, PL.day(t, D.days(T.s(t), D.parse(day))));
+  };
+  const o = openSheet({
+    title: '항공편', tape: C.mint2, showTitle: false, left: null,
+    right: { t: '저장', strong: true, fn: () => o.save() },
+    model: () => m,
+    render: () => `<div class="stack">${plHead('항공편', C.mint2)}
+      <p class="foot mute" style="margin:0">편명과 시각만 넣으면 돼요. 날짜는 가는 날 · 오는 날에 맞춰 일정에 들어가요.</p>
+      ${box('go', '가는 편', t.start, C.yel)}${two ? box('bk', '오는 편', t.end, C.pink) : ''}
+      ${pbtn('저장하기', 'plane', C.sea, 'fl-save')}</div>`,
+    onInput: (k) => { if (/_(dep|arr)$/.test(k)) o.redraw(); },
+  });
+  o.st = st;
+  o.save = () => { apply('go', t.start, '가는 편', '', ''); if (two) apply('bk', t.end, '오는 편', st.go.to.trim(), st.go.from.trim()); save(); o.close(); toast('항공편을 넣었어요'); };
+}
+
+// 🛏 숙소 넣기 (이름 · 체크인 · 1박 2박 …, 나눠 묵기도)
+function staySheet(tid) {
+  const t = getTrip(tid); if (!t) return;
+  const tripN = Math.max(1, D.days(T.s(t), T.e(t)));
+  const st = { edit: '', name: '', ci: t.start, n: 1 };
+  const maxN = () => Math.max(1, D.days(D.parse(st.ci), T.e(t)));
+  const reset = () => {
+    st.edit = ''; st.name = '';
+    const free = Array.from({ length: tripN }, (_, i) => i).filter((i) => !PL.night(t, i).length);
+    const first = free.length ? free[0] : 0; let n = 1; while (free.includes(first + n)) n++;
+    st.ci = D.str(D.add(T.s(t), first)); st.n = Math.min(n, maxN());
+  };
+  reset();
+  const o = openSheet({
+    title: '숙소', tape: C.mint2, showTitle: false, left: null,
+    right: { t: '다 했어요', strong: true, fn: () => o.close() },
+    model: () => st,
+    render: () => {
+      const stays = PL.stays(t), lastIn = D.str(D.add(T.s(t), Math.max(0, tripN - 1)));
+      const free = Array.from({ length: tripN }, (_, i) => i).filter((i) => !PL.night(t, i).some(([s]) => s.id !== st.edit)).length;
+      const co = D.add(D.parse(st.ci), st.n);
+      return `<div class="stack">${plHead('숙소', C.mint2)}
+        ${stays.length ? pbox('넣은 숙소', C.sea35, stays.map((s) => `<div class="pl-stayrow ${st.edit === s.id ? 'on' : ''}"><button type="button" class="grow" data-a="st-edit" data-v="${s.id}">${ic('bed')}<span><b class="hand">${esc(s.name)}</b><small>${D.f(D.parse(s.start), 'M.d E')} ~ ${D.f(D.parse(s.end || s.start), 'M.d E')} · ${PL.nights(s)}박</small></span></button><button type="button" class="del" data-a="st-del" data-v="${s.id}" aria-label="${esc(s.name)} 지우기">${ic('trash')}</button></div>`).join(''), '누르면 고치고, 휴지통으로 지워요.') : ''}
+        ${pbox(st.edit ? '숙소 고치기' : stays.length ? '숙소 하나 더' : '어디서 묵어요?', C.yel, `
+          <input class="field" data-k="name" value="${esc(st.name)}" placeholder="숙소 이름 (예: 호텔 닛코 후쿠오카)" maxlength="60">
+          <div class="row"><label class="datetile"><div class="l">체크인</div><div class="d hand">${D.f(D.parse(st.ci), 'M.d')}</div><div class="cap2 mute">${D.days(T.s(t), D.parse(st.ci)) + 1}일째 · ${D.f(D.parse(st.ci), 'E')}</div><input type="date" value="${st.ci}" min="${t.start}" max="${lastIn}" data-k="ci" aria-label="체크인 날"></label>
+          <span class="mute">${ic('arrowR')}</span><div class="datetile" style="cursor:default"><div class="l">체크아웃</div><div class="d hand" style="color:${C.sea}">${D.f(co, 'M.d')}</div><div class="cap2 mute">${D.f(co, 'E')}</div></div></div>
+          <div class="hand" style="${fz(18)}">며칠 묵어요?</div>
+          <div class="pl-nights">${Array.from({ length: maxN() }, (_, i) => `<button type="button" class="${st.n === i + 1 ? 'on' : ''}" data-a="st-n" data-v="${i + 1}">${i + 1}박</button>`).join('')}</div>
+          ${pbtn(st.edit ? '고친 대로 저장' : `${st.n}박 숙소 넣기`, 'bed', C.sea, 'st-save')}
+          ${st.edit ? `<button type="button" class="hand" style="${fz(18)};color:${C.sea};align-self:center" data-a="st-new">새 숙소 넣기로</button>` : ''}`, "체크인 날과 몇 박인지만 고르면 그 밤마다 일정에 '숙소'로 보여요. 두 번 넣지 않아도 돼요.")}
+        <p class="foot b" style="margin:0;color:${free ? C.mute : C.sea}">${free ? `숙소가 없는 밤이 ${free}박 남았어요. 숙소를 나눠 묵으면 하나 더 넣어요.` : '모든 밤의 숙소가 정해졌어요.'}</p></div>`;
+    },
+    onInput: (k) => { if (k === 'ci') { st.n = Math.min(st.n, maxN()); o.redraw(); } },
+  });
+  o.st = st; o.reset = reset; o.trip = t;
+}
+
+// 📝 여행 메모
+function memoSheet(tid) {
+  const t = getTrip(tid); if (!t) return;
+  if (t.memo == null) t.memo = '';
+  const o = openSheet({
+    title: '여행 메모', tape: C.yel, showTitle: false, left: null,
+    right: { t: '다 했어요', strong: true, fn: () => o.close() },
+    model: () => t,
+    render: () => `<div class="stack">${plHead('여행 메모', C.yel)}
+      ${pbox('적어 둘 것', C.pink, `<textarea class="field" rows="7" data-k="memo" placeholder="예: 엔화 3만 엔 환전&#10;포켓 와이파이 공항에서 받기&#10;이치란 본점은 줄이 길어요" maxlength="2000">${esc(t.memo)}</textarea>`, '준비물 · 예약 번호 · 환전 · 같이 갈 사람에게 할 말. 일정마다 메모는 그 일정을 눌러 적어요.')}
+      ${pbtn('다 적었어요', 'check', C.sea, 'pl-close')}</div>`,
+    mount: (el, first) => { if (first && !t.memo) setTimeout(() => { const x = $('textarea', el); if (x) x.focus(); }, 300); },
+  });
+}
+
+// ＋ 일정 더하기 (날짜 고르기 + 날짜 미정) · 가고 싶은 곳 → 일정으로
+const PA_KINDS = ['sight', 'food', 'cafe', 'shop', 'move', 'etc'];
+function planAddSheet(tid, day, fromId) {
+  const t = getTrip(tid); if (!t) return;
+  const from = fromId ? t.spots.find((x) => x.id === fromId) : null;
+  const st = { name: '', kind: 'sight', day: Math.min(Math.max(0, day || 0), T.dayCount(t) - 1), hasTime: false, time: '10:00', note: '', must: false, added: 0 };
+  if (from) {
+    Object.assign(st, { name: from.name, note: from.note || '', must: !!from.must });
+    if (from.kind !== 'flight' && from.kind !== 'stay') st.kind = from.kind;
+    if (from.start) { st.day = Math.max(0, Math.min(T.dayCount(t) - 1, D.days(T.s(t), D.parse(from.start)))); st.hasTime = !from.noTime; st.time = tm(from.start); }
+  }
+  const o = openSheet({
+    title: from ? '일정에 넣기' : '일정 더하기', tape: C.yel, showTitle: false, left: null,
+    right: { t: '넣기', strong: true, fn: () => o.save(true) },
+    model: () => st,
+    render: () => `<div class="stack">${plHead(from ? '일정에 넣기' : '일정 더하기', C.yel)}
+      ${pbox('어디 · 무엇', C.yel, `<input class="field" data-k="name" data-enter="pa-enter" value="${esc(st.name)}" placeholder="예: 다자이후 텐만구" maxlength="60">
+        <div class="kinds">${PA_KINDS.map((k) => `<button type="button" class="${st.kind === k ? 'on' : ''}" data-a="pa-kind" data-v="${k}">${ic(KIND_IC[k])}<span>${KINDS[k]}</span></button>`).join('')}</div>`)}
+      ${pbox('언제', C.mint2, `<div class="pl-days">${Array.from({ length: T.dayCount(t) }, (_, i) => `<button type="button" class="${st.day === i ? 'on' : ''}" style="--c:${DCOL[i % 5]}" data-a="pa-day" data-v="${i}"><b>${i + 1}일</b><span>${D.f(D.add(T.s(t), i), 'M.d E')}</span></button>`).join('')}<button type="button" class="none ${st.day == null ? 'on' : ''}" data-a="pa-day" data-v="x"><b>날짜</b><span>미정</span></button></div>
+        ${st.day != null ? `<label class="toggle"><input type="checkbox" data-a="pa-time" ${st.hasTime ? 'checked' : ''}><span class="hand" style="${fz(19)}">시각 정하기</span></label>${st.hasTime ? `<label class="pl-time" style="max-width:180px"><span>몇 시에</span><input type="time" data-k="time" value="${st.time}"></label>` : ''}` : ''}`, st.day == null ? '날짜 미정 일정으로 모아 두었다가, 정해지면 눌러서 날짜를 넣어요.' : '')}
+      ${pbox('메모', C.pink, `<textarea class="field sans" rows="2" data-k="note" placeholder="예약 번호 · 영업시간 · 꼭 먹을 것" maxlength="300">${esc(st.note)}</textarea>`)}
+      <button type="button" class="pl-mustbtn ${st.must ? 'on' : ''}" data-a="pa-must">${ic(st.must ? 'heartF' : 'heart')}<span>${st.must ? '꼭 갈 곳이에요' : '꼭 갈 곳으로 하트'}</span></button>
+      ${pbtn(from ? '이대로 넣기' : '일정에 넣기', 'check', C.clay, 'pa-save')}
+      ${from ? '' : `<button type="button" class="hand" style="${fz(19)};color:${C.sea};height:40px" data-a="pa-more">${st.added ? `넣고 하나 더 (지금까지 ${st.added}개)` : '넣고 하나 더'}</button>`}</div>`,
+    mount: (el, first) => { if (first && !from) setTimeout(() => { const x = $('input[data-k="name"]', el); if (x) x.focus(); }, 300); },
+  });
+  o.st = st;
+  o.save = (close) => {
+    const name = st.name.trim(); if (!name) { toast('어디인지 이름을 적어 주세요'); const x = $('input[data-k="name"]', o.el); if (x) x.focus(); return; }
+    let s = from;
+    if (!s) { s = newSpot({ kind: st.kind, status: 'fixed' }); t.spots.push(s); }
+    s.name = name; if (s.kind !== 'flight' && s.kind !== 'stay') s.kind = st.kind;
+    s.note = st.note; s.must = st.must;
+    if (['seen', 'want', 'visited'].includes(s.status)) s.status = 'fixed';
+    if (st.day != null) {
+      const d = D.str(D.add(T.s(t), st.day));
+      s.noTime = !st.hasTime; s.start = withTime(d, st.hasTime ? st.time : '12:00');
+      if (!from || !s.end || s.end < s.start) s.end = s.start;
+      PL.place(s, PL.day(t, st.day));
+      TD.day = st.day;
+    } else {
+      s.start = null; s.end = null; s.noTime = false;
+      s.order = Math.max(0, ...PL.undated(t).filter((x) => x !== s).map((x) => x.order || 0)) + 1;
+    }
+    save();
+    if (close) { o.close(); return; }
+    st.added++; st.name = ''; st.note = ''; st.must = false; st.kind = 'sight';
+    if (st.hasTime) { const [h, mm] = st.time.split(':').map(Number); st.time = `${pad(Math.min(23, h + 2))}:${pad(mm)}`; }
+    o.redraw(); render(); setTimeout(() => { const x = $('input[data-k="name"]', o.el); if (x) x.focus(); }, 30);
+  };
+}
+
+// 꾹 눌러 끌어 순서 바꾸기 (.pl-list 안 [data-drag])
+const DRAG = { el: null, list: null, timer: 0, y0: 0, x0: 0, on: false, moved: false };
+document.addEventListener('pointerdown', (e) => {
+  const el = e.target.closest && e.target.closest('.pl-list [data-drag]');
+  if (!el || e.target.closest('.heart,.todate') || e.button > 0) return;
+  DRAG.el = el; DRAG.list = el.parentElement; DRAG.y0 = e.clientY; DRAG.x0 = e.clientX; DRAG.on = false; DRAG.moved = false;
+  clearTimeout(DRAG.timer);
+  DRAG.timer = setTimeout(() => { if (!DRAG.el) return; DRAG.on = true; DRAG.el.classList.add('lift'); DRAG.list.classList.add('dragging'); if (navigator.vibrate) navigator.vibrate(10); }, e.pointerType === 'mouse' ? 250 : 380);
+});
+document.addEventListener('pointermove', (e) => {
+  if (!DRAG.el) return;
+  if (!DRAG.on) { if (Math.abs(e.clientY - DRAG.y0) > 8 || Math.abs(e.clientX - DRAG.x0) > 8) { clearTimeout(DRAG.timer); DRAG.el = null; } return; }
+  e.preventDefault();
+  const sibs = [...DRAG.list.querySelectorAll(':scope > [data-drag]')].filter((x) => x !== DRAG.el);
+  const after = sibs.find((x) => { const r = x.getBoundingClientRect(); return e.clientY < r.top + r.height / 2; });
+  if (after !== DRAG.el.nextElementSibling) { DRAG.list.insertBefore(DRAG.el, after || null); DRAG.moved = true; }
+});
+document.addEventListener('touchmove', (e) => { if (DRAG.on) e.preventDefault(); }, { passive: false });
+const dragEnd = () => {
+  clearTimeout(DRAG.timer);
+  if (DRAG.el && DRAG.on) {
+    const ids = [...DRAG.list.querySelectorAll(':scope > [data-drag]')].map((x) => x.dataset.drag);
+    const t = getTrip(route().id);
+    if (t && DRAG.moved) { ids.forEach((id, i) => { const s = t.spots.find((x) => x.id === id); if (s) s.order = i + 1; }); save(); }
+    DRAG.el.classList.remove('lift'); DRAG.list.classList.remove('dragging');
+    DRAG.skip = Date.now();   // 끌고 난 뒤 눌림으로 일정 창이 뜨지 않게
+    setTimeout(render, 0);
+  }
+  DRAG.el = null; DRAG.on = false;
+};
+document.addEventListener('pointerup', dragEnd);
+document.addEventListener('pointercancel', dragEnd);
+document.addEventListener('click', (e) => { if (DRAG.skip && Date.now() - DRAG.skip < 400 && e.target.closest && e.target.closest('.pl-list')) { e.stopPropagation(); e.preventDefault(); } }, true);
+document.addEventListener('contextmenu', (e) => { if (e.target.closest && e.target.closest('.pl-list [data-drag]')) e.preventDefault(); });
+document.addEventListener('input', (e) => {
+  const el = e.target;
+  if (el.dataset && el.dataset.in === 'plwish') { const b = el.parentElement.querySelector('button'); if (b) b.disabled = !el.value.trim(); }
+});
+
+// ── 계획 탭 (2026-12-13 문쌤: "계획이 디자인이 별론데" → 탑승권 표 · 빈 표 · 색 메모지)
+const NT = { open: false };
+const IW = { open: false };
+const PCOL = [C.mint, C.clay, C.blue, C.pink, C.olive];
+function planPass(t, i) {
+  const f = PL.out(t), n = D.days(new Date(), T.s(t)), c = PCOL[i % PCOL.length], mc = PL.must(t), ns = PL.stays(t).length, nf = PL.flights(t).length;
+  const chip = (txt, icon, on) => `<span class="ch ${on ? 'on' : ''}">${ic(icon)}${esc(txt)}</span>`;
+  return `<button type="button" class="ppass" style="--c:${c};--r:${i % 2 ? .7 : -.8}deg" data-a="opentrip" data-id="${t.id}">
+    ${tape(C.yel, 56, 18, 'left:18px;top:-9px;transform:rotate(-8deg)')}
+    <span class="stamp" style="color:${c}"><b>${n > 0 ? `D-${n}` : '오늘'}</b><small>${D.f(T.s(t), 'M.d')}</small></span>
+    <span class="nm">${esc(T.title(t))}</span><span class="dt">${D.f(T.s(t), 'yyyy.M.d E')} ~ ${D.f(T.e(t), 'M.d E')} · ${T.nights(t)}</span>
+    <span class="route"><span><b>${esc(f && f.from ? f.from : '출발')}</b><small>${f && f.start ? `${D.md(D.parse(f.start))} ${D.hm(D.parse(f.start))}` : D.md(T.s(t))}</small></span><span class="dash">${ic('plane')}</span><span style="text-align:right"><b>${esc(f && f.to ? f.to : t.city || '도착')}</b><small>${D.md(T.e(t))}</small></span></span>
+    <span class="cut"></span>
+    <span class="chips">${chip(mc ? `꼭 갈 곳 ${mc}` : '꼭 갈 곳 아직', mc ? 'heartF' : 'heart', mc)}${chip(ns ? `숙소 ${ns}곳` : '숙소 아직', 'bed', ns)}${chip(nf ? `항공편 ${nf}` : '항공편 아직', 'plane', nf)}</span>
+  </button>`;
+}
+function newTicket(first) {
+  const o = OT.plan;
+  if (!NT.open) return `<button type="button" class="nticket ${first ? 'first' : ''}" data-a="nt-open"><span class="plus">${ic('plus')}</span><span class="grow"><b class="hand">갈 여행 만들기</b><small>${first ? '아직 정한 여행이 없어요. 이름과 날짜만 넣으면 표가 생겨요.' : '이름과 날짜만 넣으면 표가 한 장 더 생겨요.'}</small></span></button>`;
+  return `<section class="nticket open" data-ot="plan">
+    <div class="row"><b class="hand grow" style="${fz(24)}">새 여행 표</b><button type="button" class="round sm" data-a="nt-close" aria-label="접기">${ic('x')}</button></div>
+    <input class="name" placeholder="어디로 가요? (예: 후쿠오카)" value="${esc(o.name)}" data-in="otname" data-enter="nt-enter" aria-label="여행 이름" maxlength="40">
+    <div class="row">${dateTile('가는 날', o.a, 'ot-a-plan', todayS(), '')}<span class="mute">${ic('plane')}</span>${dateTile('오는 날', o.b, 'ot-b-plan', o.a, '')}</div>
+    <div class="hand" style="${fz(18)};color:${C.sea};text-align:center">${D.nights(D.parse(o.a), D.parse(o.b))}</div>
+    <button type="button" class="pbtn go" style="--c:${C.sea}" data-a="otgo" data-v="plan" ${o.name.trim() ? '' : 'disabled'}>${ic('plane')}<span>여행 표 만들기</span></button>
+  </section>`;
+}
+const NCOL = [C.yel, C.mint2, C.pink, '#CFE3F7', '#FFE0C2'];
+const NTAPE = [C.pink, C.yel, C.mint2, 'rgba(240,128,90,.6)'];
+function vPlan() {
+  const plans = [...S.plans].sort((a, b) => b.made - a.made);
+  const up = tripsAsc().filter((t) => t.end >= todayS());
+  let sub = plans.length ? `가고 싶은 곳 ${plans.length}곳을 적어 두었어요` : '가고 싶은 곳을 적고, 날짜가 정해지면 여행으로';
+  if (up.length) { const t = up[0], n = D.days(new Date(), T.s(t)); sub = n > 0 ? `${t.title || '다음 여행'}까지 D-${n}` : `${t.title || '여행'} 여행 중`; }
+  const note = (p, n) => { const w = wishList(p); return `<button type="button" class="pnote" style="background:${NCOL[n % NCOL.length]};--r:${n % 2 ? -1.6 : 1.4}deg" data-a="editplan" data-id="${p.id}">${tape(NTAPE[n % NTAPE.length], 50, 16, `left:50%;margin-left:-25px;top:-8px;transform:rotate(${n % 2 ? -6 : 5}deg)`)}<span class="t">${esc(p.title)}</span>${p.when ? `<span class="w">${esc(p.when)}</span>` : ''}${w.slice(0, 3).map((x) => `<span class="l">· ${esc(x)}</span>`).join('')}${w.length > 3 ? `<span class="cap2 mute">외 ${w.length - 3}개</span>` : ''}</button>`; };
+  const add = IW.open
+    ? `<div class="pnote add open">${tape(C.mint2, 48, 16, 'left:50%;margin-left:-24px;top:-8px;transform:rotate(-6deg)')}<textarea rows="2" placeholder="어디 가고 싶어요?" data-in="idea" data-enter="addidea" aria-label="가고 싶은 곳" maxlength="60">${esc(newIdea)}</textarea><span class="row"><button type="button" class="hand mute" data-a="iw-close">그만</button><span class="grow"></span><button type="button" class="stick" data-a="addidea" ${newIdea.trim() ? '' : 'disabled'}>붙이기</button></span></div>`
+    : `<button type="button" class="pnote add" data-a="iw-open" aria-label="가고 싶은 곳 적기">${tape(C.mint2, 48, 16, 'left:50%;margin-left:-24px;top:-8px;transform:rotate(-6deg)')}${ic('plus')}<b class="hand">적기</b><small>가고 싶은 곳</small></button>`;
+  return `<header class="pl-head">${handTitle('계획', C.yel, 34)}<div class="hand mute" style="${fz(18)}">${esc(sub)}</div></header>
+  <div class="stack s14">
+    ${label2('날짜 정한 여행', C.mint2)}
+    <div class="ppasses">${up.map(planPass).join('')}${newTicket(!up.length)}</div>
+    <div style="padding-top:14px">${label2('언젠가 가고 싶은 곳 (날짜 없이)')}</div>
+    <div class="pnotes">${add}${plans.map((p, n) => note(p, n + 1)).join('')}${!plans.length ? `<div class="pnote ghost" aria-hidden="true"><span class="t">아이슬란드 오로라</span><span class="w">내년 겨울</span><span class="l">· 블루라군 온천</span><span class="l">· 렌터카로 링로드</span><em>예시</em></div>` : ''}</div>
+    ${!plans.length ? '<p class="foot mute" style="margin:0">생각나는 대로 적어 두었다가, 언제쯤 · 하고 싶은 것을 더하고, 날짜가 정해지면 여행으로 바꿔요.</p>' : ''}
+  </div>`;
+}
+const focusSoon = (sel) => setTimeout(() => { const x = $(sel); if (x) { x.focus(); if (x.setSelectionRange) x.setSelectionRange(x.value.length, x.value.length); } }, 30);
+
+Object.assign(A, {
+  // 계획 탭
+  'nt-open': () => { NT.open = true; render(); focusSoon('.nticket input.name'); },
+  'nt-close': () => { NT.open = false; render(); },
+  'nt-enter': (el) => { el.blur(); },
+  'iw-open': () => { IW.open = true; render(); focusSoon('.pnote.add textarea'); },
+  'iw-close': () => { IW.open = false; newIdea = ''; render(); },
+  addidea: () => { const t = newIdea.trim(); if (!t) return; S.plans.push({ id: uid(), title: t, when: '', note: '', wishes: '', made: Date.now() }); newIdea = ''; save(); render(); if (IW.open) focusSoon('.pnote.add textarea'); },
+  // 갈 여행 계획 화면
+  'pl-flight': (el) => flightSheet(el.dataset.id),
+  'pl-stay': (el) => staySheet(el.dataset.id),
+  'pl-memo': (el) => memoSheet(el.dataset.id),
+  'pl-add': (el) => planAddSheet(el.dataset.id, TD.day),
+  'pl-todate': (el) => { const t = getTrip(route().id); if (t) planAddSheet(t.id, TD.day, el.dataset.id); },
+  'pl-wishgo': () => { const w = $('#pl-wish'); if (w) w.scrollIntoView({ behavior: 'smooth', block: 'start' }); setTimeout(() => { const x = $('#pl-wish input'); if (x) x.focus({ preventScroll: true }); }, 350); },
+  'pl-wishadd': (el) => {
+    const t = getTrip(el.dataset.id), inp = $('#pl-wish input'); if (!t || !inp) return;
+    const n = inp.value.trim(); if (!n) return;
+    t.spots.push(newSpot({ name: n, kind: 'sight', status: 'want', order: Math.max(0, ...PL.wants(t).map((x) => x.order || 0)) + 1 }));
+    save(); render(); focusSoon('#pl-wish input');   // 엔터면 이어서 하나 더
+  },
+  'pl-must': (el) => {
+    const [t, s] = findSpot(el.dataset.id); if (!s) return;
+    s.must = !s.must;
+    if (s.must && el.dataset.top) { const l = PL.wants(t).filter((x) => x !== s); l.unshift(s); PL.renum(l); }   // 하트한 곳은 위로
+    save(); render();
+  },
+  'pl-close': () => closeSheet(topSheet()),
+  // 항공편 창
+  'fl-save': () => topSheet().save(),
+  'fl-del': (el) => { const o = topSheet(); o.st[el.dataset.v].del = !o.st[el.dataset.v].del; o.redraw(); },
+  // 숙소 창
+  'st-n': (el) => { const o = topSheet(); o.st.n = +el.dataset.v; o.redraw(); },
+  'st-edit': (el) => { const o = topSheet(), s = o.trip.spots.find((x) => x.id === el.dataset.v); if (!s) return; Object.assign(o.st, { edit: s.id, name: s.name, ci: s.start.slice(0, 10), n: PL.nights(s) }); o.redraw(); },
+  'st-new': () => { const o = topSheet(); o.reset(); o.redraw(); },
+  'st-del': async (el) => { const o = topSheet(), s = o.trip.spots.find((x) => x.id === el.dataset.v); if (!s || !(await ask({ q: `'${s.name}' 숙소를 지울까요?`, ok: '지우기', danger: true }))) return; o.trip.spots = o.trip.spots.filter((x) => x !== s); save(); o.reset(); o.redraw(); },
+  'st-save': () => {
+    const o = topSheet(), st = o.st, t = o.trip, n = st.name.trim(); if (!n) { toast('숙소 이름을 적어 주세요'); return; }
+    let s = st.edit && t.spots.find((x) => x.id === st.edit);
+    if (!s) { s = newSpot({ kind: 'stay', status: 'fixed' }); t.spots.push(s); }
+    s.name = n; s.kind = 'stay'; s.start = `${st.ci}T15:00`; s.end = `${D.str(D.add(D.parse(st.ci), st.n))}T11:00`;
+    save(); toast(`${n} · ${st.n}박을 넣었어요`); o.reset(); o.redraw();
+  },
+  // 일정 더하기 창
+  'pa-kind': (el) => { const o = topSheet(); o.st.kind = el.dataset.v; o.redraw(); },
+  'pa-day': (el) => { const o = topSheet(); o.st.day = el.dataset.v === 'x' ? null : +el.dataset.v; o.redraw(); },
+  'pa-time': (el) => { const o = topSheet(); o.st.hasTime = el.checked; o.redraw(); },
+  'pa-must': () => { const o = topSheet(); o.st.must = !o.st.must; o.redraw(); },
+  'pa-save': () => topSheet().save(true),
+  'pa-more': () => topSheet().save(false),
+  'pa-enter': (el) => { el.blur(); },
+  spotmust: (el) => { const [, s] = findSpot(el.dataset.id); if (!s) return; s.must = !s.must; save(); topSheet().redraw(); },
+});
+
 function addSpot(tid) {
   const t = getTrip(tid); if (!t) return;
   const d = D.str(D.add(T.s(t), TD.id === tid && TD.day < T.dayCount(t) ? TD.day : 0));
@@ -1547,12 +2326,24 @@ function demo() {
 }
 
 // ───── 시작 ─────
-window.addEventListener('hashchange', () => { render(); scrollTo(0, 0); });
+// 초대 링크 (#/friend/코드): 홈 위에 초대 창을 띄워요 (로그인 안 했으면 창 안에서 로그인)
+function takeFriend() {
+  const r = route(); if (r.p !== 'friend') return false;
+  history.replaceState(null, '', location.pathname + location.search + '#/home');
+  render();
+  if (/^[A-Za-z0-9]{6,40}$/.test(r.id)) friendSheet(r.id); else toast('초대 링크가 잘렸어요. 주소를 다시 확인해 주세요');
+  return true;
+}
+window.addEventListener('hashchange', () => { if (takeFriend()) return; render(); scrollTo(0, 0); });
 demo();
 // 들어가면 홈부터 (2026-12-13 문쌤): 주소에 다른 화면(#/map 등)이 남아 있어도 처음엔 홈
-if (route().p !== 'home') history.replaceState(null, '', location.pathname + location.search + '#/home');
-render();
-// 시험용: 주소 끝 ?open=rec|past|next|deco|settings|consent|chatconsent|add|reco|plan|spot|cover|info|help|guide|writing (화면 점검 · 앱의 -startTab 처럼)
+if (!takeFriend()) {
+  if (route().p !== 'home') history.replaceState(null, '', location.pathname + location.search + '#/home');
+  render();
+}
+// 전에 로그인했던 브라우저만 Firebase 를 미리 불러요 (같이 보는 여행 · 다시 올리기). 로그인 안 한 사람은 서버에 닿지 않아요
+if (ls.get('trip.fb') === '1' || /[?&]fake=/.test(location.search)) fb().catch(() => {});
+// 시험용: 주소 끝 ?open=rec|past|next|deco|settings|consent|chatconsent|add|reco|plan|spot|cover|info|help|guide|writing|people|sharepick|shared|trips|friend (화면 점검 · 앱의 -startTab 처럼)
 (() => {
   const k = (location.search.match(/[?&]open=(\w+)/) || [])[1]; if (!k) return;
   const past = tripsAsc().filter((t) => t.end < todayS()).pop();
@@ -1560,6 +2351,8 @@ render();
     rec: () => { planPick = false; render(); }, past: () => past && openTrip(past.id), next: () => { const n = tripsAsc().find((t) => t.start > todayS()); n && openTrip(n.id); }, deco: () => decoSheet(0), settings: () => decoSheet(1), consent: () => consentSheet('photos', () => {}, () => {}),
     chatconsent: () => consentSheet('chat', () => {}, () => {}), add: addSheet, reco: recoSheet, info: () => infoSheet('privacy'), help: helpSheet, guide: guideSheet,
     plan: () => S.plans[0] && planSheet(S.plans[0].id), spot: () => past && spotSheet(past.spots[0].id), cover: () => past && tripEditSheet(past.id),
+    people: () => peopleSheet(), sharepick: () => { const p2 = tripsAsc().filter((t) => t.end < todayS()).pop(); p2 && (openTrip(p2.id), setTimeout(() => sharePickSheet(p2.id), 200)); },
+    shared: () => go('#/shared/FAKEsid0000000000001'), trips: () => go('#/trips'), friend: () => friendSheet('Ab12Cd34Ef56'),
     writing: () => { showWriting(true, null); ui.stage(3); ui.found(248); ui.progress(.55); W.step = '후쿠오카 · 하카타역 이름을 찾는 중'; wDraw(); },
   }[k];
   if (f) setTimeout(f, 100);

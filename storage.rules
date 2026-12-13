@@ -67,6 +67,24 @@ service firebase.storage {
       allow delete: if isTeacher();
     }
 
+    // ===== 여행한편 같이 보는 여행 사진 (웹판 · 아이폰 앱, 2026-12-13) =====
+    // trip_shares/{sid}/{사진id}.jpg — Firestore trip_shares/{sid} 문서의 owner · viewers 만 보기
+    // 올리기 · 지우기는 owner 만. JPEG 만, 한 장 2MB 미만. 목록 훑기는 없어요 (사진 이름은 문서에 있어요)
+    // 사진을 올리기 전에 문서를 먼저 만들고, 공유를 그만할 땐 사진부터 지우고 문서를 지워요
+    match /trip_shares/{sid}/{file} {
+      allow get: if request.auth != null
+        && (firestore.get(/databases/(default)/documents/trip_shares/$(sid)).data.owner == request.auth.uid
+            || request.auth.uid in firestore.get(/databases/(default)/documents/trip_shares/$(sid)).data.viewers);
+      allow create, update: if request.auth != null
+        && file.matches('^[A-Za-z0-9-]+[.]jpg$')
+        && request.resource.contentType == 'image/jpeg'
+        && request.resource.size < 2 * 1024 * 1024
+        && firestore.get(/databases/(default)/documents/trip_shares/$(sid)).data.owner == request.auth.uid;
+      allow delete: if request.auth != null
+        && firestore.get(/databases/(default)/documents/trip_shares/$(sid)).data.owner == request.auth.uid;
+      allow list: if false;
+    }
+
     match /{allPaths=**} { allow read, write: if false; }
   }
 }
