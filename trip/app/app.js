@@ -2082,7 +2082,7 @@ function planAddSheet(tid, day, fromId) {
       ${pbox('메모', C.pink, `<textarea class="field sans" rows="2" data-k="note" placeholder="예약 번호 · 영업시간 · 꼭 먹을 것" maxlength="300">${esc(st.note)}</textarea>`)}
       <button type="button" class="pl-mustbtn ${st.must ? 'on' : ''}" data-a="pa-must">${ic(st.must ? 'heartF' : 'heart')}<span>${st.must ? '꼭 갈 곳이에요' : '꼭 갈 곳으로 하트'}</span></button>
       ${pbtn(from ? '이대로 넣기' : '일정에 넣기', 'check', C.clay, 'pa-save')}
-      ${from ? '' : `<button type="button" class="hand" style="${fz(19)};color:${C.sea};height:40px" data-a="pa-more">${st.added ? `넣고 하나 더 (지금까지 ${st.added}개)` : '넣고 하나 더'}</button>`}</div>`,
+      ${from ? '' : `<button type="button" class="hand" style="${fz(19)};color:${C.sea};height:40px;width:100%" data-a="pa-more">${st.added ? `넣고 하나 더 (지금까지 ${st.added}개)` : '넣고 하나 더'}</button>`}</div>`,
     mount: (el, first) => { if (first && !from) setTimeout(() => { const x = $('input[data-k="name"]', el); if (x) x.focus(); }, 300); },
   });
   o.st = st;
