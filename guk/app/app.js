@@ -154,7 +154,7 @@ function hit(s, q) {
   return n.includes(q) || (cut && n.includes(cut)) || s.ing.some((i) => i.fresh && i.base.replace(/ /g, '').includes(cut || q));
 }
 // 국 사진 (위키미디어 공용). 사진이 없는 국은 그림 그릇
-const PHOTOS = new Set(['bean-sprout', 'beef-radish', 'budae', 'cabbage-doenjang', 'cheonggukjang', 'doenjang', 'dongtae', 'egg', 'eomuk', 'hwangtae', 'kimchi-guk', 'kimchi-jjigae', 'mandu', 'mushroom-perilla', 'mussel', 'naengi', 'seaweed', 'siraegi', 'sundubu-easy', 'tofu-doenjang', 'tteok-mandu', 'tteokguk', 'tuna-kimchi']);
+const PHOTOS = new Set(['auk', 'bean-sprout', 'beef-cabbage', 'beef-radish', 'beef-sprout', 'budae', 'cabbage-doenjang', 'chadol-doenjang', 'cheonggukjang', 'clear-tofu', 'dak-gomtang', 'doenjang', 'dongtae', 'egg', 'egg-radish', 'enoki-doenjang', 'eomuk', 'eomuk-sprout', 'hwangtae', 'hwangtae-egg', 'hwangtae-sprout', 'kimchi-eomuk', 'kimchi-guk', 'kimchi-jjigae', 'mandu', 'mushroom-perilla', 'mussel', 'myeongran-egg', 'myeongran-radish', 'myeongran-tofu', 'naengi', 'perilla-seaweed', 'potato', 'potato-doenjang', 'potato-egg', 'potato-onion', 'potato-sujebi', 'radish-doenjang', 'radish-perilla', 'round-cabbage', 'seaweed', 'seaweed-doenjang', 'siraegi', 'spam-kimchi', 'spinach', 'squid-radish', 'sundubu-clear', 'sundubu-easy', 'sundubu-egg', 'tofu-doenjang', 'tteok-mandu', 'tteokguk', 'ttukbaegi-bulgogi', 'tuna-kimchi', 'tuna-seaweed', 'yubu', 'zucchini-doenjang', 'zucchini-gochujang', 'zucchini-saeu']);   // (2026-12-13) 사진이 없던 36가지는 AI 그림 (출처 author = 'AI 그림')
 const SAME = { 'sagol-tteok': 'tteokguk' };
 const photoId = (id) => { const x = SAME[id] || id; return PHOTOS.has(x) ? x : null; };
 const credit = (id) => (window.CREDITS || {})[SAME[id] || id] || null;
@@ -433,7 +433,7 @@ function soupPic(s, { steam = true, r = 18, caption = false, eager = false } = {
   const p = photoId(s.id);
   if (p) {
     const c = caption && credit(s.id);
-    return `<div class="ph" style="border-radius:${r}px"><img src="photos/soup-${p}.jpg" alt=""${eager ? '' : ' loading="lazy"'} decoding="async">${c ? `<span class="cap" style="${F(9.5)}">사진 · ${h(c.author)} · ${h(c.license)}</span>` : ''}</div>`;
+    return `<div class="ph" style="border-radius:${r}px"><img src="photos/soup-${p}.jpg" alt=""${eager ? '' : ' loading="lazy"'} decoding="async">${c ? `<span class="cap" style="${F(9.5)}">${c.author === 'AI 그림' ? 'AI 그림' : '사진 · ' + h(c.author)} · ${h(c.license)}</span>` : ''}</div>`;
   }
   return bowlSVG(s, steam);
 }
@@ -861,7 +861,7 @@ function recipeSheet(L) {
     <div class="row"><button data-act="dislike" data-id="${s.id}" class="row" class="row paper" style="gap:6px;${F(13)};height:36px;padding:0 12px;border-radius:12px;color:${no ? '#fff' : 'var(--ink2)'};background:${no ? 'var(--ink2)' : '#fff'}">${I(no ? 'downF' : 'down', 17)}${no ? '안 먹는 국' : '안 먹어요'}</button><span class="sp"></span><button data-act="close" class="x" aria-label="닫기">${I('x', 16, 2.6)}</button></div>
     <div class="stack" style="gap:6px;align-items:center;text-align:center">
       <div style="position:relative;width:100%;margin-top:8px"><div class="paper" style="height:220px;overflow:hidden;padding:${photoId(s.id) ? 0 : 14}px;border-radius:14px">${soupPic(s, { r: photoId(s.id) ? 14 : 0, eager: true })}</div><span class="tape" aria-hidden="true" style="--tape:${TAPE.sky};position:absolute;left:calc(50% - 40px);top:-9px;width:80px;height:18px;transform:rotate(-2deg)"></span></div>
-      ${c && photoId(s.id) ? `<a href="${h(c.url)}" target="_blank" rel="noopener" class="sub cap1" style="${F(10.5)};text-decoration:none">사진 · ${h(c.author)} · ${h(c.license)} · 위키미디어 공용</a>` : ''}
+      ${c && photoId(s.id) ? `<a href="${h(c.url)}" target="_blank" rel="noopener" class="sub cap1" style="${F(10.5)};text-decoration:none">${c.author === 'AI 그림' ? 'AI로 만든 그림 · ' + h(c.note || c.license) : '사진 · ' + h(c.author) + ' · ' + h(c.license) + ' · 위키미디어 공용'}</a>` : ''}
       <div style="${T(30)}">${h(s.name)}</div><div class="sub" style="${F(14.5)}">${h(s.tag)}</div>
       <div class="row" style="gap:6px;padding-top:2px">${pill(s.timeText)}${pill(s.levelText)}${pill(s.serves + '인분')}</div>
       ${!today && agoText(s.id) ? `<div style="${F(13)};color:var(--soy)">${agoText(s.id)}</div>` : ''}
