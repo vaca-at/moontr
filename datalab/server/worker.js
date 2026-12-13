@@ -154,6 +154,48 @@ async function tripPlan(req, env, body) {
   });
 }
 
+// ✈️ 여행한편 표지 사진 AI 추천 (/trip/cover) — 2026-12-13
+const TRIP_COVER_LIMIT = { one: 30, all: 1500 };
+const TripCover = z.object({
+  pick: z.number().int(),          // 가장 좋은 사진 번호
+  alts: z.array(z.number().int()), // 다음으로 좋은 사진 두 장
+  reason: z.string(),              // 고른 까닭 한 줄
+});
+const TRIP_COVER_BASE = `너는 여행 기록 앱 '여행한편'의 사진 고르는 도우미야. 한 여행에서 찍은 사진 여러 장이 [번호]와 함께 주어져.
+그 여행의 표지(앨범 · 여행 일기 첫 장)로 쓸 사진 하나(pick)와 다음 후보 두 장(alts)을 골라.
+좋은 표지: 그 여행이 어디였는지 한눈에 알 수 있는 풍경 · 거리 · 건물 · 바다 · 음식, 밝고 또렷하고 구도가 반듯한 사진, 보는 사람이 그때로 돌아가고 싶어지는 사진.
+피할 사진: 흔들림 · 어두움 · 초점 나감, 영수증 · 표 · 화면 캡처 · 문서 · 메뉴판만 찍은 것, 바닥 · 천장 · 손가락이 가린 것, 비슷한 사진 중 못한 쪽, 공항 · 차 안처럼 그 여행다움이 없는 것.
+사람이 나온 사진도 괜찮지만 얼굴 · 외모 · 나이 · 누구인지는 말하지 마.
+reason: 고른 까닭을 25자 안팎 한국어 한 줄로(예: '노을 진 바다와 등대가 또렷해요'). 번호는 주어진 것만 써.`;
+
+async function tripCover(req, env, body) {
+  const who = clean(body.who, 40);
+  const imgs = (Array.isArray(body.imgs) ? body.imgs : []).slice(0, 24)
+    .filter((x) => typeof x === 'string' && x.length < 300000 && /^[A-Za-z0-9+/=]+$/.test(x.slice(0, 200)));
+  if (!/^[a-z0-9]{16,40}$/.test(who) || imgs.length < 2) return json(req, { error: 'bad' }, 400);
+  const q = env.QUOTA.get(env.QUOTA.idFromName('q'));
+  const all = await q.fetch(`https://q/use?who=all&k=tripcover&max=${TRIP_COVER_LIMIT.all}`).then((r) => r.json());
+  if (!all.ok) return json(req, { error: '오늘은 AI 도우미가 쉬어요. 내일 다시 해 주세요' }, 429);
+  const one = await q.fetch(`https://q/use?who=${who}&k=tripcover&max=${TRIP_COVER_LIMIT.one}`).then((r) => r.json());
+  if (!one.ok) return json(req, { error: '오늘 표지 추천을 다 썼어요. 내일 다시 해 주세요' }, 429);
+  const content = [{ type: 'text', text: `여행: ${clean(body.title, 40) || '이름 없음'} · ${clean(body.city, 40)} ${clean(body.country, 30)}` }];
+  imgs.forEach((data, i) => {
+    content.push({ type: 'text', text: `[${i}]` });
+    content.push({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data } });
+  });
+  content.push({ type: 'text', text: `사진은 0~${imgs.length - 1}번이야. 표지 하나와 후보 두 장을 골라 줘.` });
+  const client = new Anthropic({ apiKey: env.ANTHROPIC_API_KEY });
+  const res = await client.messages.parse({
+    model: MODEL, max_tokens: 2000, output_config: { effort: 'low', format: zodOutputFormat(TripCover) },
+    system: [{ type: 'text', text: TRIP_COVER_BASE, cache_control: { type: 'ephemeral' } }],
+    messages: [{ role: 'user', content }],
+  });
+  if (res.stop_reason === 'refusal' || !res.parsed_output) return json(req, { error: 'AI 도우미가 표지를 고르지 못했어요' }, 502);
+  const p = res.parsed_output, ok = (n) => Number.isInteger(n) && n >= 0 && n < imgs.length;
+  const pick = ok(p.pick) ? p.pick : 0;
+  return json(req, { pick, alts: [...new Set(p.alts.filter((n) => ok(n) && n !== pick))].slice(0, 2), reason: p.reason.slice(0, 60) });
+}
+
 // ✈️ 여행한편 홈 AI 대화창 (/trip/chat)
 const TRIP_CHAT_LIMIT = { brief: 1, chat: 10, all: 2000 };
 const TRIP_CHAT_BASE = `너는 여행 계획 · 기록 앱 '여행한편'의 AI 도우미야. 홈 화면 작은 대화창에서 사용자와 이야기해.
@@ -226,6 +268,7 @@ export default {
       if (url.pathname === '/trip') return await tripPlan(req, env, body);
       if (url.pathname.startsWith('/first/')) return await firstAI(req, env, body, url.pathname, { json, MODEL, FALLBACK, verify: (t) => verifyFirebase(t, true) });
       if (url.pathname === '/trip/chat') return await tripChat(req, env, body);
+      if (url.pathname === '/trip/cover') return await tripCover(req, env, body);
       // ── 학생 ──
       if (url.pathname === '/review' || url.pathname === '/partner') {
         const kind = url.pathname.slice(1), who = clean(body.who, 40);
