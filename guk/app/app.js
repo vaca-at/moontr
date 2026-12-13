@@ -137,13 +137,13 @@ const PANTRY_DEFAULT = ['국간장', '간장', '소금', '설탕', '후추', '�
 const FRIDGE_ITEMS = countSort((i) => i.fresh);
 const MORNING = ['대파', '계란', '두부', '무', '콩나물', '양파', '감자', '김치', '애호박', '떡국 떡', '마른미역', '황태채', '어묵', '팽이버섯', '순두부', '소고기 국거리'];
 const SOON = new Set(['어묵', '콩나물', '순두부', '부추', '시금치', '배추', '아욱', '냉이', '애호박', '팽이버섯', '느타리버섯', '토마토', '유부', '맛살', '오이', '소고기 국거리', '차돌박이', '돼지고기 앞다리', '손질 오징어', '바지락', '홍합', '굴', '매생이', '손질 동태', '청국장', '닭다리살', '불고기용 소고기', '냉동 수제비']);
-const PROTEIN = new Set(['계란', '두부', '순두부', '소고기 국거리', '소갈비', '차돌박이', '돼지고기 앞다리', '참치캔', '햄', '소시지', '소고기 양지', '맛살', '어묵', '유부', '바지락', '홍합', '굴', '손질 오징어', '손질 동태', '황태채', '냉동 만두', '청국장', '닭다리살', '불고기용 소고기', '명란']);
+const PROTEIN = new Set(['계란', '두부', '순두부', '소고기 국거리', '소갈비', '차돌박이', '돼지고기 앞다리', '참치캔', '스팸', '비엔나소시지', '소고기 양지', '맛살', '어묵', '유부', '바지락', '홍합', '굴', '손질 오징어', '손질 동태', '황태채', '냉동 만두', '청국장', '닭다리살', '불고기용 소고기', '명란']);
 const NOT_VEG = new Set(['떡국 떡', '사골 국물', '순두부찌개 소스']);
 const QUICK = 20;
 function life(n) {
   if (['김치', '마른미역', '황태채', '떡국 떡', '냉동 만두', '참치캔', '순두부찌개 소스', '사골 국물', '감자', '양파'].includes(n)) return null;
   if (n === '계란' || n === '명란') return 14;
-  if (['무', '양배추', '햄', '소시지'].includes(n)) return 10;
+  if (['무', '양배추', '스팸', '비엔나소시지'].includes(n)) return 10;
   if (n === '두부') return 5;
   return SOON.has(n) ? 3 : 7;
 }
@@ -195,7 +195,7 @@ const S = { logs: {}, plans: {}, fridge: new Set(), added: {}, shop: [], shuffle
 function loadStore() {
   const s = LS.get(KEY, null);
   if (s && typeof s === 'object') {
-    S.logs = s.logs || {}; S.fridge = new Set((s.fridge || []).filter((x) => FRIDGE_ITEMS.includes(x)));
+    S.logs = s.logs || {}; S.fridge = new Set((s.fridge || []).map((x) => ({ '햄': '스팸', '소시지': '비엔나소시지' })[x] || x).filter((x) => FRIDGE_ITEMS.includes(x)));   // 2026-12-13 햄 → 스팸, 소시지 → 비엔나소시지
     S.shop = Array.isArray(s.shop) ? s.shop : []; S.shuffle = s.shuffle || {};
     S.pantry = new Set((s.pantry || PANTRY_DEFAULT).filter((x) => PANTRY_ITEMS.includes(x)));
     S.dislikes = new Set(s.dislikes || []); S.favs = new Set(s.favs || []);
