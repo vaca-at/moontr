@@ -2,7 +2,7 @@
 // 탭: 여행 · 계획 · 홈(가운데) · 지도 · AI 도우미. 여행 하나 = 일기장(표지 · 날짜 색인 · 줄 공책)
 // 저장: localStorage 'trip.data.v1' (여행 · 계획 · 사진 정보) + IndexedDB(사진 사본, photos.js). 로그인 없음
 // 앱과 다른 점: 사진첩 대신 사진 파일을 골라요 · 애플 지도 대신 OpenStreetMap · 위젯 · 알림은 없어요
-import * as P from './photos.js?v=20261213b';
+import * as P from './photos.js?v=20261213c';
 
 // ───── 작은 도구 ─────
 const $ = (s, r = document) => r.querySelector(s);
@@ -497,6 +497,14 @@ function localLine() {
   if (past.length) return `다녀온 여행 ${past.length}번, 마지막은 ${past[past.length - 1].title}였어요`;
   return '언제 여행을 다녀오셨나요? 무엇이든 물어보세요';
 }
+// AI 도우미 탭 물어보기 칸 위 짧은 칩 [보이는 말, 보내는 질문] (2026-12-13 문쌤: 글을 줄여 채팅 쓰는 칸 곁에)
+function chips() {
+  const td = todayS();
+  const t = tripsAsc().find((x) => x.start > td);
+  if (t) { const n = t.title || '다음 여행'; return [['준비물', `${n} 준비물 알려 주세요`], ['날씨', `${n} 날씨는 어때요?`], ['빈 일정 채우기', '비어 있는 일정 채워 주세요']]; }
+  if (S.trips.some((x) => x.end < td)) return [['한 줄 정리', '지난 여행 한 줄로 정리해 주세요'], ['다시 갈 곳', '다시 가고 싶은 곳 알려 주세요'], ['다음 여행지', '다음엔 어디 가면 좋을까요?']];
+  return [['2박 3일 일정', '2박 3일 일정 짜 주세요'], ['가까운 해외', '가까운 해외 여행지 추천해 주세요'], ['준비물', '여행 준비물 알려 주세요']];
+}
 function suggest() {
   const td = todayS();
   const t = tripsAsc().find((x) => x.start > td);
@@ -860,11 +868,11 @@ function vChat() {
     <span class="hand paper" style="${fz(16)};color:${C.sea};padding:4px 10px;border-radius:10px;transform:rotate(3deg)">오늘 ${chatLeft()}번 남았어요</span></div>
   <div class="stack" style="margin-top:22px">
     <div class="note-y">${tape(C.pink, 70, 18, 'top:-9px;left:50%;margin-left:-35px;transform:rotate(-4deg)')}<span style="color:${C.clay};font-size:20px">${ic('sparkles')}</span><span class="hand" style="${fz(21)}">${esc(localLine())}</span></div>
-    ${!m.length ? `${label2('이렇게 물어보세요')}${fchips()}<p class="cap mute" style="margin-top:10px">여행 이름 · 날짜 · 장소 이름만 보고 답해요. 사진 · 메모는 보내지 않아요.</p>`
+    ${!m.length ? `<p class="cap mute" style="margin-top:10px">여행 이름 · 날짜 · 장소 이름만 보고 답해요. 사진 · 메모는 보내지 않아요.</p>`
       : `${m.map((x, i) => `<div class="nbub ${x.me ? 'me' : 'ai'}">${x.me ? '' : `<span class="av">${ic('sparkles')}</span>`}<div class="tx" style="${x.me ? '' : `transform:rotate(${i % 2 ? .5 : -.6}deg)`}">${x.me ? '' : tape(C.yel, 34, 12, 'left:-8px;top:-4px;transform:rotate(-20deg)')}${esc(x.text)}</div></div>`).join('')}
-        ${Chat.busy ? `<div class="nbub ai" style="opacity:.6"><span class="av">${ic('sparkles')}</span><div class="tx">생각하고 있어요…</div></div>` : ''}${fchips()}`}
+        ${Chat.busy ? `<div class="nbub ai" style="opacity:.6"><span class="av">${ic('sparkles')}</span><div class="tx">생각하고 있어요…</div></div>` : ''}`}
   </div>
-  <div class="chatbar"><textarea rows="1" placeholder="…AI 도우미에게 물어보기" data-in="chattext" data-enter="chatsend" aria-label="AI 도우미에게 물어보기" maxlength="300">${esc(Chat.text)}</textarea><button type="button" class="send" data-a="chatsend" aria-label="보내기" ${canSend() ? '' : 'disabled'}>${ic('send')}</button></div>`;
+  <div class="chatbar"><div class="cchips">${chips().map(([l, q], i) => `<button type="button" style="background:${FCOL[i % 3]};transform:rotate(${[-1.2, .9, -.6][i % 3]}deg)" data-a="chatq" data-v="${esc(q)}" ${Chat.busy || chatLeft() <= 0 ? 'disabled' : ''}>${esc(l)}</button>`).join('')}</div><textarea rows="1" placeholder="…AI 도우미에게 물어보기" data-in="chattext" data-enter="chatsend" aria-label="AI 도우미에게 물어보기" maxlength="300">${esc(Chat.text)}</textarea><button type="button" class="send" data-a="chatsend" aria-label="보내기" ${canSend() ? '' : 'disabled'}>${ic('send')}</button></div>`;
 }
 const FCOL = ['#E3F7F0', '#FFE3E7', '#FFF1B8'];
 const fchips = () => `<div class="fchips">${suggest().map((q, i) => `<button type="button" style="background:${FCOL[i % 3]};transform:rotate(${[-1, .8, -.5][i % 3]}deg)" data-a="chatq" data-v="${esc(q)}" ${Chat.busy || chatLeft() <= 0 ? 'disabled' : ''}>${esc(q)}</button>`).join('')}</div>`;
