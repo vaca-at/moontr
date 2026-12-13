@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>1일1국 웹판</title>
+<meta name="description" content="냉장고에 있는 재료로 오늘 끓일 국을 골라 줘요 — 아이폰이 없어도 웹에서 바로">
+<meta property="og:type" content="website">
+<meta property="og:title" content="1일1국 웹판">
+<meta property="og:description" content="냉장고에 있는 재료로 오늘 끓일 국을 골라 줘요. 웹에서 바로 써요">
+<meta property="og:url" content="https://moontr.site/guk/app/">
+<meta property="og:image" content="https://moontr.site/guk/og.png?v=1">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#FBF1DF">
+<link rel="icon" href="/guk/icon-180.png"><link rel="apple-touch-icon" href="/guk/icon-180.png">
+<style>
+/* ============================================================
+   1일1국 웹판 (moontr.site/guk/app, 2026-12-13)
+   · 아이폰 앱(~/Documents/guk-ios, SwiftUI)을 웹으로 옮긴 것. 로그인 없이 이 브라우저(localStorage)에만 저장해요
+   · 화면 · 기능은 app.js, 국 60가지는 soups.js(앱 Soups.json 그대로), 국 사진은 photos/
+   · 색은 앱처럼 '디자인'에서 고른 스타일을 따라가요 (app.js 의 STYLES). 글씨는 모두 온글잎 언즈체
+   ============================================================ */
+@font-face{font-family:'OngleipUnz';src:url('https://cdn.jsdelivr.net/gh/projectnoonnu/2406-1@1.0/Ownglyph_UNZ-Rg.woff2') format('woff2');font-display:swap}
+:root{--paper:#FBF1DF;--rule:#E6D9C0;--sand:#EFE3CB;--bg:#FBF1DF;--ink:#23395B;--ink2:#55707F;--main:#1F6FA0;--soft:#E2F5FA;--line:rgba(85,112,127,.15);--faint:rgba(85,112,127,.45);
+  --green:#3A8257;--greenS:#E1F0E4;--soy:#86693F;--dock:84px}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:'OngleipUnz','Apple SD Gothic Neo',sans-serif;line-height:1.3;word-break:keep-all;overflow-wrap:anywhere;-webkit-tap-highlight-color:transparent;min-height:100vh;min-height:100dvh}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;margin:0;cursor:pointer;text-align:inherit}
+input,textarea{font:inherit;color:var(--ink)}
+a{color:inherit}
+img{display:block}
+.ic{flex:none;display:inline-block;vertical-align:middle}
+[hidden]{display:none!important}
+/* 오늘 화면 바탕 무늬 (앱 StyleBack) */
+body.pat-grid{background-image:linear-gradient(#E2EBF1 1px,transparent 1px),linear-gradient(90deg,#E2EBF1 1px,transparent 1px);background-size:20px 20px;background-attachment:fixed}
+body.pat-sticker{background-image:linear-gradient(#DDE0F3 1px,transparent 1px),linear-gradient(90deg,#DDE0F3 1px,transparent 1px);background-size:22px 22px;background-attachment:fixed}
+body.pat-kraft{background-image:radial-gradient(rgba(100,70,32,.13) 0.9px,transparent 1.2px),radial-gradient(rgba(100,70,32,.13) 0.9px,transparent 1.2px);background-size:7px 7px;background-position:0 0,3.5px 3.5px;background-attachment:fixed}
+body.pat-pastel{background-image:radial-gradient(#CBEAF3 2.6px,transparent 3px),radial-gradient(#CBEAF3 2.6px,transparent 3px);background-size:24px 24px;background-position:0 0,12px 12px;background-attachment:fixed}
+
+/* 화면 틀 */
+.page{max-width:560px;margin:0 auto;padding:max(10px,env(safe-area-inset-top)) max(18px,env(safe-area-inset-right)) calc(var(--dock) + 30px + env(safe-area-inset-bottom)) max(18px,env(safe-area-inset-left))}
+.stack{display:flex;flex-direction:column;gap:14px}
+.row{display:flex;align-items:center}
+.sp{flex:1 1 auto}
+.card,.paper{background:#fff;border-radius:14px;box-shadow:0 1px 1px rgba(13,58,50,.14),0 5px 14px rgba(13,58,50,.15)}
+.card{padding:16px}
+/* 여행한편 다꾸 결 (2026-12-13): 크림 종이 · 색종이 카드 그림자 두 겹 · 마스킹테이프 · 손글씨 제목 */
+.tape{display:block;background-color:var(--tape,#FFD34D);background-image:repeating-linear-gradient(45deg,rgba(255,255,255,.3) 0 4px,transparent 4px 12px);opacity:.85;
+  clip-path:polygon(0 0,100% 0,calc(100% - 3px) 12%,100% 25%,calc(100% - 3px) 37%,100% 50%,calc(100% - 3px) 62%,100% 75%,calc(100% - 3px) 87%,100% 100%,0 100%,3px 87%,0 75%,3px 62%,0 50%,3px 37%,0 25%,3px 12%)}
+.lab{position:relative;z-index:0;display:inline-block}
+.lab::after{content:"";position:absolute;z-index:-1;left:-5px;bottom:1px;height:9px;width:calc(100% + 10px);max-width:130px;background-color:var(--tape,#FFD34D);background-image:repeating-linear-gradient(45deg,rgba(255,255,255,.3) 0 4px,transparent 4px 12px);opacity:.85;
+  clip-path:polygon(0 0,100% 0,calc(100% - 3px) 25%,100% 50%,calc(100% - 3px) 75%,100% 100%,0 100%,3px 75%,0 50%,3px 25%)}
+.htitle{position:relative;z-index:0;display:inline-block}
+.htitle::after{content:"";position:absolute;z-index:-1;left:-8px;bottom:2px;height:14px;width:min(170px,calc(100% + 16px));background-color:var(--tape,#FFD34D);background-image:repeating-linear-gradient(45deg,rgba(255,255,255,.3) 0 4px,transparent 4px 12px);opacity:.85;transform:rotate(-3deg);
+  clip-path:polygon(0 0,100% 0,calc(100% - 3px) 25%,100% 50%,calc(100% - 3px) 75%,100% 100%,0 100%,3px 75%,0 50%,3px 25%)}
+.star{position:absolute;color:#FFD34D;filter:drop-shadow(0 2px 2px rgba(13,58,50,.28));pointer-events:none}
+.pfield{border:1px solid var(--rule)!important;background:#fff!important}
+.pfield.cream{background:var(--paper)!important}
+.sub{color:var(--ink2)}
+.green{color:var(--green)}
+.main{color:var(--main)}
+.flow{display:flex;flex-wrap:wrap;gap:6px}
+.pill{display:inline-flex;align-items:center;padding:5px 11px;border-radius:999px;background:#fff;white-space:nowrap}
+.big{display:flex;align-items:center;justify-content:center;width:100%;height:52px;border-radius:14px;background:var(--main);color:#fff;text-align:center;box-shadow:0 1px 1px rgba(13,58,50,.14),0 5px 12px rgba(13,58,50,.18)}
+.big:active,.chip:active{transform:translateY(1px)}
+.cap1{display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical;overflow:hidden}
+.u{text-decoration:underline;text-underline-offset:3px}
+button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid var(--main);outline-offset:2px}
+
+/* 국 사진 · 그림 그릇 */
+.ph{position:relative;width:100%;height:100%;overflow:hidden}
+.ph img{width:100%;height:100%;object-fit:cover}
+.ph .cap{position:absolute;right:7px;bottom:7px;max-width:calc(100% - 14px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:rgba(255,255,255,.92);background:rgba(0,0,0,.35);border-radius:999px;padding:3px 8px}
+.bowl{width:100%;height:100%;display:block}
+.bowl .st{animation:steam 1.6s ease-in-out infinite alternate}
+.bowl .st:nth-child(2){animation-delay:.35s}.bowl .st:nth-child(3){animation-delay:.7s}
+@keyframes steam{from{transform:translateY(0);opacity:1}to{transform:translateY(-6px);opacity:.35}}
+.pic{display:block;width:100%;overflow:hidden;position:relative}
+.pic .pad{position:absolute;inset:14px}
+.pic .full{position:absolute;inset:0}
+
+/* 위쪽 칩 (디자인 · 설정) */
+.chip{display:inline-flex;align-items:center;gap:6px;height:38px;padding:0 13px;border-radius:12px;background:#fff;color:var(--main);box-shadow:0 1px 1px rgba(13,58,50,.14),0 3px 8px rgba(13,58,50,.13)}
+.chip.on{background:var(--main);color:#fff}
+
+/* 원고지 */
+.ms{display:grid;grid-template-columns:repeat(8,1fr);overflow:hidden}
+.ms span{height:42px;display:flex;align-items:center;justify-content:center}
+
+/* 아래 막대 (앱 GukBar 유리 독) */
+.dock{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(2px + env(safe-area-inset-bottom));width:calc(100% - 32px);max-width:560px;height:74px;display:flex;align-items:center;gap:2px;padding:0 9px;border-radius:32px;
+  background:rgba(255,255,255,.9);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border-radius:20px;box-shadow:0 1px 1px rgba(13,58,50,.14),0 8px 20px rgba(13,58,50,.18);z-index:40;transition:opacity .2s}
+body.typing .dock{opacity:0;pointer-events:none}
+.dock .it{flex:1 1 0;height:58px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;border-radius:14px;color:rgba(35,57,91,.78);color:color-mix(in srgb,var(--ink) 78%,transparent);transition:background .25s,color .25s;min-width:0}
+.dock .it span{white-space:nowrap}
+.dock .it.on{color:var(--main);background:color-mix(in srgb,var(--ink) 7%,transparent)}
+.dock .home{flex:none;width:58px;height:58px;margin:0 4px;border-radius:14px;background:var(--main);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;opacity:.9;transform:rotate(-2deg);box-shadow:0 1px 1px rgba(13,58,50,.14),0 4px 10px rgba(13,58,50,.2)}
+.dock .home.on{opacity:1;transform:rotate(-2deg) translateY(-2px)}
+.dock .it:active,.dock .home:active{transform:scale(.94)}
+
+/* 창 (앱 sheet) */
+.ov{position:fixed;inset:0;z-index:60;background:rgba(18,28,40,.36);display:flex;align-items:flex-end;justify-content:center;animation:fade .2s}
+.sheet{position:relative;width:100%;max-width:640px;max-height:94vh;max-height:94dvh;overflow:auto;overscroll-behavior:contain;background:var(--bg);border-radius:28px 28px 0 0;box-shadow:0 -10px 40px rgba(0,0,0,.18);animation:up .28s cubic-bezier(.2,.9,.3,1);padding-bottom:env(safe-area-inset-bottom)}
+.sheet::before{content:"";position:sticky;top:0;display:block;margin:0 auto -5px;width:40px;height:5px;border-radius:3px;background:var(--faint);transform:translateY(7px);z-index:3}
+.sheet.tall{height:94vh;height:94dvh}
+@media (min-width:760px){.ov{align-items:center;padding:24px}.sheet{border-radius:28px;max-height:88vh;max-height:88dvh;box-shadow:0 24px 60px rgba(0,0,0,.25)}.sheet::before{display:none}.sheet.tall{height:88vh;height:88dvh}}
+.still,.still .sheet,.still .pane,.still .dim{animation:none!important}
+@keyframes up{from{transform:translateY(40px);opacity:.4}to{transform:none;opacity:1}}
+@keyframes fade{from{opacity:0}to{opacity:1}}
+.x{width:36px;height:36px;border-radius:50%;background:#fff;box-shadow:0 1px 1px rgba(13,58,50,.14),0 3px 8px rgba(13,58,50,.12);color:var(--ink2);display:flex;align-items:center;justify-content:center;flex:none}
+.shead{position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:10px;padding:16px 18px 10px;background:var(--bg)}
+
+/* 묻는 창 (앱 alert · confirmationDialog) */
+.ask{position:fixed;inset:0;z-index:80;background:rgba(18,28,40,.4);display:flex;align-items:center;justify-content:center;padding:24px;animation:fade .15s}
+.ask .box{width:100%;max-width:340px;background:var(--bg);border-radius:26px;padding:20px 18px 16px;box-shadow:0 20px 50px rgba(0,0,0,.25);animation:up .22s;text-align:center}
+.ask .bt{display:flex;gap:8px;margin-top:16px}
+.ask .bt button{flex:1;height:48px;border-radius:12px;background:#fff;border:1px solid var(--rule)}
+.ask .bt .warn{background:var(--ink);color:#fff;border-color:var(--ink)}
+
+/* 알림 글 */
+.toast{position:fixed;left:50%;bottom:calc(var(--dock) + 40px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:90;background:var(--ink);color:#fff;border-radius:999px;padding:11px 18px;white-space:nowrap;animation:up .2s;max-width:calc(100% - 40px);overflow:hidden;text-overflow:ellipsis}
+
+/* 국 도우미 */
+.bub{max-width:82%;padding:11px 14px;border-radius:18px;white-space:pre-wrap;line-height:1.45}
+.bub.me{align-self:flex-end;background:var(--ink);color:#fff}
+.bub.ai{align-self:flex-start;background:#fff;box-shadow:0 1px 1px rgba(13,58,50,.12),0 3px 8px rgba(13,58,50,.1)}
+.dots i{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--ink2);margin-right:4px;animation:dot 1s infinite alternate}
+.dots i:nth-child(2){animation-delay:.2s}.dots i:nth-child(3){animation-delay:.4s}
+@keyframes dot{from{opacity:.25;transform:translateY(0)}to{opacity:1;transform:translateY(-3px)}}
+.drawer{position:fixed;inset:0;z-index:70;display:flex}
+.drawer .pane{width:306px;max-width:86vw;height:100%;background:#fff;padding:22px 12px 8px;display:flex;flex-direction:column;gap:10px;animation:slide .24s ease-out;box-shadow:8px 0 30px rgba(0,0,0,.15)}
+.drawer .dim{flex:1;background:rgba(0,0,0,.32);animation:fade .2s}
+@keyframes slide{from{transform:translateX(-100%)}to{transform:none}}
+.inbar{display:flex;gap:8px;align-items:flex-end}
+.inbar textarea,.field{flex:1;border:1px solid var(--rule);outline:0;background:#fff;border-radius:12px;padding:12px 16px;resize:none;line-height:1.35;min-width:0}
+.send{width:46px;height:46px;border-radius:50%;background:var(--main);color:#fff;display:flex;align-items:center;justify-content:center;flex:none}
+.send:disabled{background:var(--faint);cursor:default}
+
+/* 국 달력 */
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:5px}
+.cell{position:relative;aspect-ratio:1;border-radius:10px;display:flex;align-items:center;justify-content:center;overflow:hidden}
+.cell .ph,.cell .bowl{position:absolute;inset:0}
+
+/* 넓은 화면 */
+@media (min-width:960px){
+  .page.wide{max-width:1060px}
+  .duo{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:20px;align-items:start}
+  .duo>.stack{min-width:0}
+  .list2{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+}
+@media (max-width:959px){.duo{display:flex;flex-direction:column;gap:14px}.list2{display:flex;flex-direction:column;gap:9px}}
+@media (max-width:370px){.dock{width:calc(100% - 16px);padding:0 5px}.dock .home{width:52px;margin:0 2px}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<nav class="dock" id="dock" aria-label="아래 막대"></nav>
+<div id="layer"></div>
+<noscript><p style="padding:30px;font-size:22px">1일1국 웹판은 자바스크립트를 켜야 써요.</p></noscript>
+<script src="soups.js?v=20261213a"></script>
+<script src="app.js?v=20261213a"></script>
+<script type="module" src="/visit.js?app=guk-app&hide=1"></script>
+</body>
+</html>
