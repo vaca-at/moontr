@@ -2,7 +2,7 @@
 // 탭: 여행 · 계획 · 홈(가운데) · 지도 · AI 도우미. 여행 하나 = 일기장(표지 · 날짜 색인 · 줄 공책)
 // 저장: localStorage 'trip.data.v1' (여행 · 계획 · 사진 정보) + IndexedDB(사진 사본, photos.js). 로그인 없음
 // 앱과 다른 점: 사진첩 대신 사진 파일을 골라요 · 애플 지도 대신 OpenStreetMap · 위젯 · 알림은 없어요
-import * as P from './photos.js?v=20261213a';
+import * as P from './photos.js?v=20261213b';
 
 // ───── 작은 도구 ─────
 const $ = (s, r = document) => r.querySelector(s);
@@ -378,7 +378,7 @@ function vHome() {
   if (found > 0) l.push(`사진에서 찾은 여행 ${found}번`);
   if (done > 0 || found > 0) l.push(`일기와 사진으로 정리한 여행 ${done}번`);
   const sub = l.length ? l.join('\n') : '사진이 여행 일기가 되는 곳';
-  const left = [homeChat(), w.k === 'during' ? duringHome(w.t) : '', isPlan && w.k === 'before' ? beforeHome(w.t) : ''].join('');
+  const left = [w.k === 'during' ? duringHome(w.t) : '', isPlan && w.k === 'before' ? beforeHome(w.t) : ''].join('');
   const right = [!isPlan ? aiCard() : '', planSwitch(isPlan), oneTrip(isPlan ? 'plan' : 'rec')].join('');
   return `<header class="head">${headerArt(title, sub, deco())}
     <div class="btns"><button type="button" class="round" data-a="deco" data-v="0" aria-label="내 홈 꾸미기 · 설정">${ic('gear')}</button><button type="button" class="round" data-a="mainmenu" aria-label="메뉴">${ic('menu')}</button></div></header>
@@ -1539,6 +1539,8 @@ function demo() {
 // ───── 시작 ─────
 window.addEventListener('hashchange', () => { render(); scrollTo(0, 0); });
 demo();
+// 들어가면 홈부터 (2026-12-13 문쌤): 주소에 다른 화면(#/map 등)이 남아 있어도 처음엔 홈
+if (route().p !== 'home') history.replaceState(null, '', location.pathname + location.search + '#/home');
 render();
 // 시험용: 주소 끝 ?open=rec|past|next|deco|settings|consent|chatconsent|add|reco|plan|spot|cover|info|help|guide|writing (화면 점검 · 앱의 -startTab 처럼)
 (() => {
