@@ -410,7 +410,7 @@ export async function writeTrip(shotsIn, { title = '', useAI = false, start, end
       if (p.city) cities[p.city] = (cities[p.city] || 0) + st.shots.length;
       if (p.country) countries[p.country] = (countries[p.country] || 0) + st.shots.length;
     }
-    const name = p.name || (!c ? '위치 없는 사진' : (p.city ? `${p.city} 어딘가` : '이름 모를 곳'));
+    const name = p.name || (!c ? '위치 없는 사진' : (p.city || '이름 모를 곳'));
     const sp = spotOf(name, p.kind, first, last, c, p, ids);
     trip.spots.push(sp);
     ai.push({ sp, item: item(ai.length, st, s0, p, false), photo: st.shots[Math.floor(st.shots.length / 2)].id });

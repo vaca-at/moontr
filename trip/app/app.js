@@ -2,7 +2,7 @@
 // 탭: 여행 · 계획 · 홈(가운데) · 지도 · AI 도우미. 여행 하나 = 일기장(표지 · 날짜 색인 · 줄 공책)
 // 저장: localStorage 'trip.data.v1' (여행 · 계획 · 사진 정보) + IndexedDB(사진 사본, photos.js). 로그인 없음
 // 앱과 다른 점: 사진첩 대신 사진 파일을 골라요 · 애플 지도 대신 OpenStreetMap · 위젯 · 알림은 없어요
-import * as P from './photos.js?v=20261213d';
+import * as P from './photos.js?v=20261213e';
 
 // ───── 작은 도구 ─────
 const $ = (s, r = document) => r.querySelector(s);
@@ -39,6 +39,8 @@ const D = {
 // ───── 데이터 (앱 Models.swift · PlanTab.Plan) ─────
 const KEY = 'trip.data.v1';
 let S = (() => { try { const v = JSON.parse(localStorage.getItem(KEY) || 'null'); if (v && Array.isArray(v.trips)) return { plans: [], meta: {}, ...v }; } catch {} return { trips: [], plans: [], meta: {} }; })();
+// 2026-12-13 문쌤: 이름 모를 곳은 '충주시 어딘가' 대신 '충주시'로 (예전에 만든 장소도 고쳐요)
+S.trips.forEach((t) => (t.spots || []).forEach((sp) => { if (/ 어딘가$/.test(sp.name || '')) sp.name = sp.name.replace(/ 어딘가$/, ''); }));
 function save() {
   try { localStorage.setItem(KEY, JSON.stringify(S)); }
   catch { toast('이 브라우저 저장 공간이 꽉 찼어요. 설정 › 기록 내보내기로 보관해 주세요'); }
