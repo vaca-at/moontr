@@ -79,6 +79,11 @@ export default {
         return json(req, await desk.fetch('https://desk/add', { method: 'POST', body: JSON.stringify({ app: body.app, uid: body.uid, from: 'op', text }) }).then((x) => x.json()));
       }
       if (url.pathname === '/admin/delete' && req.method === 'POST') return json(req, await desk.fetch('https://desk/delete', { method: 'POST', body: JSON.stringify({ app: body.app, uid: body.uid }) }).then((x) => x.json()));
+      // (2026-12-13) AI 답 초안: 관리자가 보낼 답을 AI 가 먼저 써 줘요 (보내기 전에 관리자가 고쳐요). 대화 글은 화면이 넘겨줘요 (읽음 표시는 바꾸지 않아요)
+      if (url.pathname === '/admin/draft' && req.method === 'POST') {
+        let msgs = Array.isArray(body.msgs) ? body.msgs.slice(-12).map((m) => ({ from: m.from, text: clean(m.text, 800) })) : [];
+        return json(req, { text: await draftAnswer(env, body.app, clean(body.appName, 30), msgs) });
+      }
       if (url.pathname === '/admin/done' && req.method === 'POST') return json(req, await desk.fetch('https://desk/done', { method: 'POST', body: JSON.stringify({ app: body.app, uid: body.uid }) }).then((x) => x.json()));
     }
     return json(req, { ok: true, service: 'moontr-help' });
@@ -109,6 +114,20 @@ ${a.note ? `[꼭 지킬 것] ${a.note}\n` : ''}[앱 설명] ${a.about}
   return '';
 }
 
+// 관리자 답 초안 (문의함 [AI 초안] 단추)
+async function draftAnswer(env, app, appName, msgs) {
+  const a = APPS[app] || { name: appName || '앱', about: '', note: '' };
+  const talk = msgs.map((m) => `${m.from === 'user' ? '사용자' : m.from === 'op' ? '관리자' : 'AI'}: ${m.text}`).join('\n').slice(-5000);
+  const sys = `너는 '${a.name}' 앱을 혼자 만든 현직 교사 개발자야. 아래 대화의 마지막 사용자 글에 관리자로서 보낼 답장을 한국어로 써.
+따뜻하고 짧게(2~4문장), 쉬운 말로. 고칠 일이면 확인해서 고치겠다고, 제안이면 고맙다고 해. 지킬 수 없는 약속(날짜)은 하지 마.
+막말 · 장난 글이면 차분하게 한 줄로 답해. 답장 글만 써 (인사말 머리 · 설명 · 따옴표 없이).
+${a.note ? `[꼭 지킬 것] ${a.note}\n` : ''}${a.about ? `[앱 설명] ${a.about}` : ''}`;
+  for (const model of ['@cf/meta/llama-3.3-70b-instruct-fp8-fast', '@cf/qwen/qwen3-30b-a3b-fp8']) {
+    try { const r = await env.AI.run(model, { messages: [{ role: 'system', content: sys }, { role: 'user', content: talk || '(글 없음)' }], max_tokens: 300 }); const v = r?.response ?? r?.choices?.[0]?.message?.content ?? ''; const out = String(typeof v === 'string' ? v : JSON.stringify(v)).replace(/<think>[\s\S]*?<\/think>/g, '').trim(); if (out) return out.slice(0, 1200); } catch (e) { console.log('초안 오류', model, String(e).slice(0, 200)); }
+  }
+  return '';
+}
+
 // ───────── 대화 보관함 (Durable Object 하나) ─────────
 //  t:<app>:<uid> = { app, uid, name, msgs:[{from,text,at}], updatedAt, last, unreadOp, unreadUser, hour:[보낸 시각들] }
 export class Desk extends DurableObject {
@@ -132,11 +151,16 @@ export class Desk extends DurableObject {
     }
     if (url.pathname === '/threads') {
       const all = await st.list({ prefix: 't:' }), out = [];
-      for (const t of all.values()) out.push({ app: t.app, uid: t.uid, name: t.name, last: t.last, updatedAt: t.updatedAt, unreadOp: t.unreadOp || 0, n: t.msgs.length });
+      // (2026-12-13) 문의함 현황판용: 처음 글 시각 · 관리자 마지막 답 시각 · 답이 필요한지(사용자 글이 관리자 답 · [처리 끝]보다 뒤) · 사용자 글 수
+      for (const t of all.values()) {
+        const M = t.msgs || [], lastU = M.findLastIndex((m) => m.from === 'user'), lastO = M.findLastIndex((m) => m.from === 'op');
+        out.push({ app: t.app, uid: t.uid, name: t.name, last: t.last, updatedAt: t.updatedAt, unreadOp: t.unreadOp || 0, n: M.length,
+          firstAt: M[0]?.at || t.updatedAt, opAt: lastO >= 0 ? M[lastO].at : 0, needs: lastU > lastO && !(t.doneAt >= M[lastU].at) ? 1 : 0, userN: M.filter((m) => m.from === 'user').length });
+      }
       out.sort((a, b) => b.updatedAt - a.updatedAt); return Response.json({ threads: out.slice(0, 300), unread: out.reduce((s, t) => s + (t.unreadOp ? 1 : 0), 0) });
     }
     if (url.pathname === '/delete') { const b = await req.json(); await st.delete(`t:${b.app}:${b.uid}`); return Response.json({ ok: true }); }
-    if (url.pathname === '/done') { const b = await req.json(), key = `t:${b.app}:${b.uid}`, t = await st.get(key); if (t) { t.unreadOp = 0; await st.put(key, t); } return Response.json({ ok: true }); }
+    if (url.pathname === '/done') { const b = await req.json(), key = `t:${b.app}:${b.uid}`, t = await st.get(key); if (t) { t.unreadOp = 0; t.doneAt = Date.now(); await st.put(key, t); } return Response.json({ ok: true }); }   // doneAt = 문의함 [처리 끝] 누른 때 (그 뒤에 사용자 글이 오면 다시 '답 필요')
     return new Response('?', { status: 404 });
   }
 }
