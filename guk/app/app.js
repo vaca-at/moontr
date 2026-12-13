@@ -132,8 +132,9 @@ SOUPS.forEach((s) => {
 const byId = (id) => SOUPS.find((s) => s.id === id) || null;
 const byName = (n) => SOUPS.find((s) => s.name === n) || null;
 const countSort = (pred) => { const c = {}; SOUPS.forEach((s) => s.ing.forEach((i) => { if (pred(i)) c[i.base] = (c[i.base] || 0) + 1; })); return Object.keys(c).sort((a, b) => c[b] !== c[a] ? c[b] - c[a] : (a < b ? -1 : 1)); };
-const PANTRY_ITEMS = (() => { const o = countSort((i) => !i.fresh && !['물', '생수'].includes(i.base)); ['간장', '설탕', '후추', '식용유', '쌀'].forEach((x) => { if (!o.includes(x)) o.push(x); }); return o; })();
 const PANTRY_DEFAULT = ['국간장', '간장', '소금', '설탕', '후추', '참기름', '고춧가루', '식용유', '된장', '고추장', '코인육수', '다시다'];
+// 기본 양념(고추장 · 된장 …)을 먼저, 나머지는 많이 쓰는 순 (2026-12-13 앱과 같게)
+const PANTRY_ITEMS = (() => { const rest = countSort((i) => !i.fresh && !['물', '생수'].includes(i.base)).filter((x) => !PANTRY_DEFAULT.includes(x)); return PANTRY_DEFAULT.concat(rest, rest.includes('쌀') ? [] : ['쌀']); })();
 const FRIDGE_ITEMS = countSort((i) => i.fresh);
 const MORNING = ['대파', '계란', '두부', '무', '콩나물', '양파', '감자', '김치', '애호박', '떡국 떡', '마른미역', '황태채', '어묵', '팽이버섯', '순두부', '소고기 국거리'];
 const SOON = new Set(['어묵', '콩나물', '순두부', '부추', '시금치', '배추', '아욱', '냉이', '애호박', '팽이버섯', '느타리버섯', '토마토', '유부', '맛살', '오이', '소고기 국거리', '차돌박이', '돼지고기 앞다리', '손질 오징어', '바지락', '홍합', '굴', '매생이', '손질 동태', '청국장', '닭다리살', '불고기용 소고기', '냉동 수제비']);
