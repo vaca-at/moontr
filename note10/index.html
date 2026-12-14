@@ -3479,6 +3479,160 @@ function recProgress(L) {
     <div class="rd-legend"><span><i style="background:var(--blue);border-color:var(--blue)"></i>끝남 (단계 색)</span><span><i style="background:linear-gradient(90deg,#f6c6d6 50%,#fff 50%)"></i>채우는 중</span><span><i></i>아직</span><span><i style="background:var(--red);border-color:var(--red)"></i>바이트 넘침</span><span>칸을 누르면 그 친구의 그 화면으로 가요</span></div>`;
   return { hero, stages, items, matrix };
 }
+/* 📊 우리반 대시보드 (2026-12-14, 시안 B+): 칠판 띠 · 모아모아 흐름 1→4 · 자율/진로/행발 잔디밭 · 친구별 동그라미 세 개
+   색은 RB_AREA(칸 세 개) · RB_MAT(자료 종류)에서 고쳐요. 마감일은 설정 S.niceDue 에 저장 (이 기기) */
+const RB_AREA = { 자율: '#2f8f74', 진로: '#e2694c', 행특: '#7b5fb0' };
+const RB_MAT = [
+  { t: '상담', c: '#4d7fb8', n: s => s.counsels.length },
+  { t: '독후감 · 자료', c: '#c4677f', n: s => (s.reads || []).length },
+  { t: '자기평가서', c: '#5c7f8a', n: s => Object.keys(s.self?.a || {}).length ? 1 : 0 },
+  { t: '활동', c: '#6c9a3f', n: s => s.acts.length },
+  { t: '일화', c: '#a07850', n: s => s.episodes.length },
+  { t: '진로검사', c: '#3f8fa0', n: s => s.test ? 1 : 0 },
+  { t: '상점', c: '#8a8070', n: s => meritOf(s).filter(x => x.type === '상점').length },
+];
+const RB_CSS = `
+.rb{--chalk:#24382f;--cream:#f6efe2;--mint:#3fbf9b;--coral:#e9765b;font-size:14.5px}
+.rb-band{background:var(--chalk);color:#f3efe2;border-radius:20px;padding:24px 28px 70px;display:flex;gap:24px;align-items:center;flex-wrap:wrap}
+.rb-band h2{font-family:var(--hand);font-weight:400;font-size:44px;line-height:1.08;margin:0}
+.rb-band .sub{color:#d6ddd7;margin-top:8px;font-size:15px}
+.rb-num{font-size:12.5px;color:#b9c4bc}.rb-num b{display:block;font-size:34px;color:#f3efe2;line-height:1.1;font-variant-numeric:tabular-nums}
+.rb-stamp{width:124px;height:124px;border-radius:50%;border:3px solid var(--coral);outline:1px dashed var(--coral);outline-offset:-10px;color:#f4a58f;display:flex;flex-direction:column;align-items:center;justify-content:center;transform:rotate(-8deg);text-align:center;line-height:1.15;position:relative}
+.rb-stamp b{font-size:32px}.rb-stamp small{font-size:11px}
+.rb-stamp input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%}
+.rb-card{position:relative;background:#fffdf8;border-radius:18px;padding:22px 24px;box-shadow:0 6px 18px rgba(36,56,47,.1);margin-bottom:18px}
+.rb-tape{position:absolute;top:-11px;width:100px;height:24px;transform:rotate(-4deg)}
+.rb-card h3{font-family:var(--hand);font-weight:400;font-size:28px;margin:0}
+.rb-flow{display:grid;grid-template-columns:1.4fr 30px 1fr 30px 1fr 30px .85fr;margin-top:14px}
+.rb-st{background:var(--cream);border-radius:14px;padding:14px;cursor:pointer;min-width:0}
+.rb-st:hover{outline:2px solid var(--chalk)}
+.rb-st .h{display:flex;align-items:center;gap:8px;margin-bottom:8px;font-weight:700}
+.rb-st .h i{width:24px;height:24px;border-radius:50%;background:var(--coral);color:#fff;display:grid;place-items:center;font-style:normal;font-size:13px;flex:none}
+.rb-st .big{margin-left:auto;font-size:24px}
+.rb-st.end{background:var(--chalk);color:#f3efe2}
+.rb-chip{display:inline-block;background:#fffdf8;border:1.5px solid var(--c);border-radius:9px;padding:3px 8px;font-size:12.5px;margin:0 4px 5px 0}
+.rb-chip b{color:var(--c)}
+.rb-arrow{display:grid;place-items:center;color:var(--chalk);font-size:18px}
+.rb-paper{position:relative;height:70px;margin:2px 0 6px}
+.rb-paper span{position:absolute;width:100px;height:62px;background:#fff;border:1px solid #ddd3c2;border-radius:6px}
+.rb-bar{height:8px;background:#e2dacb;border-radius:4px;overflow:hidden;margin:2px 0 7px}.rb-bar i{display:block;height:100%;border-radius:4px}
+.rb-grass{overflow-x:auto;padding-bottom:4px}
+.rb-grass .g{display:grid;gap:3px;align-items:center}
+.rb-grass .g i{width:11px;height:11px;border-radius:2px;display:block}
+.rb-grass .mo{font-size:11px;color:#6f6a60;white-space:nowrap;height:14px}
+.rb-grass .lb{font-size:12.5px;white-space:nowrap;padding-right:6px;display:flex;align-items:center;gap:5px}
+.rb-tbl{overflow-x:auto}.rb-tbl table{border-collapse:collapse;width:100%;min-width:680px;font-size:13.5px}
+.rb-tbl th{font-size:12px;color:#6f6a60;font-weight:500;text-align:left;padding:6px 8px;border-bottom:1px solid #e6ddcc}
+.rb-tbl td{padding:8px;border-bottom:1px solid #efe7d8;vertical-align:middle}
+.rb-tbl tr.r{cursor:pointer}.rb-tbl tr.r:hover td{background:#faf5ea}
+.rb-sq{display:inline-block;width:11px;height:11px;border-radius:3px;margin:0 2px 2px 0;vertical-align:middle}
+.rb-dot{display:inline-block;width:14px;height:14px;border-radius:50%;margin-right:4px;vertical-align:middle;border:2px solid var(--c);box-sizing:border-box}
+.rb-dot.ok{background:var(--c)}.rb-dot.half{background:linear-gradient(90deg,var(--c) 50%,transparent 50%)}.rb-dot.over{background:#c0392b;border-color:#c0392b}
+.rb-lg{display:flex;flex-wrap:wrap;gap:12px;font-size:12px;color:#6f6a60;align-items:center}
+@media(max-width:900px){.rb-flow{grid-template-columns:1fr}.rb-arrow{transform:rotate(90deg);height:26px}.rb-band h2{font-size:34px}}`;
+// 학년도 시작(3월 1일) — 1 · 2월이면 지난해 3월
+function rbYearStart() { const t = new Date(), y = t.getMonth() < 2 ? t.getFullYear() - 1 : t.getFullYear(); return new Date(y, 2, 1); }
+// 잔디밭 자료: 날짜가 있는 기록을 칸 세 개로 나눠 세요 (활동 영역 · 상담 종류 · 문장 바구니 영역)
+function rbGrassData(L) {
+  const G = { 자율: {}, 진로: {}, 행특: {} }, add = (a, d) => { if (!d || !G[a]) return; d = String(d).slice(0, 10); G[a][d] = (G[a][d] || 0) + 1; };
+  const actA = { 자율: '자율', 동아리: '자율', 진로: '진로', 독서: '진로', 심화탐구: '진로', 기타: '행특' };
+  L.forEach(s => {
+    s.acts.forEach(x => add(actA[x.area] || '행특', x.date));
+    s.counsels.forEach(x => add(x.type === '진로' || x.type === '학업' ? '진로' : '행특', x.date));
+    (s.reads || []).forEach(x => add('진로', x.date));
+    s.episodes.forEach(x => add('행특', x.date));
+    s.sentences.forEach(x => add(x.area, x.date));
+    meritOf(s).filter(x => x.type === '상점').forEach(x => add('행특', x.d));
+  });
+  return G;
+}
+function rbGrass(L) {
+  const G = rbGrassData(L), t0 = rbYearStart(), now = new Date(), td = today();
+  const st = new Date(t0); st.setDate(st.getDate() - ((st.getDay() + 6) % 7));   // 그 주 월요일부터
+  const weeks = []; for (let d = new Date(st); d <= now; d.setDate(d.getDate() + 7)) weeks.push(new Date(d));
+  const dayOf = (w, i) => { const d = new Date(w); d.setDate(d.getDate() + i); return d; };
+  // 월 ~ 금 다섯 줄 (토 · 일 기록은 금요일 칸에 더해요)
+  const cell = (a, w, i) => { let n = 0; const days = i === 4 ? [4, 5, 6] : [i]; days.forEach(k => { n += G[a][ymd(dayOf(w, k))] || 0; }); return n; };
+  let max = 1; AREAS.forEach(a => weeks.forEach(w => { for (let i = 0; i < 5; i++) max = Math.max(max, cell(a.k, w, i)); }));
+  const cols = `grid-template-columns:78px repeat(${weeks.length},11px)`;
+  const months = `<div class="g" style="${cols}"><span></span>${weeks.map((w, j) => { const m = dayOf(w, 6).getMonth(); return `<span class="mo">${j === 0 || dayOf(weeks[j - 1], 6).getMonth() !== m ? (m + 1) + '월' : ''}</span>`; }).join('')}</div>`;
+  const rows = AREAS.map(a => { const c = RB_AREA[a.k], tot = Object.values(G[a.k]).reduce((x, y) => x + y, 0);
+    return `<div style="margin-top:6px">${[0, 1, 2, 3, 4].map(i => `<div class="g" style="${cols};margin-bottom:3px">${i === 2 ? `<span class="lb"><i style="width:9px;height:9px;border-radius:50%;background:${c}"></i>${a.short} <span class="mini">${tot}</span></span>` : '<span></span>'}${weeks.map(w => { const d = dayOf(w, i), ds = ymd(d);
+        if (ds > td || d < t0) return '<i></i>';
+        const n = cell(a.k, w, i), lv = n ? Math.ceil(n / max * 4) : 0;
+        return `<i style="background:${lv ? c : '#ebe3d3'};${lv ? `opacity:${[0, .3, .5, .75, 1][lv]}` : ''}" title="${d.getMonth() + 1}월 ${d.getDate()}일${i === 4 ? ' (주말 포함)' : ''} · ${a.short} ${n}개"></i>`; }).join('')}</div>`).join('')}</div>`; }).join('');
+  return { html: `<div class="rb-grass">${months}${rows}</div>`, total: AREAS.map(a => Object.values(G[a.k]).reduce((x, y) => x + y, 0)) };
+}
+// 칸 동그라미 하나: 꽉 = 한도의 80% 이상 · 반 = 쓰는 중 · 빈 = 아직 · 빨강 = 넘침
+const rbDot = (s, a) => { const b = recBytes(s, a), over = b > a.limit, v = b / (a.limit * REC_FILL);
+  return `<span class="rb-dot ${over ? 'over' : v >= 1 ? 'ok' : b ? 'half' : ''}" style="--c:${RB_AREA[a.k]}" title="${a.short} ${b} / ${a.limit}B${over ? ' 넘침' : ''}"></span>`; };
+// 친구마다 다음 할 일 (넘친 칸이 먼저)
+function rbNext(s) {
+  const ov = AREAS.find(a => recBytes(s, a) > a.limit);
+  if (ov) return { t: `${ov.short} ${recBytes(s, ov) - ov.limit}B 줄이기`, sec: 7, bad: true };
+  const it = REC_ITEMS.find(x => x.v(s) < 1);
+  if (!it) return { t: '한 장 완성', sec: 22, done: true };
+  const T = { self: '자기평가서 받기', reads: '자료 받기', merit: '상벌점 넣기', test: '진로검사 넣기', counsel: '상담하기', report: '종합 보고서 만들기', pick: '꼭 넣을 것 고르기', check: '점검하기' };
+  return { t: T[it.k] || `${it.area.short} 칸 쓰기`, sec: it.sec };
+}
+// 평일 수 (오늘부터 마감일까지)
+const rbWorkdays = due => { let n = 0; const d = new Date(), e = new Date(due + 'T00:00'); for (; d <= e; d.setDate(d.getDate() + 1)) if (d.getDay() % 6) n++; return n; };
+function recBoard(L) {
+  const N = L.length || 1, matN = s => RB_MAT.reduce((n, m) => n + m.n(s), 0);
+  const total = L.reduce((n, s) => n + matN(s), 0);
+  const rep = L.filter(s => REC_ITEMS.find(x => x.k === 'report').v(s)).length;
+  const chk = REC_ITEMS.find(x => x.k === 'check'), done = L.filter(s => chk.v(s)).length;
+  const over = L.reduce((n, s) => n + AREAS.filter(a => recBytes(s, a) > a.limit).length, 0);
+  const due = S.niceDue || '', dd = due ? Math.ceil((new Date(due + 'T00:00') - new Date(today() + 'T00:00')) / 864e5) : null;
+  const wd = due && dd >= 0 ? rbWorkdays(due) : 0, perDay = wd ? Math.ceil((L.length - done) / wd) : 0;
+  const band = `<div class="rb-band">
+    <div style="flex:1 1 420px;min-width:0"><h2>자료 ${total}개가 모여<br>생기부 ${L.length}장이 되는 중</h2>
+      <div class="sub">${done}명은 한 장으로 끝났고, ${rep}명은 보고서까지 묶였어요.${due && dd >= 0 && L.length > done ? ` 마감까지 하루 ${perDay}명씩이면 돼요.` : ''}</div></div>
+    <div style="display:flex;gap:26px;align-items:center;flex-wrap:wrap">
+      <div class="rb-num">한 장 완성<b>${done}<small style="font-size:15px;color:#b9c4bc"> / ${L.length}</small></b></div>
+      <div class="rb-num">바이트 넘침<b style="color:${over ? '#f4a58f' : '#f3efe2'}">${over}</b></div>
+      <label class="rb-stamp" title="눌러서 나이스 마감일을 바꿔요">${due ? `<small>나이스 마감</small><b>${dd > 0 ? 'D-' + dd : dd === 0 ? 'D-DAY' : '끝'}</b><small>${due.slice(2).replace(/-/g, '.')}</small>` : '<small>나이스</small><b style="font-size:20px">마감일</b><small>눌러서 넣기</small>'}
+        <input type="date" value="${due}" onchange="S.niceDue=this.value;saveSettings();render()" aria-label="나이스 마감일"></label>
+    </div></div>`;
+  const chips = RB_MAT.map(m => { const n = L.reduce((x, s) => x + m.n(s), 0); return n ? `<span class="rb-chip" style="--c:${m.c}"><b>${n}</b> ${m.t}</span>` : ''; }).join('');
+  const areaN = AREAS.map(a => ({ a, n: L.filter(s => recBytes(s, a) >= a.limit * REC_FILL).length }));
+  const flow = `<div class="rb-card" style="margin:-48px 14px 18px">
+    <span class="rb-tape" style="left:50px;background:rgba(233,118,91,.55)"></span><span class="rb-tape" style="right:60px;background:rgba(63,191,155,.5);transform:rotate(5deg)"></span>
+    <div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap"><h3>모아모아 흐름</h3><span class="mini">흩어진 자료 → 한 사람 이야기 → 나이스 세 칸 → 한 장 · 상자를 누르면 아직인 친구에게로</span></div>
+    <div class="rb-flow">
+      <div class="rb-st" onclick="recStageGo(0)"><div class="h"><i>1</i>모으기<span class="big">${total}</span></div>${chips || '<span class="mini">학생 자료 · 상담 · 활동을 넣으면 여기 모여요</span>'}</div>
+      <div class="rb-arrow" aria-hidden="true">→</div>
+      <div class="rb-st" onclick="recStageGo(2)"><div class="h"><i>2</i>한 사람으로 묶기</div>
+        <div class="rb-paper" aria-hidden="true"><span style="left:14px;top:8px;transform:rotate(-6deg)"></span><span style="left:24px;top:3px;transform:rotate(3deg)"></span><span style="left:34px;top:0;padding:9px;box-sizing:border-box"><i style="display:block;height:5px;width:70%;background:var(--mint);border-radius:3px;margin-bottom:7px"></i><i style="display:block;height:4px;background:#e2dacb;margin-bottom:5px"></i><i style="display:block;height:4px;width:80%;background:#e2dacb"></i></span></div>
+        <div style="font-size:24px;font-weight:700">${rep}<span style="font-size:14px;font-weight:400;color:#6f6a60"> / ${L.length}명 종합 보고서</span></div></div>
+      <div class="rb-arrow" aria-hidden="true">→</div>
+      <div class="rb-st" onclick="recStageGo(3)"><div class="h"><i>3</i>세 칸 쓰기</div>
+        ${areaN.map(({ a, n }) => `<div style="display:flex;font-size:13px"><span>${a.short}</span><span style="margin-left:auto">${n}명</span></div><div class="rb-bar"><i style="width:${n / N * 100}%;background:${RB_AREA[a.k]}"></i></div>`).join('')}</div>
+      <div class="rb-arrow" aria-hidden="true">→</div>
+      <div class="rb-st end" onclick="recStageGo(4)"><div class="h"><i>4</i>한 장 완성</div><div style="font-family:var(--hand);font-size:56px;line-height:1">${done}장</div><div style="font-size:12.5px;color:#b9c4bc;margin-top:4px">점검 끝 · 나이스에 붙일 준비</div></div>
+    </div></div>`;
+  const g = rbGrass(L);
+  const grass = `<div class="rb-card"><span class="rb-tape" style="left:70px;background:rgba(63,191,155,.5)"></span>
+    <div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin-bottom:8px"><h3>자율 · 진로 · 행발 잔디밭</h3>
+      <span class="mini">${rbYearStart().getFullYear()}학년도 3월부터 오늘까지 · 날짜가 있는 상담 · 활동 · 독후감 · 일화 · 문장 · 상점이 그날 칸에 쌓여요 (토 · 일은 금요일 칸에)</span></div>
+    ${g.html}
+    <div class="rb-lg" style="margin-top:8px"><span>적음</span>${[.3, .5, .75, 1].map(o => `<i class="rb-sq" style="background:#2f8f74;opacity:${o}"></i>`).join('')}<span>많음</span>
+      <span style="margin-left:10px">활동: 자율 · 동아리 → 자율·자치, 진로 · 독서 · 심화탐구 → 진로 / 상담: 진로 · 학업 → 진로, 나머지 → 행발 / 독후감 → 진로 / 일화 · 상점 → 행발</span></div></div>`;
+  const sort = V.rdSort || 'num', rows = [...L].sort(sort === 'slow' ? (a, b) => recPct(a) - recPct(b) || a.num - b.num : (a, b) => a.num - b.num);
+  const tbl = `<div class="rb-card"><div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin-bottom:8px"><h3>친구마다 어디까지 왔나</h3><span class="mini">줄을 누르면 그 친구의 다음 할 일 화면으로</span>
+      <span style="margin-left:auto;display:flex;gap:6px"><button class="pill ${sort === 'num' ? 'on' : ''}" onclick="V.rdSort='num';render()">번호순</button><button class="pill ${sort === 'slow' ? 'on' : ''}" onclick="V.rdSort='slow';render()">느린 친구 먼저</button></span></div>
+    <div class="rb-tbl"><table><tr><th>친구</th><th>1 모은 자료</th><th>2 보고서</th><th>3 세 칸 (자율 · 진로 · 행발)</th><th>4 다음 할 일</th><th style="text-align:right">진행</th></tr>
+    ${rows.map(s => { const nx = rbNext(s), r = REC_ITEMS.find(x => x.k === 'report').v(s), sq = RB_MAT.flatMap(m => Array(Math.min(m.n(s), 6)).fill(m.c)), more = matN(s) - sq.length;
+      return `<tr class="r" onclick="recGo('${s.id}',${nx.sec})"><td style="white-space:nowrap">${recName(s, 18)}</td>
+        <td>${sq.slice(0, 18).map(c => `<i class="rb-sq" style="background:${c}"></i>`).join('')}${sq.length > 18 || more > 0 ? `<span class="mini"> +${Math.max(0, sq.length - 18) + Math.max(0, more)}</span>` : ''}${sq.length ? '' : '<span class="mini" style="color:#b0563f">아직 없음</span>'}</td>
+        <td style="color:${r ? '#2f8f74' : '#b0563f'};font-weight:500;white-space:nowrap">${r ? '묶음 끝' : '아직'}</td>
+        <td style="white-space:nowrap">${AREAS.map(a => rbDot(s, a)).join('')}</td>
+        <td style="color:${nx.bad ? '#b0563f' : nx.done ? '#2f8f74' : 'inherit'};white-space:nowrap">${esc(nx.t)}</td>
+        <td style="text-align:right;font-weight:700">${recPct(s)}%</td></tr>`; }).join('')}</table></div>
+    <div class="rb-lg" style="margin-top:8px">${RB_MAT.map(m => `<span><i class="rb-sq" style="background:${m.c}"></i>${m.t}</span>`).join('')}
+      <span style="margin-left:8px"><i class="rb-dot ok" style="--c:#2f8f74"></i>한도의 ${REC_FILL * 100}% 이상</span><span><i class="rb-dot half" style="--c:#2f8f74"></i>쓰는 중</span><span><i class="rb-dot" style="--c:#2f8f74"></i>아직</span><span><i class="rb-dot over"></i>넘침</span></div></div>`;
+  return `<style>${RB_CSS}</style><div class="rb">${band}${flow}${grass}${tbl}</div>`;
+}
 function secRecDash() {
   const L = classStudents(), N = L.length || 1;
   const card = (t, sub, body, wide) => `<div class="box" style="${wide ? 'grid-column:1/-1' : ''}"><div class="hd ${['pink', 'green', 'blue', 'purple', 'mustard'][t.length % 5]}">${t} <span class="sp mini" style="color:#fff">${sub}</span></div><div class="bd">${body}</div></div>`;
@@ -3519,11 +3673,13 @@ function secRecDash() {
   return `<style>${REC_CSS}</style>
     <div class="row" style="margin-bottom:12px;align-items:center"><p class="lead" style="margin:0">우리반 생기부 준비를 <mark>한눈에</mark> 봐요. 이름 · 칸을 누르면 그 친구의 그 화면으로 가요.</p>
       <button class="btn ghost sm" style="margin-left:auto" onclick="sheetPrint(true)">🖨 한 장 정리 모두 인쇄</button></div>
-    ${L.length ? P.hero + P.stages : '<div class="empty">＋ 개인 상담 기록에서 친구를 먼저 추가해 주세요</div>'}
+    ${L.length ? recBoard(L) : '<div class="empty">＋ 개인 상담 기록에서 친구를 먼저 추가해 주세요</div>'}
+    <details style="margin-top:4px"><summary class="hand" style="font-size:20px;cursor:pointer">📋 항목 ${REC_ITEMS.length}개로 자세히 (단계별 · 항목별 · 친구별 표)</summary>
+    ${L.length ? P.stages : ''}
     <div class="cols c2">
       ${card('📋 항목별 진행', `항목 ${REC_ITEMS.length}개`, P.items)}
       ${card('🧑‍🤝‍🧑 친구별 진행', `${L.length}명 × 항목 ${REC_ITEMS.length}개`, P.matrix)}
-    </div>
+    </div></details>
     <h3 class="hand" style="font-size:22px;margin:22px 0 10px">🔎 항목별로 자세히</h3>
     <div class="cols c2">
       ${card('📝 자기평가서로 보는 우리반', `${L.length - noSelf.length}명 냄`, selfC)}
