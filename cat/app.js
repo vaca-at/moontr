@@ -1,6 +1,7 @@
 // 고양이의 하루 바탕화면 웹 (2026-12-15). 앱 영상을 웹용으로 바꾼 v/*.mp4 (위 = 색, 아래 = 투명도)를 WebGL 로 합쳐 그려요.
 // 저장은 이 브라우저 localStorage 'cat-desk' 하나. 아이폰과 이어 보기(로그인)는 앱 1.1 때.
 import { LOOPS, NOSE } from './clips.js?v=1';
+import { signIn, signOutNow, watch, kindName, kindOf } from './login.js?v=1';
 
 const $ = s => document.querySelector(s);
 const KINDS = [
@@ -276,6 +277,31 @@ if (q.has('demo')) {
   S.ddays = [{ t: '엄마 생일', date: dkey(new Date(Date.now() + 2 * 864e5)), yearly: true }]; S.churu = 24;
   localStorage.setItem = () => {};
 }
+// ── 로그인 · 처음 화면 ──
+// 처음 들어온 날만 반반 카드(왼쪽 설명 · 오른쪽 로그인). '로그인 없이 쓰기'나 로그인하면 다시 안 떠요. 로그인은 설정 맨 위에서도
+let me = null, firstAuth = true;
+const gate = $('#gate');
+function fitGate() { const k = Math.min(1, innerWidth / 1340, innerHeight / 800); gate.querySelector('.gc').style.transform = `scale(${k})` }
+addEventListener('resize', fitGate);
+function renderAcct() {
+  $('#acctIn').style.display = me ? 'none' : '';
+  $('#acct').innerHTML = me ? `<div class="acct"><span>${kindName(kindOf(me))} 로그인${me.displayName ? ' · ' : ''}<b style="font-weight:400"></b></span><button id="out">로그아웃</button></div><p style="margin-top:6px">아이폰 앱과 할 일 이어 보기는 앱 업데이트(1.1) 뒤에 열려요.</p>` : '';
+  if (me) { $('#acct b').textContent = me.displayName || ''; $('#out').onclick = () => signOutNow() }
+}
+document.querySelectorAll('[data-login]').forEach(b => b.onclick = async () => {
+  const inGate = !!b.closest('#gate'), err = inGate ? $('#gErr') : $('#sErr');
+  document.querySelectorAll('[data-login]').forEach(x => x.disabled = true); err.textContent = '';
+  err.textContent = await signIn(b.dataset.login, inGate ? $('#keep').checked : true);
+  document.querySelectorAll('[data-login]').forEach(x => x.disabled = false);
+});
+$('#skip').onclick = () => { S.intro = 1; save(); gate.classList.remove('open'); setTimeout(() => { play('greet'); hearts(3); say('반가워요! 오른쪽에 오늘 할 일을 적어 봐요') }, 300) };
+watch(u => {
+  const was = me; me = u; renderAcct();
+  if (u) {
+    if (gate.classList.contains('open') || (!was && !firstAuth)) { gate.classList.remove('open'); S.intro = 1; save(); play('greet'); hearts(4); say(`${u.displayName ? u.displayName.split(' ')[0] + '님 ' : ''}반가워요! 아이폰과 이어 보기는 곧 열려요`) }
+  } else if (firstAuth && !S.intro && !q.has('demo') && !q.has('nogate')) { fitGate(); gate.classList.add('open') }
+  firstAuth = false;
+});
 // ── 시작 ──
 sizeCat(); renderTodo(); renderCard(); renderSet(); sky(); loadWx(); setInterval(loadWx, 30 * 60e3);
 rest();
