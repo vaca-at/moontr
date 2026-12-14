@@ -3388,6 +3388,14 @@ async function setukPick(id, i) {
   try { await db.collection('drs_reports').doc('setuk_' + id).set({ pick: p }, { merge: true }); D.pick = p; ad_renderSetuk(); } catch (e) { alert('저장하지 못했어요: ' + e.message); }
 }
 async function setukCopy(t) { try { await navigator.clipboard.writeText(t); setukMsg('📋 복사했어요. 나이스에 붙여 넣으세요'); } catch (e) { setukMsg('복사가 막혔어요. 글을 직접 골라 복사해 주세요', true); } }
+// 아직 안 고른 학생을 한꺼번에 같은 버전으로 (고른 학생은 그대로)
+async function setukPickAll(g, i) {
+  const L = gradeStudents(g).filter(m => { const D = REPORTS['setuk_' + m.id]; return D && D.pick == null && D.v[i]; });
+  if (!L.length) return setukMsg(`${g}학년에 아직 안 고른 학생이 없어요`);
+  let n = 0;
+  for (const m of L) { try { await db.collection('drs_reports').doc('setuk_' + m.id).set({ pick: i }, { merge: true }); REPORTS['setuk_' + m.id].pick = i; n++; } catch (e) {} }
+  setukMsg(`✓ ${g}학년 ${n}명을 '${SETUK_STYLES[i][0]}'으로 골랐어요 (먼저 고른 학생은 그대로)`); ad_renderSetuk();
+}
 // 고른 세특을 학번(5자리) · 이름 · 세특 표로 (엑셀 · 구글 시트에 붙여 넣기)
 async function setukCopyGrade(g) {
   const rows = gradeStudents(g).map(m => { const D = REPORTS['setuk_' + m.id]; return D && D.pick != null && D.v[D.pick] ? [m.id, m.name, D.v[D.pick].text] : null; }).filter(Boolean);
@@ -3405,7 +3413,8 @@ function ad_renderSetuk() {
     const S = gradeStudents(g), made = S.filter(m => REPORTS['setuk_' + m.id]).length, picked = S.filter(m => { const D = REPORTS['setuk_' + m.id]; return D && D.pick != null; }).length;
     h += `<div class="card"><h2>${g === '1' ? '🐣' : '🌿'} ${g}학년 · ${S.length}명 <span class="muted" style="font-size:13px; font-weight:500">세특 ${made}명 · 고름 ${picked}명</span></h2>
       <div class="row" style="gap:6px; flex-wrap:wrap"><button class="btn small" ${AI_BUSY ? 'disabled' : ''} onclick="setukGrade('${g}')">✍️ 아직 없는 학생 모두 만들기</button>
-        <button class="btn small secondary" onclick="setukCopyGrade('${g}')">📋 고른 세특 표로 복사</button></div>
+        <button class="btn small secondary" onclick="setukCopyGrade('${g}')">📋 고른 세특 표로 복사</button>
+        <span class="muted" style="font-size:12.5px; align-self:center">안 고른 학생 모두</span>${SETUK_STYLES.map((x, i) => `<button class="btn small secondary" onclick="setukPickAll('${g}', ${i})">${x[0]}</button>`).join('')}</div>
       ${S.map(m => {
         const D = REPORTS['setuk_' + m.id], ns = NOTES.filter(n => n.sid === m.id).length, br = boothRole(m.id);
         const hrs = volActs().filter(a => (a.ids || []).includes(m.id)).reduce((s, a) => s + (Number(a.hours) || 0), 0);
