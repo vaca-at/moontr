@@ -16,9 +16,10 @@ const CITIES = [['서울', 37.5665, 126.978], ['인천', 37.4563, 126.7052], ['�
 
 // ── 저장 ──
 const KEY = 'cat-desk';
-const S = Object.assign({ kind: 'munchkin_cream', stage: 0, name: '모찌', city: '서울', todos: [], ddays: [], churu: 0, paid: {}, wall: false }, JSON.parse(localStorage.getItem(KEY) || '{}'));
+const S = Object.assign({ kind: 'munchkin_cream', stage: 0, name: '모찌', city: '서울', todos: [], ddays: [], churu: 0, paid: {}, wall: false, size: 1 }, JSON.parse(localStorage.getItem(KEY) || '{}'));
 const q = new URLSearchParams(location.search);
 if (q.get('cat') && KINDS.some(k => k[0] === q.get('cat'))) S.kind = q.get('cat');
+if (q.get('size')) S.size = Math.max(0, ['big', 'mid', 'small'].indexOf(q.get('size')));
 if (q.get('stage')) S.stage = q.get('stage') === 'young' || q.get('stage') === '1' ? 1 : 0;
 const HOUR = q.has('h') ? +q.get('h') : null;   // 확인용 ?h=14
 const hour = () => HOUR ?? new Date().getHours() + new Date().getMinutes() / 60;
@@ -55,6 +56,15 @@ const tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, tex);
 gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
 const uM = gl.getUniformLocation(prog, 'm'), uDim = gl.getUniformLocation(prog, 'dim');
 
+// 고양이 크기 (설정): 크게 · 보통 · 작게. 발이 양탄자 가운데(960, 915)에 오게
+const SIZES = [['크게', 500], ['보통', 400], ['작게', 310]];
+let CW = 400, CL = 760, CT = 547;
+function sizeCat() {
+  CW = (SIZES[S.size] || SIZES[1])[1]; CL = 960 - CW / 2; CT = 915 - CW * 0.92;
+  Object.assign(cv.style, { left: CL + 'px', top: CT + 'px', width: CW + 'px', height: CW + 'px' });
+  bub.style.right = (1920 - (CL + CW * 0.2)) + 'px'; bub.style.left = 'auto'; bub.style.top = (CT + CW * 0.08 - 20) + 'px';
+  showProps();
+}
 const clipName = a => `cat_${S.kind}_${STAGES[S.stage]}_${a}`;
 const vids = {};
 function vid(a) {
@@ -95,11 +105,11 @@ let napUntil = 0;
 // 밥그릇 · 츄르 그림 (영상 속 코 자리에 맞춰)
 function showProps() {
   const bowl = $('#bowl'), ch = $('#churu'), n = NOSE[clipName(act)];
-  const L = 710, T = 455, W = 500;
+  const L = CL, T = CT, W = CW;
   bowl.style.display = act === 'bowl' ? 'block' : 'none';
   ch.style.display = act === 'churu' ? 'block' : 'none';
-  if (act === 'bowl') { const x = n ? n[0] : .5, y = n ? n[1] : .85; bowl.style.width = '210px'; bowl.style.left = (L + x * W - 105) + 'px'; bowl.style.top = (T + y * W - 40) + 'px' }
-  if (act === 'churu' && n) { ch.style.width = '70px'; ch.style.left = (L + n[0] * W - 20) + 'px'; ch.style.top = (T + n[1] * W - 150) + 'px'; ch.style.transform = 'rotate(-160deg)' }
+  if (act === 'bowl') { const x = n ? n[0] : .5, y = n ? n[1] : .85, bw = W * 0.42; bowl.style.width = bw + 'px'; bowl.style.left = (L + x * W - bw / 2) + 'px'; bowl.style.top = (T + y * W - bw * 0.2) + 'px' }
+  if (act === 'churu' && n) { const cw = W * 0.14; ch.style.width = cw + 'px'; ch.style.left = (L + n[0] * W - cw * 0.3) + 'px'; ch.style.top = (T + n[1] * W - cw * 2.15) + 'px'; ch.style.transform = 'rotate(-160deg)' }
 }
 
 // 하트
@@ -107,7 +117,7 @@ function hearts(n = 4) {
   for (let i = 0; i < n; i++) setTimeout(() => {
     const h = document.createElement('div'); h.className = 'heart';
     h.innerHTML = '<svg width="44" height="44" viewBox="0 0 24 24" fill="#FF8FA3"><path d="M12 21s-7-4.4-9.3-8.6C1 9 3 5 6.6 5c2 0 3.4 1.2 5.4 3 2-1.8 3.4-3 5.4-3C21 5 23 9 21.3 12.4 19 16.6 12 21 12 21z"/></svg>';
-    h.style.left = (870 + Math.random() * 160) + 'px'; h.style.top = (520 + Math.random() * 60) + 'px';
+    h.style.left = (CL + CW * (0.32 + Math.random() * 0.32)) + 'px'; h.style.top = (CT + CW * 0.12 + Math.random() * 50) + 'px';
     stage.appendChild(h); setTimeout(() => h.remove(), 1700);
   }, i * 180);
 }
@@ -118,7 +128,7 @@ const bub = $('#bub'); let bubT;
 const pick = a => a[Math.floor(Math.random() * a.length)];
 function say(t, ms = 9000) {
   bub.textContent = t; bub.classList.add('show');
-  bub.style.right = (1920 - 830) + 'px'; bub.style.left = 'auto'; bub.style.top = '440px';
+  
   clearTimeout(bubT); bubT = setTimeout(() => bub.classList.remove('show'), ms);
 }
 function chatter() {
@@ -245,6 +255,7 @@ setInterval(sky, 60e3);
 function renderSet() {
   $('#pKind').innerHTML = ''; KINDS.forEach(([id, n]) => { const b = document.createElement('button'); b.textContent = n; b.className = id === S.kind ? 'on' : ''; b.onclick = () => { S.kind = id; save(); renderSet(); renderCard(); rest() }; $('#pKind').appendChild(b) });
   $('#pStage').innerHTML = ''; STAGE_NAME.forEach((n, i) => { const b = document.createElement('button'); b.textContent = n; b.className = i === S.stage ? 'on' : ''; b.onclick = () => { S.stage = i; save(); renderSet(); renderCard(); rest() }; $('#pStage').appendChild(b) });
+  $('#pSize').innerHTML = ''; SIZES.forEach(([n], i) => { const b = document.createElement('button'); b.textContent = n; b.className = i === S.size ? 'on' : ''; b.onclick = () => { S.size = i; save(); renderSet(); sizeCat() }; $('#pSize').appendChild(b) });
   $('#pName').value = S.name;
   $('#pCity').innerHTML = CITIES.map(c => `<option${c[0] === S.city ? ' selected' : ''}>${c[0]}</option>`).join('');
   $('#pWall').checked = S.wall; document.body.classList.toggle('wall', S.wall);
@@ -266,7 +277,7 @@ if (q.has('demo')) {
   localStorage.setItem = () => {};
 }
 // ── 시작 ──
-renderTodo(); renderCard(); renderSet(); sky(); loadWx(); setInterval(loadWx, 30 * 60e3);
+sizeCat(); renderTodo(); renderCard(); renderSet(); sky(); loadWx(); setInterval(loadWx, 30 * 60e3);
 rest();
 document.addEventListener('visibilitychange', () => { if (!document.hidden && cur) cur.play().catch(() => {}) });
 window.__desk = { S, play };
