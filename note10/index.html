@@ -404,7 +404,7 @@ let db = null;
 function normalize(s) {
   const o = Object.assign({
     id: uid(), emoji: '🐰', nick: '', career: '', careerDetail: '', worry: '', study: '',
-    mocks: [], grades: [], counsels: [], acts: [], episodes: [], sentences: [],
+    mocks: [], grades: [], counsels: [], acts: [], episodes: [], sentences: [], reads: [],   // reads = 📖 독후감 (2026-12-14)
     final: { 자율: '', 진로: '', 행특: '' }, aiEval: '', aiEvalDate: '', created: today(),
     ev: {}, comp: null, story: null, links: null, prep: null,   // 공통 행사 칸 · AI 분석 결과 (역량 지도 · 성장 서사 · 책·탐구 연결 · 상담 준비)
     check: {},   // 생기부 점검 결과 (글마다)
@@ -605,7 +605,7 @@ async function callAI(system, user, maxTokens = 1800) {  if (!S.apiKey) { openSe
   const text = typeof user === 'string' ? user : user.text;
   const imgs = typeof user === 'string' ? [] : (user.images || []);
   if (S.provider === 'claude') {
-    const content = imgs.length ? [...imgs.map(m => ({ type: 'image', source: { type: 'base64', media_type: m.mime, data: m.data } })), { type: 'text', text }] : text;
+    const content = imgs.length ? [...imgs.map(m => ({ type: m.mime === 'application/pdf' ? 'document' : 'image', source: { type: 'base64', media_type: m.mime, data: m.data } })), { type: 'text', text }] : text;
     const r = await fetch('https://api.anthropic.com/v1/messages', {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'x-api-key': S.apiKey, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' },
@@ -714,7 +714,7 @@ function nbytes(t) { let b = 0; for (const ch of String(t || '')) { if (ch === '
    🔒 어느 학생인지는 주소에 넣지 않아요 (학생 기록 주소를 열면 늘 맨 위 친구부터) */
 const RT_TAB = { cal: 'calendar', note: 'student', class: 'class', faq: 'faq' };
 const RT_CLASS = { cs: 'counsel', stat: 'stats', ev: 'events', score: 'scores', cut: 'grade-cuts', att: 'attendance', rec: 'records', bulk: 'bulk' };
-const RT_SEC = { 1: 'overview', 2: 'counsel', 3: 'grades', 4: 'activities', 5: 'episodes', 6: 'wall', 7: 'record', 8: 'events', 9: 'prep', 10: 'competency', 11: 'story', 12: 'books', 13: 'check', 14: 'memo' };
+const RT_SEC = { 1: 'overview', 2: 'counsel', 3: 'grades', 4: 'activities', 5: 'episodes', 6: 'wall', 7: 'record', 8: 'events', 9: 'prep', 10: 'competency', 11: 'story', 12: 'books', 13: 'check', 14: 'memo', 15: 'reading' };
 const RT_DASH = { roster: 'roster', cal: 'calendar-import', ev: 'events', photo: 'photos', score: 'score-files', school: 'school-scores', rec: 'records' };
 const RT_TITLE = { cal: '달력', note: '개인 상담 기록', class: '담임 학급 관리', faq: '자주 묻는 질문' };
 const rtKey = (o, v) => Object.keys(o).find(k => o[k] === v);
@@ -1389,7 +1389,7 @@ const SECS = [
   [5, '일화 → 문구', 'purple'], [6, '문장 담벼락', 'pink'], [7, '생기부 정리', 'green'],
   [8, '공통 행사 채우기', 'mustard'], [9, '상담 준비 카드', 'blue'],
   [10, '역량 지도', 'green'], [11, '성장 서사', 'purple'], [12, '책·탐구 연결', 'pink'],
-  [13, '생기부 점검', 'blue'], [14, 'AI 담임 메모', 'green']
+  [13, '생기부 점검', 'blue'], [14, 'AI 담임 메모', 'green'], [15, '독후감', 'purple']
 ];
 // 개인 상담 기록 다섯 갈래: 상담 · 성적 · 기록 쌓기 · 분석 · 생기부
 // 한눈에 · 상담 준비 카드 · 상담 기록은 위쪽 메뉴로 바로. 공통 행사 채우기(8)는 🛠 관리 > 공통 행사에서 (메뉴에는 없어요)
@@ -1400,10 +1400,11 @@ const NOTE_GROUPS = [
   { t: '🤖 AI 담임 메모', secs: [14] },
   { t: '📈 성적', secs: [3] },
   { t: '🌱 기록 쌓기', secs: [4, 5, 6] },
+  { t: '📖 독후감', secs: [15] },
   { t: '🧭 분석', secs: [10, 11, 12] },
   { t: '✍️ 생기부', secs: [7, 13] },
 ];
-const SEC_VIEW = () => ({ 1: secOverview, 2: secCounsel, 3: secGrowth, 4: secActs, 5: secEpisode, 6: secWall, 7: secFinal, 8: secEvents, 9: secPrep, 10: secComp, 11: secStory, 12: secLinks, 13: secCheck, 14: secAiMemo });
+const SEC_VIEW = () => ({ 1: secOverview, 2: secCounsel, 3: secGrowth, 4: secActs, 5: secEpisode, 6: secWall, 7: secFinal, 8: secEvents, 9: secPrep, 10: secComp, 11: secStory, 12: secLinks, 13: secCheck, 14: secAiMemo, 15: secReads });
 // 🤖 AI 담임 메모 (한눈에서 위쪽 메뉴로 옮겼어요)
 function secAiMemo(st) {
   return `<div class="box"><div class="hd green"><span class="n">🤖</span>AI 담임 메모 <span class="sp mini" style="color:#fff">상담 · 성적 · 활동 · 나이스 기록을 읽고 담임이 볼 메모로 정리해요</span></div><div class="bd">
@@ -1994,10 +1995,11 @@ function clubOf(st) {
 }
 // 📚 읽은 책: 세특 · 창체 · 행발 글 속 『책』, '책'(지은이), '책'을 읽고 … 꼴에서 찾아요 (같은 책은 한 번)
 function booksOf(st) {
-  if (!st.num) return [];
   const src = [];
+  if (st.num) {
   Object.values(RC).filter(d => d.kind === 'setuk').forEach(d => { const r = d.rows.find(x => x.no === st.num); if (r?.text) src.push([`${d.year} ${d.subj}`, r.text]); });
   changYears().forEach(y => { changRows(st.num, y).forEach(r => r.text && src.push([`${y} ${r.label}`, r.text])); const h = haengText(st.num, y); if (h) src.push([`${y} 행발`, h]); });
+  }
   const out = new Map(), add = (t, a, from) => { t = t.trim().replace(/\s+/g, ' '); const k = t.replace(/\s/g, ''); if (k.length < 2 || k.length > 40 || out.has(k)) return; out.set(k, { title: t, author: (a || '').trim(), from }); };
   src.forEach(([from, t]) => {
     for (const m of t.matchAll(/『([^』]{2,40})』(?:\s*\(([^()]{1,25})\))?/g)) add(m[1], m[2], from);
@@ -2005,6 +2007,7 @@ function booksOf(st) {
     for (const m of t.matchAll(/[‘'"“]([^‘’'"“”\n]{2,40})[’'"”]\s*\(([^()\d][^()]{0,24})\)/g)) add(m[1], m[2], from);        // '책'(지은이)
     for (const m of t.matchAll(/[‘'"“]([^‘’'"“”\n]{2,40})[’'"”]\s*(?:을|를)?\s*(?:읽|탐독|독서)/g)) add(m[1], '', from);      // '책'을 읽고
   });
+  (st.reads || []).forEach(r => r.title && add(r.title.replace(/[『』《》]/g, ''), r.author, '독후감'));   // 📖 올린 독후감 책도
   return [...out.values()];
 }
 function bookPop() {
@@ -2574,6 +2577,131 @@ function addAct() {
   if (!piiOk(title + ' ' + text)) return;
   st.acts.push({ id: uid(), date: $('#aDate').value || today(), area: $('#aArea').value, title, text });
   saveStudent(st); toast('🌱 쌓였어요'); render();
+}
+
+/* ================= 📖 독후감 (2026-12-14) =================
+   학생이 쓴 독후감을 올려 두고 → 생기부 문구(문장 담벼락) · 독서 활동 한 단락을 만들어요.
+   올리는 길: ① 파일 (txt · docx · hwpx · pdf · 사진, 여러 개 한꺼번에) ② 글 붙여 넣기
+   한글 .hwp 는 브라우저가 못 열어요 → 한글에서 [다른 이름으로 저장]을 PDF 나 .hwpx 로 바꿔 올려요.
+   저장은 학생 기록 st.reads = [{ id, date, title, author, text, file, at }] — 글만 남기고 원본 파일은 남기지 않아요 */
+const READ_MAX = 20000;   // 한 편 글자 수 (학생 기록 한 장 크기 제한 때문에)
+function secReads(st) {
+  const L = [...(st.reads || [])].sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.at || 0) - (a.at || 0));
+  return `<div class="cols" style="grid-template-columns:minmax(0,1fr) minmax(0,1.4fr)">
+    <div class="box"><div class="hd purple"><span class="n">1</span>독후감 올리기</div><div class="bd">
+      <label class="item" id="rdDrop" style="display:block;text-align:center;cursor:pointer;border-style:dashed;padding:18px 12px"
+        ondragover="event.preventDefault();this.style.background='var(--purpleL,#f1ecfb)'" ondragleave="this.style.background=''"
+        ondrop="event.preventDefault();this.style.background='';readsFiles(event.dataTransfer.files)">
+        <b class="hand" style="font-size:19px">📂 파일을 끌어다 놓거나 눌러서 고르기</b>
+        <div class="mini" style="margin-top:4px">txt · docx · hwpx · pdf · 사진 (여러 개 한꺼번에 돼요)</div>
+        <input type="file" multiple accept=".txt,.docx,.hwpx,.pdf,image/*" style="display:none" onchange="readsFiles(this.files);this.value=''">
+      </label>
+      <div class="mini" style="margin:6px 0 14px">한글 <b>.hwp</b> 파일은 한글에서 [다른 이름으로 저장] → <b>PDF</b> 나 <b>.hwpx</b> 로 바꿔 올리거나, 글을 복사해 아래에 붙여 넣어 주세요. 사진 · PDF 는 AI 가 글을 옮겨 적어요 (설정의 AI 키 필요).</div>
+      <div id="rdBusy" class="mini" style="color:var(--purple);margin-bottom:8px"></div>
+      <div class="row"><div class="field" style="flex:2"><label>책 제목</label><input type="text" id="rdTitle" placeholder="예: 아몬드"></div>
+      <div class="field" style="flex:1"><label>지은이</label><input type="text" id="rdAuthor" placeholder="예: 손원평"></div></div>
+      <div class="field"><label>읽은 · 쓴 날짜</label><input type="date" id="rdDate" value="${today()}"></div>
+      <div class="field"><label>독후감 글</label><textarea id="rdText" style="min-height:170px" placeholder="학생이 쓴 독후감을 그대로 붙여 넣어요"></textarea></div>
+      <button class="btn" onclick="addRead()">📖 올리기</button>
+    </div></div>
+    <div class="box"><div class="hd green"><span class="n">2</span>올린 독후감 <span class="sp">${L.length}편</span></div><div class="bd">
+      ${L.length ? `<div class="item" style="border-color:var(--green)"><div class="top"><b class="hand" style="font-size:17px">📚 독서 활동 한 단락</b>
+        <button class="btn ai sm" style="margin-left:auto" onclick="readsSum(this)">✨ ${st.readSum ? '다시 만들기' : '모두 읽고 만들기'}</button></div>
+        ${st.readSum ? `<div style="white-space:pre-wrap;font-size:14px;margin-top:6px">${esc(st.readSum)}</div>
+          <div class="row" style="margin-top:6px"><span class="mini">${nbytes(st.readSum)}바이트 · ${esc(st.readSumDate || '')}</span><button class="btn ghost sm" style="margin-left:auto" onclick="copyText(cur().readSum)">📋 복사</button></div>`
+          : '<div class="mini" style="margin-top:4px">올린 독후감을 모두 읽고, 진로 · 자율 칸에 넣을 독서 활동 문장을 써요. 학생이 쓴 내용만 바탕으로 해요.</div>'}</div>` : ''}
+      ${L.map(r => `<div class="item"><div class="top"><span class="chip 독서">독서</span>
+          <input value="${esc(r.title || '')}" placeholder="책 제목" onchange="setRead('${r.id}','title',this.value)" style="flex:1;min-width:0;font-weight:700;border:none;background:transparent;font-size:15px">
+          <button class="x" onclick="delIn('reads','${r.id}')">✕</button></div>
+        <div class="row mini" style="gap:8px;margin:2px 0 6px"><input value="${esc(r.author || '')}" placeholder="지은이" onchange="setRead('${r.id}','author',this.value)" style="width:110px;border:none;border-bottom:1px dashed #ccc;background:transparent">
+          <input type="date" value="${r.date || ''}" onchange="setRead('${r.id}','date',this.value)" style="border:none;background:transparent">
+          <span>${(r.text || '').length.toLocaleString()}자</span>${r.file ? `<span>📎 ${esc(r.file)}</span>` : ''}</div>
+        <details><summary class="mini" style="cursor:pointer">글 펼쳐 보기</summary><div style="white-space:pre-wrap;font-size:13.5px;margin-top:6px;max-height:420px;overflow:auto">${esc(r.text || '')}</div></details>
+        <div class="row" style="margin-top:6px"><button class="btn ai sm" onclick="readGen('${r.id}',this)">✨ 생기부 문구 만들기</button><button class="btn ghost sm" onclick="copyText((cur().reads.find(x=>x.id==='${r.id}')||{}).text)">📋 글 복사</button></div></div>`).join('') || '<div class="empty">아직 올린 독후감이 없어요. 왼쪽에 파일을 놓거나 글을 붙여 넣어 주세요 📖</div>'}
+    </div></div>
+  </div>`;
+}
+function addRead() {
+  const st = cur(), title = $('#rdTitle').value.trim(), text = $('#rdText').value.trim();
+  if (!text) return toast('독후감 글을 붙여 넣어 주세요');
+  if (!piiOk(title + ' ' + text)) return;
+  (st.reads ||= []).push({ id: uid(), date: $('#rdDate').value || today(), title, author: $('#rdAuthor').value.trim(), text: text.slice(0, READ_MAX), file: '', at: Date.now() });
+  saveStudent(st); toast('📖 독후감을 올렸어요'); render();
+}
+function setRead(id, k, v) { const st = cur(), r = (st.reads || []).find(x => x.id === id); if (!r) return; r[k] = String(v || '').trim(); saveStudent(st); }
+function readGen(id, btn) { const st = cur(), r = (st.reads || []).find(x => x.id === id); if (!r) return; genSentences(st, `책: ${r.title || '(제목 모름)'}${r.author ? ' / ' + r.author : ''}\n\n${r.text}`, `학생이 쓴 독후감 『${r.title || ''}』`, btn); }
+async function readsSum(btn) {
+  const st = cur(), L = st.reads || []; if (!L.length) return;
+  await withBusy(btn, async () => {
+    const all = L.map((r, i) => `[${i + 1}] 『${r.title || '제목 모름'}』${r.author ? ' (' + r.author + ')' : ''} · ${r.date || ''}\n${(r.text || '').slice(0, 3500)}`).join('\n\n');
+    const out = await callAI(SYS_RULES + `
+출력: 생기부 문장만 출력한다 (제목 · 머리말 · 따옴표 · 목록 기호 없이).
+- 학생이 쓴 독후감에 실제로 나온 생각 · 질문 · 깨달음만 바탕으로, 책 제목은 『』 로 쓴다.
+- 책마다 무엇에 주목했고 어떤 생각으로 이어졌는지, 책들이 진로나 관심사와 이어지면 그 흐름을 쓴다.
+- 1~3문단, 한글 400~700자, 문장은 '~함.' '~임.' 처럼 생기부 말투로 끝낸다. 학생 이름은 쓰지 않는다.`,
+      `[학생 맥락]\n${studentContext(st)}\n\n[학생이 쓴 독후감 ${L.length}편]\n${all}`, 2200);
+    st.readSum = out.trim(); st.readSumDate = today(); saveStudent(st); render(); toast('📚 독서 활동 단락을 만들었어요');
+  });
+}
+// 파일 → 글. 여러 개면 하나씩 차례로 (AI 가 필요한 사진 · PDF 는 하나씩 불러요)
+async function readsFiles(files) {
+  const st = cur(); files = [...(files || [])]; if (!st || !files.length) return;
+  const busy = t => { const b = $('#rdBusy'); if (b) b.textContent = t; };
+  let ok = 0;
+  for (const [i, f] of files.entries()) {
+    busy(`📖 ${i + 1} / ${files.length} · ${f.name} 읽는 중…`);
+    try {
+      const ext = (f.name.split('.').pop() || '').toLowerCase();
+      if (ext === 'hwp') { toast(`📄 ${f.name}: 한글(.hwp)은 PDF 나 .hwpx 로 저장해서 올려 주세요`); continue; }
+      let text = '', meta = null;
+      if (ext === 'txt') text = await readTxt(f);
+      else if (ext === 'docx') text = xmlText(await zipEntry(f, 'word/document.xml'), 'w:p');
+      else if (ext === 'hwpx') { const parts = []; for (let k = 0; k < 30; k++) { const x = await zipEntry(f, `Contents/section${k}.xml`).catch(() => null); if (!x) break; parts.push(xmlText(x, 'hp:p')); } text = parts.join('\n'); }
+      else if (ext === 'pdf' || f.type.startsWith('image/')) {
+        const doc = ext === 'pdf' ? { mime: 'application/pdf', data: await fileB64(f) } : await imgToB64(f, 2200, 0.9);
+        meta = parseJSONObj(await callAI('너는 학생이 쓴 독후감(손글씨 사진 · 스캔 · PDF)을 그대로 옮겨 적는 도우미다. 고치거나 줄이지 않고 보이는 글을 그대로 옮긴다. 반드시 JSON 객체만 출력한다.',
+          { text: '이 독후감의 글을 그대로 옮겨 적어 줘. 책 제목 · 지은이가 보이면 함께.\n출력: {"title":"책 제목 또는 빈칸","author":"지은이 또는 빈칸","text":"독후감 글 전체 (문단은 줄바꿈)"}\n- 학생 이름 · 학번은 text 에서 빼고 옮겨.', images: [doc] }, 6000));
+        text = meta?.text || '';
+      } else { toast(`📄 ${f.name}: 이 파일은 열 수 없어요 (txt · docx · hwpx · pdf · 사진)`); continue; }
+      text = text.replace(/\r/g, '').replace(/\n{3,}/g, '\n\n').trim();
+      if (!text) { toast(`📄 ${f.name}: 글을 찾지 못했어요`); continue; }
+      const guess = f.name.replace(/\.[^.]+$/, '').replace(/[_\-]+/g, ' ').trim();
+      (st.reads ||= []).push({ id: uid(), date: today(), title: meta?.title || (text.match(/『([^』]{1,40})』/) || [])[1] || guess, author: meta?.author || '', text: text.slice(0, READ_MAX), file: f.name, at: Date.now() });
+      ok++;
+    } catch (e) { toast(`📄 ${f.name}: ${e.message}`); }
+  }
+  busy('');
+  if (ok) { saveStudent(st); render(); toast(`📖 독후감 ${ok}편을 올렸어요. 책 제목 · 지은이가 맞는지 봐 주세요`); }
+}
+async function readTxt(f) {
+  const buf = await f.arrayBuffer(), u = new TextDecoder('utf-8').decode(buf);
+  return u.includes('�') ? new TextDecoder('euc-kr').decode(buf) : u;   // 윈도우 메모장 예전 파일(ANSI)도
+}
+function fileB64(f) { return new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1]); r.onerror = () => no(new Error('파일을 읽지 못했어요')); r.readAsDataURL(f); }); }
+// docx · hwpx 는 zip 묶음 → 안의 xml 하나만 꺼내요 (따로 프로그램 없이 브라우저 기능으로)
+async function zipEntry(f, name) {
+  const b = new Uint8Array(await f.arrayBuffer()), dv = new DataView(b.buffer);
+  let e = b.length - 22; while (e >= 0 && dv.getUint32(e, true) !== 0x06054b50) e--;
+  if (e < 0) throw new Error('파일 묶음을 열지 못했어요');
+  let p = dv.getUint32(e + 16, true); const n = dv.getUint16(e + 10, true), td = new TextDecoder();
+  for (let i = 0; i < n; i++) {
+    const method = dv.getUint16(p + 10, true), size = dv.getUint32(p + 20, true), fl = dv.getUint16(p + 28, true), xl = dv.getUint16(p + 30, true), cl = dv.getUint16(p + 32, true), off = dv.getUint32(p + 42, true);
+    const nm = td.decode(b.subarray(p + 46, p + 46 + fl));
+    if (nm === name) {
+      const start = off + 30 + dv.getUint16(off + 26, true) + dv.getUint16(off + 28, true), raw = b.subarray(start, start + size);
+      if (method === 0) return td.decode(raw);
+      const s = new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+      return await new Response(s).text();
+    }
+    p += 46 + fl + xl + cl;
+  }
+  throw new Error('글이 든 곳을 찾지 못했어요');
+}
+// xml → 문단마다 한 줄 글
+function xmlText(xml, para) {
+  const d = new DOMParser().parseFromString(xml, 'application/xml'), out = [];
+  for (const pEl of d.getElementsByTagName(para)) { const t = [...pEl.getElementsByTagName(para.split(':')[0] + ':t')].map(x => x.textContent).join(''); out.push(t); }
+  return out.join('\n');
 }
 
 /* 5 일화 → 문구 */
