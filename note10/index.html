@@ -408,7 +408,7 @@ function normalize(s) {
     final: { 자율: '', 진로: '', 행특: '' }, aiEval: '', aiEvalDate: '', created: today(),
     ev: {}, comp: null, story: null, links: null, prep: null,   // 공통 행사 칸 · AI 분석 결과 (역량 지도 · 성장 서사 · 책·탐구 연결 · 상담 준비)
     check: {},   // 생기부 점검 결과 (글마다)
-    self: null, report: null, fit: null, maum: null, test: null,   // ✍️ 생기부 메뉴: 자기평가서 · 종합 보고서 · 칸별 버전 · 마음한편 검사 · 진로검사 소견 (2026-12-14)
+    self: null, report: null, fit: null, maum: null, test: null, preview: null,   // ✍️ 생기부 메뉴: 자기평가서 · 종합 보고서 · 칸별 버전 · 마음한편 검사 · 진로검사 소견 (2026-12-14)
     subjects: {}, // 선택과목 { '2-1': ['기하', '화학', …], '2-2': […] } — 수강신청 확인서에서
     school: '', family: '', club: ''   // 출신 학교 · 가족 (구글 문서 가져오기 · 직접 적기) · 동아리
   }, s, { final: Object.assign({ 자율: '', 진로: '', 행특: '' }, s?.final || {}) });
@@ -725,14 +725,15 @@ const REC_GROUPS = [
   { t: '📊 한눈에', secs: [20] },
   { t: '📝 자기평가서', secs: [16] },
   { t: '📂 학생 자료', secs: [15, 17, 21] },   // 독후감 · 보고서 · 활동 기록장 / 상벌점 / 진로검사 소견
-  { t: '📚 종합 보고서', secs: [18, 19] },   // 길게 정리 → ☑ 꼭 넣을 것 → 칸별 바이트 (맨 마지막)
+  { t: '📚 종합 보고서', secs: [18, 19] },
+  { t: '👀 세 칸 미리 보기', secs: [23] },   // 지금 자료로 세 칸을 AI 가 한 번에 써 봐요 (2026-12-14)   // 길게 정리 → ☑ 꼭 넣을 것 → 칸별 바이트 (맨 마지막)
   { t: '✍️ 생기부 정리', secs: [7, 13] },
   { t: '📄 한 장 정리', secs: [22] },
 ];
 const isRecSec = n => REC_GROUPS.some(g => g.secs.includes(n));
 const RT_TAB = { cal: 'calendar', rec: 'record', note: 'student', class: 'class', faq: 'faq' };
 const RT_CLASS = { cs: 'counsel', stat: 'stats', ev: 'events', score: 'scores', cut: 'grade-cuts', att: 'attendance', rec: 'records', bulk: 'bulk' };
-const RT_SEC = { 1: 'overview', 2: 'counsel', 3: 'grades', 4: 'activities', 5: 'episodes', 6: 'wall', 7: 'record', 8: 'events', 9: 'prep', 10: 'competency', 11: 'story', 12: 'books', 13: 'check', 14: 'memo', 15: 'reading', 16: 'self', 17: 'merit', 18: 'report', 19: 'fit', 20: 'dashboard', 21: 'career-test', 22: 'sheet' };
+const RT_SEC = { 1: 'overview', 2: 'counsel', 3: 'grades', 4: 'activities', 5: 'episodes', 6: 'wall', 7: 'record', 8: 'events', 9: 'prep', 10: 'competency', 11: 'story', 12: 'books', 13: 'check', 14: 'memo', 15: 'reading', 16: 'self', 17: 'merit', 18: 'report', 19: 'fit', 20: 'dashboard', 21: 'career-test', 22: 'sheet', 23: 'preview' };
 const RT_DASH = { roster: 'roster', cal: 'calendar-import', ev: 'events', photo: 'photos', score: 'score-files', school: 'school-scores', rec: 'records' };
 const RT_TITLE = { cal: '달력', rec: '생기부', note: '개인 상담 기록', class: '담임 학급 관리', faq: '자주 묻는 질문' };
 const rtKey = (o, v) => Object.keys(o).find(k => o[k] === v);
@@ -1413,7 +1414,7 @@ const SECS = [
   [10, '역량 지도', 'green'], [11, '성장 서사', 'purple'], [12, '책·탐구 연결', 'pink'],
   [13, '생기부 점검', 'blue'], [14, 'AI 담임 메모', 'green'], [15, '독후감 · 보고서', 'purple'],
   [16, '자기평가서', 'pink'], [17, '상벌점', 'mustard'], [18, '종합 보고서', 'purple'], [19, '칸별 맞추기', 'green'],
-  [20, '한눈에', 'blue'], [21, '진로검사', 'blue'], [22, '한 장 정리', 'pink']
+  [20, '한눈에', 'blue'], [21, '진로검사', 'blue'], [22, '한 장 정리', 'pink'], [23, '세 칸 미리 보기', 'green']
 ];
 // 개인 상담 기록 갈래: 상담 · 성적 · 기록 쌓기 · 분석 (독후감 · 생기부 정리는 위쪽 ✍️ 생기부 메뉴로 옮겼어요, REC_GROUPS)
 // 한눈에 · 상담 준비 카드 · 상담 기록은 위쪽 메뉴로 바로. 공통 행사 채우기(8)는 🛠 관리 > 공통 행사에서 (메뉴에는 없어요)
@@ -1426,7 +1427,7 @@ const NOTE_GROUPS = [
   { t: '🌱 기록 쌓기', secs: [4, 5, 6] },
   { t: '🧭 분석', secs: [10, 11, 12] },
 ];
-const SEC_VIEW = () => ({ 1: secOverview, 2: secCounsel, 3: secGrowth, 4: secActs, 5: secEpisode, 6: secWall, 7: secFinal, 8: secEvents, 9: secPrep, 10: secComp, 11: secStory, 12: secLinks, 13: secCheck, 14: secAiMemo, 15: secReads, 16: secSelf, 17: secMerit, 18: secReport, 19: secFit, 20: secRecDash, 21: secTest, 22: secSheet });
+const SEC_VIEW = () => ({ 1: secOverview, 2: secCounsel, 3: secGrowth, 4: secActs, 5: secEpisode, 6: secWall, 7: secFinal, 8: secEvents, 9: secPrep, 10: secComp, 11: secStory, 12: secLinks, 13: secCheck, 14: secAiMemo, 15: secReads, 16: secSelf, 17: secMerit, 18: secReport, 19: secFit, 20: secRecDash, 21: secTest, 22: secSheet, 23: secPreview });
 // 🤖 AI 담임 메모 (한눈에서 위쪽 메뉴로 옮겼어요)
 function secAiMemo(st) {
   return `<div class="box"><div class="hd green"><span class="n">🤖</span>AI 담임 메모 <span class="sp mini" style="color:#fff">상담 · 성적 · 활동 · 나이스 기록을 읽고 담임이 볼 메모로 정리해요</span></div><div class="bd">
@@ -1917,9 +1918,9 @@ const RBX_CSS = `
 .rbx-next a{background:var(--coral);color:#fff;border-radius:999px;padding:9px 16px;text-decoration:none;font-weight:700;font-size:14px}
 @media(max-width:760px){.rbx-band h2{font-size:30px}.rbx-trip .end b{font-size:20px}}`;
 // 메뉴 묶음 → 모아모아 단계 번호와 '이 친구는 끝났나'
-const RBX_STEP = { '📊 한눈에': 0, '📝 자기평가서': 1, '📂 학생 자료': 1, '📚 종합 보고서': 2, '✍️ 생기부 정리': 3, '📄 한 장 정리': 4 };
+const RBX_STEP = { '📊 한눈에': 0, '📝 자기평가서': 1, '📂 학생 자료': 1, '📚 종합 보고서': 2, '👀 세 칸 미리 보기': 3, '✍️ 생기부 정리': 3, '📄 한 장 정리': 4 };
 const rbxDone = (g, s) => { if (!s) return false; const v = k => REC_ITEMS.find(x => x.k === k).v(s) >= 1;
-  return { '📝 자기평가서': v('self'), '📂 학생 자료': v('reads'), '📚 종합 보고서': v('report') && v('pick'), '✍️ 생기부 정리': AREAS.every(a => { const b = recBytes(s, a); return b >= a.limit * REC_FILL && b <= a.limit; }), '📄 한 장 정리': v('check') }[g.t] || false; };
+  return { '📝 자기평가서': v('self'), '📂 학생 자료': v('reads'), '📚 종합 보고서': v('report') && v('pick'), '👀 세 칸 미리 보기': !!s.preview, '✍️ 생기부 정리': AREAS.every(a => { const b = recBytes(s, a); return b >= a.limit * REC_FILL && b <= a.limit; }), '📄 한 장 정리': v('check') }[g.t] || false; };
 const rbxTab = (g, s) => { const n = RBX_STEP[g.t], ok = rbxDone(g, s);
   return `<button class="${g.secs.includes(V.sec) ? 'on' : ''} ${ok ? 'ok' : ''}" onclick="V.sec=${g.secs[0]};render()" title="${n ? n + '단계' : '반 전체'}${ok ? ' · 이 친구는 끝' : ''}">${n ? `<i>${ok ? '✓' : n}</i>` : ''}${g.t.replace(/^\S+\s/, '')}</button>`; };
 // 친구 한 명의 지금 단계 (1 모으기 · 2 묶기 · 3 세 칸 · 4 점검), 다 끝나면 5
@@ -3176,6 +3177,105 @@ function neisBox() {
   </div></div>`;
 }
 
+/* --- 👀 세 칸 미리 보기 (2026-12-14): 지금까지 모은 자료만으로 나이스 세 칸이 어떻게 써질지 AI 가 한 번에 써 봐요 ---
+   문장마다 어느 자료에서 왔는지(src) 색으로 보여 주고, 칸마다 '더 모으면 좋을 것'도 알려 줘요.
+   저장: st.preview = { date, areas: { 자율: { parts: [{ t, src }], miss: [] }, … }, one } · 칸에 넣기 전 글은 st.finalPrev 에 남겨 되돌릴 수 있어요 */
+const PV_SRC = [
+  ['상담', '#4d7fb8'], ['독후감 · 자료', '#c4677f'], ['자기평가서', '#5c7f8a'], ['활동', '#6c9a3f'], ['일화', '#a07850'],
+  ['진로검사', '#3f8fa0'], ['상점', '#8a8070'], ['나이스 기록', '#9b6b9e'], ['담임 관찰', '#2f5d50'],
+];
+const pvColor = src => (PV_SRC.find(([k]) => String(src || '').replace(/\s/g, '').includes(k.replace(/\s/g, '').split('·')[0])) || [, '#b9b0a0'])[1];
+// 세 칸이 무엇인지 (화면 위쪽 설명 카드) — 고칠 때는 이 글만 바꾸면 돼요
+const PV_INFO = {
+  자율: { what: '학급 · 학교 공동체 안에서 맡은 역할, 학급 회의 · 자치 활동 · 학교 행사에서 보여 준 모습과 그 뒤의 변화를 써요.', from: ['활동(자율 · 동아리)', '상점', '일화', '학년 공통 문구'] },
+  진로: { what: '진로를 찾아가는 과정 — 진로 탐색, 진로와 이어진 독서 · 심화 탐구, 진로 특강 뒤 생각이 어떻게 넓어졌는지 써요.', from: ['독후감 · 보고서', '진로검사', '진로 상담', '활동(진로 · 독서 · 탐구)'] },
+  행특: { what: '담임이 1년 동안 지켜본 이 학생의 인성 · 태도 · 관계 · 성장을 한 단락으로 종합해요. 장점과 함께 달라진 모습을 구체적인 장면으로.', from: ['상담', '일화', '상점', '자기평가서', '담임 관찰'] },
+};
+const PV_CSS = `
+.pv-info{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-bottom:18px}
+.pv-i{background:#fffdf8;border-radius:16px;padding:16px 18px;box-shadow:0 4px 14px rgba(36,56,47,.07);position:relative}
+.pv-i .t{display:flex;align-items:baseline;gap:8px}.pv-i .t b{font-family:var(--hand);font-weight:400;font-size:24px}
+.pv-i .t span{margin-left:auto;font-size:12.5px;color:#6f6a60;white-space:nowrap}
+.pv-i p{margin:6px 0 8px;font-size:13.5px;line-height:1.6}
+.pv-i .src{font-size:12px;color:#6f6a60}
+.pv-go{display:flex;gap:14px;align-items:center;flex-wrap:wrap;background:#24382f;color:#f3efe2;border-radius:16px;padding:16px 20px;margin-bottom:18px}
+.pv-go b{font-family:var(--hand);font-weight:400;font-size:26px}
+.pv-go .btn{background:#e9765b;font-size:18px;padding:10px 20px}
+.pv-a{background:#fffdf8;border-radius:18px;padding:20px 22px;margin-bottom:16px;box-shadow:0 6px 18px rgba(36,56,47,.08);position:relative}
+.pv-a .h{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}.pv-a .h b{font-family:var(--hand);font-weight:400;font-size:28px}
+.pv-a .by{margin-left:auto;font-size:13px;font-variant-numeric:tabular-nums}
+.pv-bar{height:7px;background:#e8e0d0;border-radius:4px;overflow:hidden;margin:8px 0 12px}.pv-bar i{display:block;height:100%;border-radius:4px}
+.pv-txt{font-size:15.5px;line-height:2.05;margin:0}
+.pv-txt span{border-radius:4px;padding:2px 3px;cursor:help;-webkit-box-decoration-break:clone;box-decoration-break:clone}
+.pv-com{color:#8a8070}
+.pv-miss{margin-top:12px;background:#f6efe2;border-radius:12px;padding:10px 14px;font-size:13.5px}
+.pv-miss b{color:#b0563f}
+.pv-lg{display:flex;flex-wrap:wrap;gap:10px;font-size:12.5px;color:#6f6a60;margin:0 0 14px}
+.pv-lg i{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:4px;vertical-align:-1px}
+.pv-one{font-family:var(--hand);font-size:22px;line-height:1.4;margin:0 0 14px}
+@media(max-width:860px){.pv-info{grid-template-columns:1fr}}`;
+// 자료 종류별 개수 (AI 에게 '이 이름으로만 근거를 달아' 하려고)
+function pvInventory(st) {
+  const n = { 상담: st.counsels.length, '독후감 · 자료': (st.reads || []).length, 자기평가서: Object.keys(st.self?.a || {}).length, 활동: st.acts.length, 일화: st.episodes.length,
+    진로검사: st.test ? 1 : 0, 상점: meritOf(st).filter(x => x.type === '상점').length, '나이스 기록': niceTexts(st).length };
+  return n;
+}
+async function pvMake(btn) {
+  const st = cur(), inv = pvInventory(st), have = Object.entries(inv).filter(([, v]) => v);
+  if (!have.length) return toast('아직 모은 자료가 없어요. 학생 자료 · 상담 · 활동을 먼저 넣어 주세요');
+  const rooms = AREAS.map(a => { const com = commonOf(a.k); return { a, com, room: a.limit - (com ? nbytes(com) + 1 : 0) }; });
+  await withBusy(btn, async () => {
+    const out = await callAI(SYS_RULES + `
+지금 할 일: 지금까지 모은 자료만으로 이 학생의 나이스 세 칸을 '지금 쓰면 이렇게 된다'는 미리 보기로 쓴다.
+- 칸마다 바이트(한글 3 · 영문 숫자 공백 1) 한도: ${rooms.map(r => `${r.a.label} ${r.room}B (한글 약 ${Math.floor(r.room / 3) - 10}자)`).join(' / ')}. 한도의 85~95% 를 채우되 넘지 않는다. 자료가 모자라면 짧게 쓰고 억지로 늘리지 않는다.
+- 자료에 있는 사실만 쓴다. 새 사실 · 숫자 · 책 이름을 지어내지 않는다.
+- 줄바꿈 없는 한 문단, '~함. ~임. ~보임.' 말투. 흔한 칭찬보다 이 학생에게만 있는 장면을 쓴다.${rooms.some(r => r.com) ? '\n- 자율·자치 칸 앞에는 학년 공통 문구가 따로 붙으니 그 내용(교육 이수)은 쓰지 않는다.' : ''}
+- 문장을 근거 단위 조각(parts)으로 나누고, 조각마다 src 를 다음 이름 중 하나로 단다: ${[...have.map(([k]) => k), '담임 관찰'].join(', ')}. 여러 자료를 합친 조각은 가장 큰 근거 하나.
+- miss: 이 칸을 더 좋게 쓰려면 더 모아야 할 자료 1~3개 (예: '2학기 학급 활동에서 맡은 역할', '진로 독서 한 권 더'). 짧게.
+- one: 이 학생을 한 문장으로 (담임이 읽는 메모, 생기부 말투 아님).
+출력은 JSON 하나만:
+{"one":"…","areas":{"자율":{"parts":[{"t":"문장 조각","src":"활동"}],"miss":["…"]},"진로":{…},"행특":{…}}}`,
+      `[학생 맥락]\n${studentContext(st, false)}\n\n[모은 자료 개수] ${have.map(([k, v]) => `${k} ${v}`).join(' · ')}\n\n${reportEvidence(st).slice(0, 60000)}`, 9000);
+    const j = parseJSONObj(out);
+    if (!j || !j.areas) throw new Error('미리 보기를 읽지 못했어요. 다시 눌러 주세요');
+    const areas = {};
+    AREAS.forEach(a => { const x = j.areas[a.k] || {}; areas[a.k] = { parts: (x.parts || []).filter(p => p && p.t).map(p => ({ t: String(p.t).replace(/\s*\n+\s*/g, ' ').trim(), src: String(p.src || '담임 관찰').trim() })), miss: (x.miss || []).map(String).slice(0, 3) }; });
+    st.preview = { date: today(), areas, one: String(j.one || '').trim(), inv };
+    saveStudent(st); render(); toast('👀 세 칸 미리 보기를 만들었어요');
+  });
+}
+const pvText = (st, k) => (st.preview?.areas?.[k]?.parts || []).map(p => p.t).join(' ');
+function pvUse(k) {
+  const st = cur(), com = commonOf(k), txt = (com ? com + ' ' : '') + pvText(st, k); if (!pvText(st, k)) return;
+  (st.finalPrev ||= {})[k] = st.final[k] || ''; st.final[k] = txt; saveStudent(st); render(); toast(`✍️ ${AN(k)} 칸에 넣었어요 · 되돌리기도 돼요`);
+}
+function pvUndo(k) { const st = cur(); if (!st.finalPrev || !(k in st.finalPrev)) return; st.final[k] = st.finalPrev[k]; delete st.finalPrev[k]; saveStudent(st); render(); toast('↩️ 예전 글로 되돌렸어요'); }
+function secPreview(st) {
+  const p = st.preview, inv = pvInventory(st), have = Object.entries(inv).filter(([, v]) => v);
+  const info = `<div class="pv-info">${AREAS.map(a => `<div class="pv-i"><div class="t"><i class="rb-dot ${''}" style="--c:${RB_AREA[a.k]};background:${RB_AREA[a.k]}"></i><b>${a.label}</b><span>${a.limit.toLocaleString()}B · 한글 약 ${Math.floor(a.limit / 3)}자</span></div>
+      <p>${PV_INFO[a.k].what}</p><div class="src">주로 쓰는 자료: ${PV_INFO[a.k].from.join(' · ')}</div></div>`).join('')}</div>`;
+  const go = `<div class="pv-go"><div style="flex:1 1 320px;min-width:0"><b>지금 자료로 세 칸을 써 보면?</b>
+      <div style="font-size:13.5px;color:#c9d2cb;margin-top:4px">${have.length ? `모은 자료: ${have.map(([k, v]) => `${k} ${v}`).join(' · ')}` : '아직 모은 자료가 없어요'} · AI 를 한 번 불러요 (1~2분)${p ? ` · 마지막 ${esc(p.date)}` : ''}</div></div>
+    <button class="btn" onclick="pvMake(this)" ${have.length ? '' : 'disabled'}>${p ? '다시 써 보기' : '세 칸 미리 쓰기'}</button></div>`;
+  if (!p) return `<style>${PV_CSS}</style>${info}${go}<div class="empty" style="padding:40px">버튼을 누르면 자율·자치 · 진로 · 행발 세 칸이 지금 자료로 어떻게 써지는지, 문장마다 어느 자료에서 왔는지 색으로 보여 줘요.</div>`;
+  const used = [...new Set(AREAS.flatMap(a => (p.areas[a.k]?.parts || []).map(x => x.src)))];
+  const card = a => { const A = p.areas[a.k] || { parts: [], miss: [] }, com = commonOf(a.k), body = pvText(st, a.k), b = nbytes((com ? com + ' ' : '') + body), over = b > a.limit, pct = Math.min(100, b / a.limit * 100);
+    const same = (st.final[a.k] || '').trim() === ((com ? com + ' ' : '') + body).trim(), canUndo = st.finalPrev && a.k in st.finalPrev;
+    return `<div class="pv-a"><span class="rb-tape" style="left:44px;top:-10px;position:absolute;width:90px;height:20px;transform:rotate(-4deg);background:${RB_AREA[a.k]};opacity:.45"></span>
+      <div class="h"><b>${a.label}</b><span class="by" style="color:${over ? '#b0563f' : '#3b4741'}">${b.toLocaleString()} / ${a.limit.toLocaleString()}B${over ? ` · ${b - a.limit}B 넘침` : ''}</span></div>
+      <div class="pv-bar"><i style="width:${pct}%;background:${over ? '#c0392b' : RB_AREA[a.k]}"></i></div>
+      <p class="pv-txt">${com ? `<span class="pv-com" title="학년 공통 문구">${esc(com)}</span> ` : ''}${A.parts.map(x => `<span style="background:${pvColor(x.src)}22;border-bottom:2px solid ${pvColor(x.src)}" title="근거: ${esc(x.src)}">${esc(x.t)}</span>`).join(' ') || '<span class="mini">자료가 모자라 아직 쓸 수 없어요</span>'}</p>
+      ${selfWarn(body).length ? `<div class="mini" style="color:#b0700a;margin-top:6px">⚠️ 생기부에 쓸 수 없는 말: ${selfWarn(body).join(' · ')}</div>` : ''}
+      ${A.miss.length ? `<div class="pv-miss"><b>더 모으면 좋아져요</b> · ${A.miss.map(esc).join(' · ')}</div>` : ''}
+      <div class="row" style="margin-top:12px;gap:6px">${body ? `<button class="btn sm" onclick="pvUse('${a.k}')" ${same ? 'disabled' : ''}>${same ? '✓ 생기부 정리 칸에 들어가 있어요' : (st.final[a.k] || '').trim() ? '생기부 정리 칸 글과 바꾸기' : '생기부 정리 칸에 넣기'}</button><button class="btn ghost sm" onclick="copyText(${com ? `commonOf('${a.k}')+' '+` : ''}pvText(cur(),'${a.k}'))">복사</button>` : ''}
+        ${canUndo ? `<button class="btn ghost sm" onclick="pvUndo('${a.k}')">↩ 넣기 전 글로</button>` : ''}
+        ${(st.final[a.k] || '').trim() && !same ? `<details style="flex-basis:100%;margin-top:6px"><summary class="mini" style="cursor:pointer">지금 생기부 정리 칸에 있는 글 (${nbytes(st.final[a.k])}B)</summary><div style="font-size:13.5px;line-height:1.8;margin-top:6px;white-space:pre-wrap">${esc(st.final[a.k])}</div></details>` : ''}</div></div>`; };
+  return `<style>${PV_CSS}</style>${info}${go}
+    ${p.one ? `<p class="pv-one">“${esc(p.one)}”</p>` : ''}
+    <div class="pv-lg">${used.map(s => `<span><i style="background:${pvColor(s)}"></i>${esc(s)}</span>`).join('')}<span>· 밑줄 색 = 그 문장이 나온 자료 (마우스를 올리면 보여요)</span></div>
+    ${AREAS.map(card).join('')}
+    <div class="mini">미리 보기는 지금 자료로 써 본 초안이에요. 더 다듬으려면 📚 종합 보고서 → ☑ 꼭 넣을 것 → ✂️ 칸별 버전 셋 순서로 가요.</div>`;
+}
 /* --- 🧪 진로검사 소견 (예: 한국가이던스 교과계열탐색검사) ---
    검사 회사가 준 엑셀(학년 · 반 · 번호 · 이름 · 기본 소견 · 추가 소견 · 소견_AI)이나 PDF 를 올리면 번호로 친구와 이어요. 🔒 이름은 버려요.
    PDF 는 번호가 붙은 '기본 소견'과, 같은 차례로 놓인 '추가 소견'까지 읽어요 ('소견_AI' 는 칸 나눔이 글에 남지 않아 엑셀로 올려 주세요).
