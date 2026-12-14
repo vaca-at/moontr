@@ -503,7 +503,12 @@ export const rereadCapture = onCall(
 // 말 속에 '해야 할 일'이 있으면 책상 '아직 안 한 일'에 넣고, '다 했어'는 체크해요 (lab.mjs todo 와 같은 규칙). 나눈 말은 서버에 남기지 않아요.
 const CHAT_SYSTEM = `당신은 문쌤(고등학교 도덕·윤리 선생님)의 맥 바탕화면 '교동이레일'에 사는 AI 비서예요.
 - 한국어로, 쉬운 말로, 짧게 답해요 (보통 1~4문장). 목록이 필요하면 '· ' 로 시작하는 줄로.
-- 문쌤이 할 일을 말하면(예: '내일까지 수행평가 채점', '연수 신청해야 해') add 에 할 일 한 줄씩 넣어요 (교무실 타이쿤 오늘 TO DO 에 들어가요). 짧은 동사형으로(예: '수행평가 채점하기'), 묶음 g 는 '수업' · '평가 · 업무' · '연수' · '행정' · '개인' 가운데 알맞은 것.
+- 문쌤이 할 일을 말하면(예: '내일까지 수행평가 채점', '연수 신청해야 해') add 에 할 일 한 줄씩 넣어요 (교무실 타이쿤 그날 TO DO 에 들어가요). 짧은 동사형으로(예: '수행평가 채점하기'), 묶음 g 는 '수업' · '평가 · 업무' · '연수' · '행정' · '개인' 가운데 알맞은 것.
+- 할 일마다 d 에 그 일을 할 날짜를 'YYYY-MM-DD' 로 넣어요 (2026-12-15 문쌤: 미래 할 일도). 아래 '오늘' 날짜와 요일로 셈해요.
+  · '내일' · '모레' · '금요일에' · '12월 20일' · '다음 주 월요일' 처럼 날을 말하면 그날.
+  · '○○까지'(마감)만 말하면 그 마감 날. '이번 주 안에'는 이번 주 금요일.
+  · 날을 말하지 않았거나 '오늘' 이면 오늘 날짜.
+  · 요일만 말했는데 오늘이 그 요일이거나 이미 지났으면 다음 주 그 요일.
 - '○○ 했어' · '끝냈어' 처럼 끝낸 일이면 done 에 그 할 일의 글 일부를 넣어요. 타이쿤 TO DO 나 연구소 책상의 남은 할 일 목록에서 고르세요.
 - 수업 시간표(조회 · 2교시 등)는 할 일로 넣지 않아요. 학생 이름 · 상담 내용은 넣지 않고 '상담 기록 정리하기'처럼 할 일만.
 - 할 일을 넣거나 체크했으면 reply 에 한 줄로 알려 줘요 (예: '타이쿤 TO DO 에 2개 넣었어요').
@@ -511,7 +516,7 @@ const CHAT_SYSTEM = `당신은 문쌤(고등학교 도덕·윤리 선생님)의 
 - 문쌤이 문자 · 공문 · 안내 글을 붙여 넣고 '연구소에 넣어줘'(연구소로, 연구소에 저장, 넣어 줘) 하면 lab 을 true 로 해요. 그러면 서버가 그 글을 읽어 연구소 카드로 넣고, 넣은 결과를 reply 뒤에 붙여요. 이때 reply 는 '연구소에 넣을게요' 정도로 아주 짧게, add 는 비워요. 그런 부탁이 없으면 lab 은 false.`;
 const CHAT_SCHEMA = {
   type: 'object', additionalProperties: false, required: ['reply', 'add', 'done', 'lab'],
-  properties: { reply: str, lab: { type: 'boolean' }, add: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['t', 'g'], properties: { t: str, g: str } } }, done: { type: 'array', items: str } },
+  properties: { reply: str, lab: { type: 'boolean' }, add: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['t', 'g', 'd'], properties: { t: str, g: str, d: str } } }, done: { type: 'array', items: str } },
 };
 const sameT = (a, b) => String(a || '').replace(/\s+/g, '') === String(b || '').replace(/\s+/g, '');
 export const railChat = onCall(
@@ -531,7 +536,7 @@ export const railChat = onCall(
     const tyLeft = ((tyS.data()?.todos) || []).filter((x) => !x.d).map((x) => `· ${x.t}`).join('\n') || '(없음)';
     const left = ((deskS.data()?.todos) || []).filter((x) => !x.done).map((x) => `· ${x.t}${x.g ? ` (${x.g})` : ''}`).join('\n') || '(없음)';
     const b = briefS.data() || {}, brief = JSON.stringify({ date: b.date, ...Object.fromEntries(Object.entries(b).filter(([k]) => !['at', 'by', 'model', 'date'].includes(k))) }).slice(0, 4000);
-    const ctx = `오늘: ${today}\n\n[교무실 타이쿤 · 오늘 TO DO]\n${tyLeft}\n\n[연구소 책상 · 아직 안 한 일]\n${left}\n\n[오늘 연구소 브리핑]\n${brief}`;
+    const ctx = `오늘: ${today} (${'일월화수목금토'[new Date(today + 'T00:00:00Z').getUTCDay()]}요일)\n\n[교무실 타이쿤 · 오늘 TO DO]\n${tyLeft}\n\n[연구소 책상 · 아직 안 한 일]\n${left}\n\n[오늘 연구소 브리핑]\n${brief}`;
     const client = new Anthropic({ apiKey: ANTHROPIC_API_KEY.value() });
     const response = await client.beta.messages.create({
       model: MODEL, max_tokens: 3000, betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default',
@@ -545,19 +550,29 @@ export const railChat = onCall(
     // 넣기 = 타이쿤 오늘 TO DO (같은 글은 두 번 안 넣어요), 끝냄 = 타이쿤 TO DO 에서 먼저 찾고 없으면 연구소 책상에서 (하나만 맞을 때만 체크)
     const added = [], doneT = [], key = (x) => String(x || '').replace(/\s+/g, '');
     const pick = (list, q, open) => { const o = list.filter(open), ex = o.filter((x) => sameT(x.t, q)); return ex.length ? ex : key(q) ? o.filter((x) => key(x.t).includes(key(q))) : []; };
+    // 할 일 날짜: 오늘 ~ 1년 뒤만 (지난 날 · 이상한 값은 오늘로). 날마다 그날 타이쿤 문서에 넣어요
+    const maxDay = new Date(Date.parse(today + 'T00:00:00Z') + 366 * 864e5).toISOString().slice(0, 10);
+    const dayOf = (d) => (/^\d{4}-\d{2}-\d{2}$/.test(String(d || '')) && d >= today && d <= maxDay ? d : today);
+    const md = (d) => { const x = new Date(d + 'T00:00:00Z'); return `${x.getUTCMonth() + 1}/${x.getUTCDate()} ${'일월화수목금토'[x.getUTCDay()]}`; };
+    const byDay = {}; r.add.slice(0, 10).forEach((a) => { (byDay[dayOf(a.d)] ||= []).push(a); });
     const rest = [];
+    const days = [...new Set([today, ...Object.keys(byDay)])];
     if (r.add.length || r.done.length) await db.runTransaction(async (tx) => {
-      const ts = await tx.get(tyRef), cur = ts.exists ? ts.data() : { todos: [], memo: '' };
-      let todos = (cur.todos || []).map((x) => ({ ...x })), ch = false;
-      for (const a of r.add.slice(0, 10)) {
-        const t = cut(a.t, 80); if (!t || todos.length >= 50 || todos.some((x) => sameT(x.t, t))) continue;
-        todos.push({ t, d: false }); added.push(t); ch = true;
+      const refs = Object.fromEntries(days.map((d) => [d, d === today ? tyRef : db.doc(`desk_users/${tyDesk}/days/${d}`)]));
+      const snaps = Object.fromEntries(await Promise.all(days.map(async (d) => [d, await tx.get(refs[d])])));
+      for (const d of days) {
+        const cur = snaps[d].exists ? snaps[d].data() : { todos: [], memo: '' };
+        let todos = (cur.todos || []).map((x) => ({ ...x })), ch = false;
+        for (const a of byDay[d] || []) {
+          const t = cut(a.t, 80); if (!t || todos.length >= 50 || todos.some((x) => sameT(x.t, t))) continue;
+          todos.push({ t, d: false }); added.push(d === today ? t : `${t} (${md(d)})`); ch = true;
+        }
+        if (d === today) for (const q of r.done.slice(0, 10)) {
+          const hit = pick(todos, q, (x) => !x.d);
+          if (hit.length === 1) { hit[0].d = true; doneT.push(hit[0].t); ch = true; } else rest.push(q);
+        }
+        if (ch) tx.set(refs[d], { todos, memo: cur.memo || '', at: Date.now() });
       }
-      for (const q of r.done.slice(0, 10)) {
-        const hit = pick(todos, q, (x) => !x.d);
-        if (hit.length === 1) { hit[0].d = true; doneT.push(hit[0].t); ch = true; } else rest.push(q);
-      }
-      if (ch) tx.set(tyRef, { todos, memo: cur.memo || '', at: Date.now() });
     });
     if (rest.length) await db.runTransaction(async (tx) => {
       let todos = [...(((await tx.get(deskRef)).data()?.todos) || [])], ch = false;
