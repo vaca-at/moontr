@@ -783,6 +783,7 @@ applyRoute(location.hash);
 /* ---------------- 화면 그리기 ---------------- */
 function render() {
   document.body.dataset.theme = S.theme; document.body.dataset.font = S.font; document.body.dataset.big = S.big;
+  document.body.dataset.tab = V.tab;   // ✍️ 생기부는 화면을 넓게 써요 (RBX_CSS)
   $('#classTag').textContent = S.className || '우리반';
   if (V.tab === 'note' || V.tab === 'rec') V.tab = isRecSec(V.sec) ? 'rec' : 'note';   // 화면 번호에 맞는 메뉴로
   const tabs = [['cal', '📅 달력'], ['rec', '✍️ 생기부'], ['note', '💬 개인 상담 기록'], ['class', '🔒 담임 학급 관리'], ['faq', '❓ 자주 묻는 질문']];   // 담임 학급 관리는 다른 친구 자료가 모여 있어 맨 뒤로
@@ -1878,6 +1879,21 @@ function gradeGrass(st) {
 function openStudent(id, sec) { V.sid = id; V.sec = sec || 1; V.tab = 'note'; render(); window.scrollTo(0, 0); }
 /* ✍️ 생기부 메뉴 겉모습 (2026-12-14, 시안 B+): 칠판 띠 · 크림 카드 · 마스킹테이프. 아래 화면들의 .box · .btn · .pill 은 .rbx 안에서만 이 모양으로 바뀌어요 */
 const RBX_CSS = `
+body[data-tab=rec] main{max-width:none;padding:18px 24px}
+.rbx-lay{display:grid;grid-template-columns:260px minmax(0,1fr);gap:20px;align-items:start}
+.rbx-side{position:sticky;top:76px;max-height:calc(100vh - 92px);overflow:auto;background:#fffdf8;border-radius:18px;padding:14px 10px 10px;box-shadow:0 4px 14px rgba(36,56,47,.07)}
+.rbx-side h3{font-family:var(--hand);font-weight:400;font-size:22px;margin:0 6px 2px;color:#24382f}
+.rbx-side .sm{font-size:12px;color:#6f6a60;margin:0 6px 8px}
+.rbx-side .flt{display:flex;gap:4px;margin:0 4px 8px}.rbx-side .flt button{flex:1;border:1.5px solid #e6ddcc;background:#fff;border-radius:999px;padding:5px 6px;font-size:12.5px;cursor:pointer;color:#24382f}
+.rbx-side .flt button.on{background:#24382f;border-color:#24382f;color:#f3efe2}
+.rbx-si{display:flex;align-items:center;gap:8px;width:100%;border:0;background:transparent;border-radius:10px;padding:7px 8px;cursor:pointer;text-align:left;color:#26302b;font:inherit}
+.rbx-si:hover{background:#f6efe2}.rbx-si.on{background:#24382f;color:#f3efe2}
+.rbx-si .no{font-size:12px;width:20px;text-align:right;color:#8a8070;font-variant-numeric:tabular-nums}.rbx-si.on .no{color:#b9c4bc}
+.rbx-si .nm{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:14px}
+.rbx-si .pc{font-size:11.5px;width:32px;text-align:right;color:#8a8070}.rbx-si.on .pc{color:#b9c4bc}
+.rbx-si .rb-dot{width:10px;height:10px;margin-right:2px;border-width:1.5px}
+.rbx-si.on .rb-dot:not(.ok):not(.over):not(.half){border-color:#b9c4bc}
+@media(max-width:900px){.rbx-lay{grid-template-columns:minmax(0,1fr)}.rbx-side{display:none}}
 .rbx{--chalk:#24382f;--cream:#f6efe2;--mint:#3fbf9b;--coral:#e9765b;--main:#24382f;--mainL:#d7efe6;--line:#e6ddcc;--soft:#f6efe2;--card:#fffdf8}
 .rbx .box{border:0;border-radius:18px;box-shadow:0 6px 18px rgba(36,56,47,.08);overflow:visible;position:relative;background:#fffdf8}
 .rbx .box>.hd{background:transparent!important;color:var(--chalk);font-size:24px;padding:16px 20px 6px;position:relative}
@@ -1925,6 +1941,15 @@ const rbxTab = (g, s) => { const n = RBX_STEP[g.t], ok = rbxDone(g, s);
   return `<button class="${g.secs.includes(V.sec) ? 'on' : ''} ${ok ? 'ok' : ''}" onclick="V.sec=${g.secs[0]};render()" title="${n ? n + '단계' : '반 전체'}${ok ? ' · 이 친구는 끝' : ''}">${n ? `<i>${ok ? '✓' : n}</i>` : ''}${g.t.replace(/^\S+\s/, '')}</button>`; };
 // 친구 한 명의 지금 단계 (1 모으기 · 2 묶기 · 3 세 칸 · 4 점검), 다 끝나면 5
 const rbxStage = s => { const i = REC_STAGES.findIndex((_, k) => REC_ITEMS.filter(x => x.st === k).some(it => it.v(s) < 1)); return i < 0 ? 5 : [1, 1, 2, 3, 4][i]; };
+// 왼쪽 친구 목록: 번호 · 별칭 · 세 칸 동그라미 · 진행 %. '이 탭 남은 친구'를 누르면 지금 탭(단계)을 아직 안 끝낸 친구만
+function rbxSide(st, grp) {
+  const L = [...D.students].sort((a, b) => (a.num || 99) - (b.num || 99)), only = V.rbxOnly && grp && RBX_STEP[grp.t];
+  const show = only ? L.filter(s => s.id === st.id || !rbxDone(grp, s)) : L, left = grp && RBX_STEP[grp.t] ? L.filter(s => !rbxDone(grp, s)).length : 0;
+  return `<aside class="rbx-side"><h3>우리반 ${L.length}명</h3><div class="sm">한 장 완성 ${L.filter(s => REC_ITEMS.find(x => x.k === 'check').v(s)).length}명${grp && RBX_STEP[grp.t] ? ` · '${grp.t.replace(/^\S+\s/, '')}' 남은 친구 ${left}명` : ''}</div>
+    ${grp && RBX_STEP[grp.t] ? `<div class="flt"><button class="${only ? '' : 'on'}" onclick="V.rbxOnly=false;render()">모두</button><button class="${only ? 'on' : ''}" onclick="V.rbxOnly=true;render()">이 탭 남은 친구</button></div>` : ''}
+    ${show.map(s => `<button class="rbx-si ${s.id === st.id ? 'on' : ''}" onclick="V.sid='${s.id}';render()" title="${esc(nname(s))} · 진행 ${recPct(s)}%"><span class="no">${s.num || ''}</span><span class="nm">${s.emoji} ${esc(nname(s))}</span>${AREAS.map(a => rbDot(s, a)).join('')}<span class="pc">${recPct(s)}%</span></button>`).join('') || '<div class="sm" style="padding:10px">이 탭은 모두 끝났어요</div>'}
+  </aside>`;
+}
 function rbxStudent(st, body) {
   const L = [...D.students].sort((a, b) => (a.num || 99) - (b.num || 99)), i = L.findIndex(s => s.id === V.sid);
   const mat = RB_MAT.reduce((n, m) => n + m.n(st), 0), stg = rbxStage(st), nx = rbNext(st);
@@ -1966,7 +1991,7 @@ function viewNote() {
   const sec = SECS.find(s => s[0] === V.sec);
   const grp = GROUPS.find(g => g.secs.includes(V.sec));
   const body = SEC_VIEW()[V.sec](st);
-  if (REC) return `<style>${RBX_CSS}</style><div class="rbx">${rbxStudent(st, `${grp && grp.secs.length > 1 ? `<div class="steps">${grp.secs.map(n => SECS.find(s => s[0] === n)).map(([n, t]) => `<div class="step ${n === V.sec ? 'on' : ''}" onclick="V.sec=${n};render()"><span class="c">${grp.secs.indexOf(n) + 1}</span><b>${t}</b></div>`).join('')}</div>` : ''}${body}`)}</div>`;
+  if (REC) return `<style>${RBX_CSS}</style><style>${RB_CSS}</style><div class="rbx rbx-lay">${rbxSide(st, grp)}<div style="min-width:0">${rbxStudent(st, `${grp && grp.secs.length > 1 ? `<div class="steps">${grp.secs.map(n => SECS.find(s => s[0] === n)).map(([n, t]) => `<div class="step ${n === V.sec ? 'on' : ''}" onclick="V.sec=${n};render()"><span class="c">${grp.secs.indexOf(n) + 1}</span><b>${t}</b></div>`).join('')}</div>` : ''}${body}`)}</div></div>`;
   return `<div class="${REC ? '' : 'note'}">${REC ? '' : side}<div>
     <div class="stitle">${REC ? pickRow() : `<h2>${st.emoji} ${esc(nname(st))}</h2>`}
       <button class="pill" style="font-size:13px;padding:2px 10px" onclick="openNick()">🏷️ 별칭 고치기</button></div>
