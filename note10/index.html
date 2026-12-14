@@ -327,11 +327,11 @@ const daysAgo = s => Math.floor((new Date(today()) - new Date(s)) / 86400000);
 const load = (k, d) => { try { return Object.assign(Array.isArray(d) ? [] : {}, d, JSON.parse(localStorage.getItem(k) || 'null') || {}); } catch (e) { return d; } };
 const clone = o => JSON.parse(JSON.stringify(o));
 
-// 담임이 쓰는 세 영역 (바구니 · 생기부 정리). k는 저장용 이름이라 그대로 두고 화면에는 short로 보여요
+// 담임이 쓰는 세 영역 (바구니 · 생기부 정리). 2026-12-14 나이스 한도: 자율·자치 1500 · 진로 1500(예전 2100) · 행발 900(예전 1500) 바이트. k는 저장용 이름이라 그대로 두고 화면에는 short로 보여요
 const AREAS = [
   { k: '자율', short: '자율·자치', label: '자율·자치활동', color: 'pink', limit: 1500 },
-  { k: '진로', short: '진로', label: '진로활동', color: 'green', limit: 2100 },
-  { k: '행특', short: '행발', label: '행동특성 및 종합의견', color: 'purple', limit: 1500 },
+  { k: '진로', short: '진로', label: '진로활동', color: 'green', limit: 1500 },
+  { k: '행특', short: '행발', label: '행동특성 및 종합의견', color: 'purple', limit: 900 },
 ];
 const AN = k => (AREAS.find(a => a.k === k) || {}).short || k;
 const ACT_AREAS = ['자율', '진로', '동아리', '독서', '심화탐구', '기타'];
@@ -408,6 +408,7 @@ function normalize(s) {
     final: { 자율: '', 진로: '', 행특: '' }, aiEval: '', aiEvalDate: '', created: today(),
     ev: {}, comp: null, story: null, links: null, prep: null,   // 공통 행사 칸 · AI 분석 결과 (역량 지도 · 성장 서사 · 책·탐구 연결 · 상담 준비)
     check: {},   // 생기부 점검 결과 (글마다)
+    self: null, report: null, fit: null, maum: null, test: null,   // ✍️ 생기부 메뉴: 자기평가서 · 종합 보고서 · 칸별 버전 · 마음한편 검사 · 진로검사 소견 (2026-12-14)
     subjects: {}, // 선택과목 { '2-1': ['기하', '화학', …], '2-2': […] } — 수강신청 확인서에서
     school: '', family: '', club: ''   // 출신 학교 · 가족 (구글 문서 가져오기 · 직접 적기) · 동아리
   }, s, { final: Object.assign({ 자율: '', 진로: '', 행특: '' }, s?.final || {}) });
@@ -520,7 +521,7 @@ async function connectCloud() {
       sortStudents(); saveLocal();
       if (!cur()) V.sid = D.students[0]?.id || null;
     }
-    SC = {}; RC = {};
+    SC = {}; RC = {}; MR = {}; CM = null;
     // 사진(photo_…)은 무거워서 빼고 읽고, 아래에서 따로 천천히 불러와요
     const meta = roomRef().collection('meta'), FP = firebase.firestore.FieldPath.documentId();
     const metaDocs = [...(await meta.where(FP, '<', 'photo_').get()).docs, ...(await meta.where(FP, '>', 'photo_').get()).docs];
@@ -532,6 +533,8 @@ async function connectCloud() {
       if (d.id === 'classev') CE = Object.assign({ events: [], due: '' }, d.data());
       if (d.id === 'summary') SM = Object.assign({ weeks: {} }, d.data());
       if (d.id === 'faq') FAQ = Object.assign({ list: [] }, d.data());   // ❓ 자주 묻는 질문
+      if (d.id.startsWith('merit_')) MR[d.id] = d.data();   // 🏅 상벌점
+      if (d.id === 'common') CM = d.data();   // 📌 학년 공통 문구
     });
     fixCounselDates(); fixNickDigits();
     setSync('cloud');
@@ -606,17 +609,22 @@ async function callAI(system, user, maxTokens = 1800) {  if (!S.apiKey) { openSe
   const imgs = typeof user === 'string' ? [] : (user.images || []);
   if (S.provider === 'claude') {
     const content = imgs.length ? [...imgs.map(m => ({ type: m.mime === 'application/pdf' ? 'document' : 'image', source: { type: 'base64', media_type: m.mime, data: m.data } })), { type: 'text', text }] : text;
+    // 기본은 claude-opus-5-5 (설정에 다른 Claude 모델 이름을 적으면 그 모델). 생각하는 몫까지 max_tokens 에 들어가서 넉넉히 줘요
+    const model = /^claude-/.test(S.model || '') ? S.model : 'claude-opus-5-5';
+    // 안전 검사로 답을 못 하면 서버가 알맞은 다른 Claude 모델로 이어서 답해요 (server-side fallbacks)
+    const fb = /^claude-(opus-5|sonnet-5-5|fable-5)/.test(model);
     const r = await fetch('https://api.anthropic.com/v1/messages', {
       method: 'POST',
-      headers: { 'content-type': 'application/json', 'x-api-key': S.apiKey, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' },
-      body: JSON.stringify({ model: S.model || 'claude-sonnet-5-5', max_tokens: maxTokens, system, messages: [{ role: 'user', content }] })
+      headers: Object.assign({ 'content-type': 'application/json', 'x-api-key': S.apiKey, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' }, fb ? { 'anthropic-beta': 'server-side-fallback-2026-07-01' } : {}),
+      body: JSON.stringify(Object.assign({ model, max_tokens: Math.max(16000, maxTokens), system, messages: [{ role: 'user', content }] }, fb ? { fallbacks: 'default' } : {}))
     });
     const j = await r.json();
     if (!r.ok) throw aiErr(r, j);
-    return (j.content || []).map(c => c.text || '').join('');
+    if (j.stop_reason === 'refusal') throw new Error('AI 가 이 글에는 답하지 않았어요. 글을 조금 바꿔 다시 눌러 주세요');
+    return (j.content || []).filter(c => c.type === 'text').map(c => c.text || '').join('');
   } else {
     // 기본은 gemini-3.8-flash. 설정에 예전 모델(gemini-1.x · 2.x)이 남아 있으면 막히니 기본으로 바꿔 써요
-    const base = !S.model || /^gemini-[12]\./.test(S.model) ? 'gemini-3.8-flash' : S.model;
+    const base = !/^gemini-/.test(S.model || '') || /^gemini-[12]\./.test(S.model) ? 'gemini-3.8-flash' : S.model;
     const body = JSON.stringify({ systemInstruction: { parts: [{ text: system }] }, contents: [{ role: 'user', parts: [...imgs.map(m => ({ inline_data: { mime_type: m.mime, data: m.data } })), { text }] }], generationConfig: { maxOutputTokens: maxTokens * 2 } });
     // 🔋 무료 키는 모델마다 하루 횟수를 따로 세요 → 막히면 이 키로 쓸 수 있는 다른 Gemini 모델로 이어 불러요 (막힌 모델은 풀릴 때까지 건너뛰어요)
     const blk = gemBlock(), tried = new Set(); let last = null;
@@ -712,16 +720,27 @@ function nbytes(t) { let b = 0; for (const ch of String(t || '')) { if (ch === '
    화면마다 주소가 달라져요: #/calendar · #/class/stats · #/student/grades · #/manage/roster …
    주소를 즐겨찾기 · 복사해 두면 그 화면으로 바로 열리고, 브라우저 뒤로 가기로 앞 화면에 돌아가요.
    🔒 어느 학생인지는 주소에 넣지 않아요 (학생 기록 주소를 열면 늘 맨 위 친구부터) */
-const RT_TAB = { cal: 'calendar', note: 'student', class: 'class', faq: 'faq' };
+// ✍️ 생기부 메뉴 (달력 다음, 2026-12-14): 아래 화면 번호는 생기부 메뉴에, 나머지는 개인 상담 기록에 보여요
+const REC_GROUPS = [
+  { t: '📊 한눈에', secs: [20] },
+  { t: '📝 자기평가서', secs: [16] },
+  { t: '📂 학생 자료', secs: [15, 17, 21] },   // 독후감 · 보고서 · 활동 기록장 / 상벌점 / 진로검사 소견
+  { t: '📚 종합 보고서', secs: [18, 19] },   // 길게 정리 → ☑ 꼭 넣을 것 → 칸별 바이트 (맨 마지막)
+  { t: '✍️ 생기부 정리', secs: [7, 13] },
+  { t: '📄 한 장 정리', secs: [22] },
+];
+const isRecSec = n => REC_GROUPS.some(g => g.secs.includes(n));
+const RT_TAB = { cal: 'calendar', rec: 'record', note: 'student', class: 'class', faq: 'faq' };
 const RT_CLASS = { cs: 'counsel', stat: 'stats', ev: 'events', score: 'scores', cut: 'grade-cuts', att: 'attendance', rec: 'records', bulk: 'bulk' };
-const RT_SEC = { 1: 'overview', 2: 'counsel', 3: 'grades', 4: 'activities', 5: 'episodes', 6: 'wall', 7: 'record', 8: 'events', 9: 'prep', 10: 'competency', 11: 'story', 12: 'books', 13: 'check', 14: 'memo', 15: 'reading' };
+const RT_SEC = { 1: 'overview', 2: 'counsel', 3: 'grades', 4: 'activities', 5: 'episodes', 6: 'wall', 7: 'record', 8: 'events', 9: 'prep', 10: 'competency', 11: 'story', 12: 'books', 13: 'check', 14: 'memo', 15: 'reading', 16: 'self', 17: 'merit', 18: 'report', 19: 'fit', 20: 'dashboard', 21: 'career-test', 22: 'sheet' };
 const RT_DASH = { roster: 'roster', cal: 'calendar-import', ev: 'events', photo: 'photos', score: 'score-files', school: 'school-scores', rec: 'records' };
-const RT_TITLE = { cal: '달력', note: '개인 상담 기록', class: '담임 학급 관리', faq: '자주 묻는 질문' };
+const RT_TITLE = { cal: '달력', rec: '생기부', note: '개인 상담 기록', class: '담임 학급 관리', faq: '자주 묻는 질문' };
 const rtKey = (o, v) => Object.keys(o).find(k => o[k] === v);
 let RT = { dash: false, pendingDash: null, quiet: false };
 function routeHash() {
   if (RT.dash) return `#/manage/${RT_DASH[DASH.tab] || 'roster'}`;
   if (V.tab === 'class') return `#/class/${RT_CLASS[V.csub || 'cs']}`;
+  if (V.tab === 'rec') return `#/record/${RT_SEC[V.sec] || 'dashboard'}`;
   if (V.tab === 'note') return `#/student/${RT_SEC[V.sec] || 'overview'}`;
   if (V.tab === 'faq') return '#/faq';
   return '#/calendar';
@@ -731,7 +750,7 @@ function syncRoute() {
   if (syncState !== 'cloud') return;
   const h = routeHash();
   if (location.hash !== h) history[RT.quiet || !location.hash.startsWith('#/') ? 'replaceState' : 'pushState'](null, '', h);
-  const tl = RT.dash ? '관리' : V.tab === 'class' ? (CLASS_TABS.find(x => x[0] === (V.csub || 'cs')) || [, ''])[1].replace(/^\S+\s/, '') : V.tab === 'note' ? (SECS.find(s => s[0] === V.sec) || [, '개인 상담 기록'])[1] : V.tab === 'faq' ? '자주 묻는 질문' : '달력';
+  const tl = RT.dash ? '관리' : V.tab === 'class' ? (CLASS_TABS.find(x => x[0] === (V.csub || 'cs')) || [, ''])[1].replace(/^\S+\s/, '') : (V.tab === 'note' || V.tab === 'rec') ? (SECS.find(s => s[0] === V.sec) || [, '개인 상담 기록'])[1] : V.tab === 'faq' ? '자주 묻는 질문' : '달력';
   document.title = `${tl} · 우리반 생기부노트`;
 }
 // 주소 → 화면 (처음 열 때 · 뒤로/앞으로 가기)
@@ -740,10 +759,11 @@ function applyRoute(h) {
   if (!a) return false;
   if (a === 'manage') { RT.pendingDash = rtKey(RT_DASH, b) || 'roster'; return true; }
   const tab = rtKey(RT_TAB, a); if (!tab) return false;
-  if (tab === 'note' && V.tab !== 'note') { V.sid = D.students[0]?.id || null; }
+  if ((tab === 'note' || tab === 'rec') && V.tab !== 'note' && V.tab !== 'rec') { V.sid = D.students[0]?.id || null; }
   V.tab = tab;
   if (tab === 'class') V.csub = rtKey(RT_CLASS, b) || 'cs';
   if (tab === 'note') V.sec = +(rtKey(RT_SEC, b) || 1);
+  if (tab === 'rec') { const n = +(rtKey(RT_SEC, b) || 20); V.sec = isRecSec(n) ? n : 20; }
   RT.pendingDash = null;
   return true;
 }
@@ -763,7 +783,8 @@ applyRoute(location.hash);
 function render() {
   document.body.dataset.theme = S.theme; document.body.dataset.font = S.font; document.body.dataset.big = S.big;
   $('#classTag').textContent = S.className || '우리반';
-  const tabs = [['cal', '📅 달력'], ['note', '💬 개인 상담 기록'], ['class', '🔒 담임 학급 관리'], ['faq', '❓ 자주 묻는 질문']];   // 담임 학급 관리는 다른 친구 자료가 모여 있어 맨 뒤로
+  if (V.tab === 'note' || V.tab === 'rec') V.tab = isRecSec(V.sec) ? 'rec' : 'note';   // 화면 번호에 맞는 메뉴로
+  const tabs = [['cal', '📅 달력'], ['rec', '✍️ 생기부'], ['note', '💬 개인 상담 기록'], ['class', '🔒 담임 학급 관리'], ['faq', '❓ 자주 묻는 질문']];   // 담임 학급 관리는 다른 친구 자료가 모여 있어 맨 뒤로
   $('#nav').innerHTML = tabs.map(([k, t]) => `<button class="pill ${V.tab === k ? 'on' : ''}" onclick="go('${k}')">${t}</button>`).join('') + `<button class="pill" onclick="openDrs()" title="또래상담부(DRS) 동아리 세특 화면을 여기서 열어요">🤝 또래상담부 세특</button>`;
   charts.forEach(c => c.destroy()); charts = [];
   const app = $('#app');
@@ -780,6 +801,7 @@ function render() {
 }
 // 위쪽 메뉴로 '개인 상담 기록'에 들어오면 늘 맨 위 친구(테스트)의 상담 > 한눈에부터 (실제 학생 기록이 먼저 뜨지 않게)
 function go(t) {
+  if (t === 'rec') { V.sid = D.students[0]?.id || null; V.sec = 20; }   // 생기부 메뉴는 📊 한눈에(반 전체)부터
   if (t === 'note') { V.sid = D.students[0]?.id || null; V.sec = 1; const side = $('.side'); if (side) side.scrollTop = 0; }
   V.tab = t; render(); window.scrollTo(0, 0);
   if (t === 'note') { const side = $('.side'); if (side) side.scrollTop = 0; }
@@ -1389,9 +1411,11 @@ const SECS = [
   [5, '일화 → 문구', 'purple'], [6, '문장 담벼락', 'pink'], [7, '생기부 정리', 'green'],
   [8, '공통 행사 채우기', 'mustard'], [9, '상담 준비 카드', 'blue'],
   [10, '역량 지도', 'green'], [11, '성장 서사', 'purple'], [12, '책·탐구 연결', 'pink'],
-  [13, '생기부 점검', 'blue'], [14, 'AI 담임 메모', 'green'], [15, '독후감', 'purple']
+  [13, '생기부 점검', 'blue'], [14, 'AI 담임 메모', 'green'], [15, '독후감 · 보고서', 'purple'],
+  [16, '자기평가서', 'pink'], [17, '상벌점', 'mustard'], [18, '종합 보고서', 'purple'], [19, '칸별 맞추기', 'green'],
+  [20, '한눈에', 'blue'], [21, '진로검사', 'blue'], [22, '한 장 정리', 'pink']
 ];
-// 개인 상담 기록 다섯 갈래: 상담 · 성적 · 기록 쌓기 · 분석 · 생기부
+// 개인 상담 기록 갈래: 상담 · 성적 · 기록 쌓기 · 분석 (독후감 · 생기부 정리는 위쪽 ✍️ 생기부 메뉴로 옮겼어요, REC_GROUPS)
 // 한눈에 · 상담 준비 카드 · 상담 기록은 위쪽 메뉴로 바로. 공통 행사 채우기(8)는 🛠 관리 > 공통 행사에서 (메뉴에는 없어요)
 const NOTE_GROUPS = [
   { t: '👀 한눈에', secs: [1] },
@@ -1400,11 +1424,9 @@ const NOTE_GROUPS = [
   { t: '🤖 AI 담임 메모', secs: [14] },
   { t: '📈 성적', secs: [3] },
   { t: '🌱 기록 쌓기', secs: [4, 5, 6] },
-  { t: '📖 독후감', secs: [15] },
   { t: '🧭 분석', secs: [10, 11, 12] },
-  { t: '✍️ 생기부', secs: [7, 13] },
 ];
-const SEC_VIEW = () => ({ 1: secOverview, 2: secCounsel, 3: secGrowth, 4: secActs, 5: secEpisode, 6: secWall, 7: secFinal, 8: secEvents, 9: secPrep, 10: secComp, 11: secStory, 12: secLinks, 13: secCheck, 14: secAiMemo, 15: secReads });
+const SEC_VIEW = () => ({ 1: secOverview, 2: secCounsel, 3: secGrowth, 4: secActs, 5: secEpisode, 6: secWall, 7: secFinal, 8: secEvents, 9: secPrep, 10: secComp, 11: secStory, 12: secLinks, 13: secCheck, 14: secAiMemo, 15: secReads, 16: secSelf, 17: secMerit, 18: secReport, 19: secFit, 20: secRecDash, 21: secTest, 22: secSheet });
 // 🤖 AI 담임 메모 (한눈에서 위쪽 메뉴로 옮겼어요)
 function secAiMemo(st) {
   return `<div class="box"><div class="hd green"><span class="n">🤖</span>AI 담임 메모 <span class="sp mini" style="color:#fff">상담 · 성적 · 활동 · 나이스 기록을 읽고 담임이 볼 메모로 정리해요</span></div><div class="bd">
@@ -1854,6 +1876,8 @@ function gradeGrass(st) {
 }
 function openStudent(id, sec) { V.sid = id; V.sec = sec || 1; V.tab = 'note'; render(); window.scrollTo(0, 0); }
 function viewNote() {
+  const REC = V.tab === 'rec', GROUPS = REC ? REC_GROUPS : NOTE_GROUPS, toSec = REC ? (V.sec === 20 ? 18 : V.sec) : 1;
+  const groupRow = () => `<div class="row" style="margin-bottom:10px">${GROUPS.map(g => `<button class="pill ${g.secs.includes(V.sec) ? 'on' : ''}" style="font-size:18px;padding:7px 18px" onclick="V.sec=${g.secs[0]};render()">${g.t}</button>`).join('')}</div>`;
   const side = `<aside class="side">
     <h3>🐾 우리반 친구들 <button class="btn sm" style="margin-left:auto" onclick="openAddStudent()">＋ 추가</button></h3>
     <div class="row" style="margin-bottom:8px;gap:4px"><span class="mini">순서</span>
@@ -1861,14 +1885,15 @@ function viewNote() {
       <button class="pill ${S.sortBy === 'tag' ? 'on' : ''}" style="font-size:13px;padding:2px 10px" onclick="setSort('tag')">1234</button></div>
     ${D.students.map((s, i) => {
       const l = lastCounsel(s), late = !l || daysAgo(l) > 30;
-      return `<div class="sitem ${s.id === V.sid ? 'on' : ''}" onclick="openStudent('${s.id}',1)" title="눌러서 이 친구 한눈에 보기">
+      return `<div class="sitem ${s.id === V.sid ? 'on' : ''}" onclick="openStudent('${s.id}',${toSec})" title="눌러서 이 친구 한눈에 보기">
         <span class="num">${s.emoji}</span><div><b>${esc(nname(s))}</b><span>상담 ${s.counsels.length} · 문구 ${s.sentences.length}</span></div>
         ${late ? '<span class="warn">상담</span>' : ''}</div>`; }).join('') || '<div class="empty">＋ 추가를 눌러 동물 친구를 만들어요.<br>이름 대신 동물 별칭과 번호로만 기억해요.</div>'}
   </aside>`;
   const st = cur();
+  if (REC && V.sec === 20) return `<div class="note">${side}<div>${groupRow()}${secRecDash()}</div></div>`;   // 📊 한눈에는 반 전체라 친구 이름 없이
   if (!st) return `<div class="note">${side}<div class="empty" style="padding:60px">왼쪽에서 친구를 골라 주세요 🐾</div></div>`;
   const sec = SECS.find(s => s[0] === V.sec);
-  const grp = NOTE_GROUPS.find(g => g.secs.includes(V.sec));
+  const grp = GROUPS.find(g => g.secs.includes(V.sec));
   const body = SEC_VIEW()[V.sec](st);
   return `<div class="note">${side}<div>
     <div class="stitle"><h2>${st.emoji} ${esc(nname(st))}</h2>
@@ -1876,7 +1901,7 @@ function viewNote() {
     ${isPencil(st) ? `<div class="item" style="display:flex;align-items:center;gap:10px;margin-bottom:10px;border-color:var(--main)"><span style="font-size:26px">✏️</span>
       <div style="flex:1"><b class="hand" style="font-size:17px">아직 별칭을 안 정한 친구예요</b><div class="mini">상담을 시작하며 학생과 함께 동물 · 별칭을 골라 보세요. 정한 뒤에도 🏷️ 별칭 고치기로 언제든 바꿀 수 있어요.</div></div>
       <button class="btn" onclick="openNick()">🏷️ 별칭 정하기</button></div>` : ''}
-    <div class="row" style="margin-bottom:10px">${NOTE_GROUPS.map(g => `<button class="pill ${g === grp ? 'on' : ''}" style="font-size:18px;padding:7px 18px" onclick="V.sec=${g.secs[0]};render()">${g.t}</button>`).join('')}</div>
+    ${groupRow()}
     ${!grp ? `<div class="row" style="margin-bottom:10px"><span class="chip">🗓️ 공통 행사 채우기</span><button class="btn ghost sm" onclick="openDash('ev')">🛠 관리 > 공통 행사에서 한꺼번에 보기</button></div>` : ''}
     ${grp && grp.secs.length > 1 ? `<div class="steps">${grp.secs.map(n => SECS.find(s => s[0] === n)).map(([n, t, c]) => `<div class="step ${n === V.sec ? 'on' : ''}" onclick="V.sec=${n};render()"><span class="c" style="background:var(--${c})">${grp.secs.indexOf(n) + 1}</span><b>${t}</b></div>`).join('')}</div>` : ''}
     ${body}
@@ -2584,19 +2609,22 @@ function addAct() {
    올리는 길: ① 파일 (txt · docx · hwpx · pdf · 사진, 여러 개 한꺼번에) ② 글 붙여 넣기
    한글 .hwp 는 브라우저가 못 열어요 → 한글에서 [다른 이름으로 저장]을 PDF 나 .hwpx 로 바꿔 올려요.
    저장은 학생 기록 st.reads = [{ id, date, title, author, text, file, at }] — 글만 남기고 원본 파일은 남기지 않아요 */
-const READ_MAX = 20000;   // 한 편 글자 수 (학생 기록 한 장 크기 제한 때문에)
+const READ_MAX = 20000;
+const READ_KINDS = ['독후감', '탐구 보고서', '활동 기록장', '기타 자료'];
+// 파일 이름 · 글로 자료 종류 짐작
+const readKind = (n, t) => /보고서|탐구|소논문/.test(n) ? '탐구 보고서' : /기록장|활동|자율|폼/.test(n) ? '활동 기록장' : /독후감|서평/.test(n) || /『/.test(t || '') ? '독후감' : '기타 자료';   // 한 편 글자 수 (학생 기록 한 장 크기 제한 때문에)
 function secReads(st) {
   const L = [...(st.reads || [])].sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.at || 0) - (a.at || 0));
   return `<div class="cols" style="grid-template-columns:minmax(0,1fr) minmax(0,1.4fr)">
-    <div class="box"><div class="hd purple"><span class="n">1</span>독후감 올리기</div><div class="bd">
+    <div class="box"><div class="hd purple"><span class="n">1</span>독후감 · 보고서 올리기</div><div class="bd">
       <label class="item" id="rdDrop" style="display:block;text-align:center;cursor:pointer;border-style:dashed;padding:18px 12px"
         ondragover="event.preventDefault();this.style.background='var(--purpleL,#f1ecfb)'" ondragleave="this.style.background=''"
         ondrop="event.preventDefault();this.style.background='';readsFiles(event.dataTransfer.files)">
         <b class="hand" style="font-size:19px">📂 파일을 끌어다 놓거나 눌러서 고르기</b>
-        <div class="mini" style="margin-top:4px">txt · docx · hwpx · pdf · 사진 (여러 개 한꺼번에 돼요)</div>
-        <input type="file" multiple accept=".txt,.docx,.hwpx,.pdf,image/*" style="display:none" onchange="readsFiles(this.files);this.value=''">
+        <div class="mini" style="margin-top:4px">한글(hwp · hwpx) · 워드 · 엑셀 · pdf · txt · 사진 (여러 개 한꺼번에 돼요)</div>
+        <input type="file" multiple accept=".txt,.docx,.hwp,.hwpx,.xlsx,.xls,.csv,.pdf,image/*" style="display:none" onchange="readsFiles(this.files);this.value=''">
       </label>
-      <div class="mini" style="margin:6px 0 14px">한글 <b>.hwp</b> 파일은 한글에서 [다른 이름으로 저장] → <b>PDF</b> 나 <b>.hwpx</b> 로 바꿔 올리거나, 글을 복사해 아래에 붙여 넣어 주세요. 사진 · PDF 는 AI 가 글을 옮겨 적어요 (설정의 AI 키 필요).</div>
+      <div class="mini" style="margin:6px 0 14px">독후감 · 탐구 보고서 · 활동 기록장(폼 엑셀)을 모두 올려요. 한글 · 워드 · 엑셀은 이 기기에서 바로 글을 꺼내고, 사진 · PDF 는 AI 가 옮겨 적어요 (설정의 AI 키 필요). 🔒 학번 · 이름은 지우고 저장해요. 배포용 · 암호 걸린 한글 파일은 PDF 로 저장해 올려 주세요.</div>
       <div id="rdBusy" class="mini" style="color:var(--purple);margin-bottom:8px"></div>
       <div class="row"><div class="field" style="flex:2"><label>책 제목</label><input type="text" id="rdTitle" placeholder="예: 아몬드"></div>
       <div class="field" style="flex:1"><label>지은이</label><input type="text" id="rdAuthor" placeholder="예: 손원평"></div></div>
@@ -2604,13 +2632,13 @@ function secReads(st) {
       <div class="field"><label>독후감 글</label><textarea id="rdText" style="min-height:170px" placeholder="학생이 쓴 독후감을 그대로 붙여 넣어요"></textarea></div>
       <button class="btn" onclick="addRead()">📖 올리기</button>
     </div></div>
-    <div class="box"><div class="hd green"><span class="n">2</span>올린 독후감 <span class="sp">${L.length}편</span></div><div class="bd">
+    <div class="box"><div class="hd green"><span class="n">2</span>올린 자료 <span class="sp">${L.length}편</span></div><div class="bd">
       ${L.length ? `<div class="item" style="border-color:var(--green)"><div class="top"><b class="hand" style="font-size:17px">📚 독서 활동 한 단락</b>
         <button class="btn ai sm" style="margin-left:auto" onclick="readsSum(this)">✨ ${st.readSum ? '다시 만들기' : '모두 읽고 만들기'}</button></div>
         ${st.readSum ? `<div style="white-space:pre-wrap;font-size:14px;margin-top:6px">${esc(st.readSum)}</div>
           <div class="row" style="margin-top:6px"><span class="mini">${nbytes(st.readSum)}바이트 · ${esc(st.readSumDate || '')}</span><button class="btn ghost sm" style="margin-left:auto" onclick="copyText(cur().readSum)">📋 복사</button></div>`
           : '<div class="mini" style="margin-top:4px">올린 독후감을 모두 읽고, 진로 · 자율 칸에 넣을 독서 활동 문장을 써요. 학생이 쓴 내용만 바탕으로 해요.</div>'}</div>` : ''}
-      ${L.map(r => `<div class="item"><div class="top"><span class="chip 독서">독서</span>
+      ${L.map(r => `<div class="item"><div class="top"><select onchange="setRead('${r.id}','kind',this.value)" style="border:none;background:var(--soft);border-radius:8px;font-size:12px;padding:2px 4px">${READ_KINDS.map(k => `<option ${(r.kind || '독후감') === k ? 'selected' : ''}>${k}</option>`).join('')}</select>
           <input value="${esc(r.title || '')}" placeholder="책 제목" onchange="setRead('${r.id}','title',this.value)" style="flex:1;min-width:0;font-weight:700;border:none;background:transparent;font-size:15px">
           <button class="x" onclick="delIn('reads','${r.id}')">✕</button></div>
         <div class="row mini" style="gap:8px;margin:2px 0 6px"><input value="${esc(r.author || '')}" placeholder="지은이" onchange="setRead('${r.id}','author',this.value)" style="width:110px;border:none;border-bottom:1px dashed #ccc;background:transparent">
@@ -2629,11 +2657,11 @@ function addRead() {
   saveStudent(st); toast('📖 독후감을 올렸어요'); render();
 }
 function setRead(id, k, v) { const st = cur(), r = (st.reads || []).find(x => x.id === id); if (!r) return; r[k] = String(v || '').trim(); saveStudent(st); }
-function readGen(id, btn) { const st = cur(), r = (st.reads || []).find(x => x.id === id); if (!r) return; genSentences(st, `책: ${r.title || '(제목 모름)'}${r.author ? ' / ' + r.author : ''}\n\n${r.text}`, `학생이 쓴 독후감 『${r.title || ''}』`, btn); }
+function readGen(id, btn) { const st = cur(), r = (st.reads || []).find(x => x.id === id); if (!r) return; const k = r.kind || '독후감'; genSentences(st, `${k === '독후감' ? '책' : k}: ${r.title || '(제목 모름)'}${r.author ? ' / ' + r.author : ''}\n\n${r.text}`, `학생이 낸 ${k} 『${r.title || ''}』`, btn); }
 async function readsSum(btn) {
   const st = cur(), L = st.reads || []; if (!L.length) return;
   await withBusy(btn, async () => {
-    const all = L.map((r, i) => `[${i + 1}] 『${r.title || '제목 모름'}』${r.author ? ' (' + r.author + ')' : ''} · ${r.date || ''}\n${(r.text || '').slice(0, 3500)}`).join('\n\n');
+    const all = L.map((r, i) => `[${i + 1}] (${r.kind || '독후감'}) 『${r.title || '제목 모름'}』${r.author ? ' (' + r.author + ')' : ''} · ${r.date || ''}\n${(r.text || '').slice(0, 3500)}`).join('\n\n');
     const out = await callAI(SYS_RULES + `
 출력: 생기부 문장만 출력한다 (제목 · 머리말 · 따옴표 · 목록 기호 없이).
 - 학생이 쓴 독후감에 실제로 나온 생각 · 질문 · 깨달음만 바탕으로, 책 제목은 『』 로 쓴다.
@@ -2652,26 +2680,27 @@ async function readsFiles(files) {
     busy(`📖 ${i + 1} / ${files.length} · ${f.name} 읽는 중…`);
     try {
       const ext = (f.name.split('.').pop() || '').toLowerCase();
-      if (ext === 'hwp') { toast(`📄 ${f.name}: 한글(.hwp)은 PDF 나 .hwpx 로 저장해서 올려 주세요`); continue; }
       let text = '', meta = null;
       if (ext === 'txt') text = await readTxt(f);
+      else if (ext === 'hwp') text = await hwpText(await f.arrayBuffer());
+      else if (['xlsx', 'xls', 'csv'].includes(ext)) text = await xlsxText(f);
       else if (ext === 'docx') text = xmlText(await zipEntry(f, 'word/document.xml'), 'w:p');
       else if (ext === 'hwpx') { const parts = []; for (let k = 0; k < 30; k++) { const x = await zipEntry(f, `Contents/section${k}.xml`).catch(() => null); if (!x) break; parts.push(xmlText(x, 'hp:p')); } text = parts.join('\n'); }
       else if (ext === 'pdf' || f.type.startsWith('image/')) {
         const doc = ext === 'pdf' ? { mime: 'application/pdf', data: await fileB64(f) } : await imgToB64(f, 2200, 0.9);
-        meta = parseJSONObj(await callAI('너는 학생이 쓴 독후감(손글씨 사진 · 스캔 · PDF)을 그대로 옮겨 적는 도우미다. 고치거나 줄이지 않고 보이는 글을 그대로 옮긴다. 반드시 JSON 객체만 출력한다.',
-          { text: '이 독후감의 글을 그대로 옮겨 적어 줘. 책 제목 · 지은이가 보이면 함께.\n출력: {"title":"책 제목 또는 빈칸","author":"지은이 또는 빈칸","text":"독후감 글 전체 (문단은 줄바꿈)"}\n- 학생 이름 · 학번은 text 에서 빼고 옮겨.', images: [doc] }, 6000));
+        meta = parseJSONObj(await callAI('너는 학생이 낸 자료(독후감 · 탐구 보고서 · 활동 기록, 손글씨 사진 · 스캔 · PDF)를 그대로 옮겨 적는 도우미다. 고치거나 줄이지 않고 보이는 글을 그대로 옮긴다. 반드시 JSON 객체만 출력한다.',
+          { text: '이 자료의 글을 그대로 옮겨 적어 줘. 책이면 제목 · 지은이, 보고서면 주제를 title 에.\n출력: {"title":"책 제목 · 보고서 주제 또는 빈칸","author":"지은이 또는 빈칸","text":"글 전체 (문단은 줄바꿈)"}\n- 학생 이름 · 학번은 빼고 옮겨.\n- 글이 거의 없는 활동 사진이면 text 에 사진 속 활동을 한두 문장으로 (사람 이름 · 얼굴 생김새는 쓰지 않아).', images: [doc] }, 6000));
         text = meta?.text || '';
-      } else { toast(`📄 ${f.name}: 이 파일은 열 수 없어요 (txt · docx · hwpx · pdf · 사진)`); continue; }
-      text = text.replace(/\r/g, '').replace(/\n{3,}/g, '\n\n').trim();
+      } else { toast(`📄 ${f.name}: 이 파일은 열 수 없어요 (hwp · hwpx · docx · xlsx · pdf · txt · 사진)`); continue; }
+      text = scrubName(text).replace(/\r/g, '').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
       if (!text) { toast(`📄 ${f.name}: 글을 찾지 못했어요`); continue; }
-      const guess = f.name.replace(/\.[^.]+$/, '').replace(/[_\-]+/g, ' ').trim();
-      (st.reads ||= []).push({ id: uid(), date: today(), title: meta?.title || (text.match(/『([^』]{1,40})』/) || [])[1] || guess, author: meta?.author || '', text: text.slice(0, READ_MAX), file: f.name, at: Date.now() });
+      const fname = scrubName(f.name).replace(/^[\s_\-]+/, ''), guess = fname.replace(/\.[^.]+$/, '').replace(/[_\-]+/g, ' ').replace(/\s+/g, ' ').trim();
+      (st.reads ||= []).push({ id: uid(), date: today(), kind: readKind(f.name, text), title: meta?.title || (text.match(/『([^』]{1,40})』/) || [])[1] || guess, author: meta?.author || '', text: text.slice(0, READ_MAX), file: fname, at: Date.now() });
       ok++;
     } catch (e) { toast(`📄 ${f.name}: ${e.message}`); }
   }
   busy('');
-  if (ok) { saveStudent(st); render(); toast(`📖 독후감 ${ok}편을 올렸어요. 책 제목 · 지은이가 맞는지 봐 주세요`); }
+  if (ok) { saveStudent(st); render(); toast(`📖 자료 ${ok}편을 올렸어요. 종류 · 제목이 맞는지 봐 주세요`); }
 }
 async function readTxt(f) {
   const buf = await f.arrayBuffer(), u = new TextDecoder('utf-8').decode(buf);
@@ -2702,6 +2731,699 @@ function xmlText(xml, para) {
   const d = new DOMParser().parseFromString(xml, 'application/xml'), out = [];
   for (const pEl of d.getElementsByTagName(para)) { const t = [...pEl.getElementsByTagName(para.split(':')[0] + ':t')].map(x => x.textContent).join(''); out.push(t); }
   return out.join('\n');
+}
+
+// 한글(.hwp, 5.0) → 글. 파일 묶음(OLE) 안의 BodyText/Section 들을 풀어 문단 글만 꺼내요
+async function hwpText(buf) {
+  const b = new Uint8Array(buf), dv = new DataView(b.buffer, b.byteOffset, b.byteLength);
+  if (dv.getUint32(0, true) !== 0xE011CFD0) throw new Error('한글 파일 모양이 아니에요 (.hwp 5.0 만 열 수 있어요)');
+  const ss = 1 << dv.getUint16(30, true), ms = 1 << dv.getUint16(32, true), cut = dv.getUint32(56, true);
+  const sec = n => 512 + n * ss;
+  // FAT 목록 (앞 109개 + 이어지는 DIFAT)
+  const fatSecs = []; for (let i = 0; i < 109; i++) { const v = dv.getUint32(76 + i * 4, true); if (v < 0xFFFFFFFA) fatSecs.push(v); }
+  let di = dv.getUint32(68, true), dn = dv.getUint32(72, true);
+  while (dn-- > 0 && di < 0xFFFFFFFA) { for (let i = 0; i < ss / 4 - 1; i++) { const v = dv.getUint32(sec(di) + i * 4, true); if (v < 0xFFFFFFFA) fatSecs.push(v); } di = dv.getUint32(sec(di) + ss - 4, true); }
+  const fat = []; fatSecs.forEach(s => { for (let i = 0; i < ss / 4; i++) fat.push(dv.getUint32(sec(s) + i * 4, true)); });
+  const chain = (start, tbl) => { const out = []; let s = start, g = 0; while (s < 0xFFFFFFFA && g++ < 1e6) { out.push(s); s = tbl[s]; } return out; };
+  const readBig = (start, size) => { const out = new Uint8Array(chain(start, fat).length * ss); chain(start, fat).forEach((s, i) => out.set(b.subarray(sec(s), sec(s) + ss), i * ss)); return out.subarray(0, size); };
+  const dirBytes = readBig(dv.getUint32(48, true), 1e9), ddv = new DataView(dirBytes.buffer, dirBytes.byteOffset, dirBytes.byteLength);
+  const ents = []; for (let o = 0; o + 128 <= dirBytes.length; o += 128) {
+    const nl = ddv.getUint16(o + 64, true); let name = ''; for (let i = 0; i < Math.max(0, nl / 2 - 1); i++) name += String.fromCharCode(ddv.getUint16(o + i * 2, true));
+    ents.push({ name, type: dirBytes[o + 66], l: ddv.getUint32(o + 68, true), r: ddv.getUint32(o + 72, true), c: ddv.getUint32(o + 76, true), start: ddv.getUint32(o + 116, true), size: ddv.getUint32(o + 120, true) });
+  }
+  const root = ents[0]; const mini = readBig(root.start, root.size);
+  const mfat = []; { let s = dv.getUint32(60, true), g = 0; while (s < 0xFFFFFFFA && g++ < 1e5) { for (let i = 0; i < ss / 4; i++) mfat.push(dv.getUint32(sec(s) + i * 4, true)); s = fat[s]; } }
+  const readStream = e => { if (e.size >= cut) return readBig(e.start, e.size); const c = chain(e.start, mfat), out = new Uint8Array(c.length * ms); c.forEach((s, i) => out.set(mini.subarray(s * ms, s * ms + ms), i * ms)); return out.subarray(0, e.size); };
+  const kids = id => { const out = [], walk = i => { if (i === 0xFFFFFFFF || i >= ents.length || out.length > 500) return; walk(ents[i].l); out.push(ents[i]); walk(ents[i].r); }; walk(ents[id].c); return out; };
+  const top = kids(0), find = (L, n) => L.find(e => e.name === n);
+  const head = find(top, 'FileHeader'); if (!head) throw new Error('한글 파일 머리를 찾지 못했어요');
+  const hb = readStream(head), flags = new DataView(hb.buffer, hb.byteOffset).getUint32(36, true);
+  if (flags & 2) throw new Error('암호가 걸린 한글 파일이에요. 한글에서 암호를 풀고 올려 주세요');
+  if (flags & 4) throw new Error('배포용 한글 파일이라 글을 꺼낼 수 없어요. 한글에서 PDF 로 저장해 올려 주세요');
+  const bodyIdx = ents.indexOf(find(top, 'BodyText')); if (bodyIdx < 0) throw new Error('한글 본문을 찾지 못했어요');
+  const secs = kids(bodyIdx).filter(e => /^Section\d+$/.test(e.name)).sort((a, z) => +a.name.slice(7) - +z.name.slice(7));
+  const inflate = async u => {   // 압축 끝 뒤에 남는 빈 바이트가 있어도 앞부분은 살려요
+    const rd = new Blob([u]).stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader(), parts = []; let n = 0;
+    try { for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); n += value.length; } } catch (e) { if (!n) throw new Error('한글 본문 압축을 풀지 못했어요'); }
+    const out = new Uint8Array(n); let o = 0; parts.forEach(x => { out.set(x, o); o += x.length; }); return out; };
+  const EXT = new Set([1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 12, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23]);
+  const paras = [];
+  for (const e of secs) {
+    let u = readStream(e); if (flags & 1) u = await inflate(u);
+    const v = new DataView(u.buffer, u.byteOffset, u.byteLength);
+    for (let p = 0; p + 4 <= u.length;) {
+      const h = v.getUint32(p, true), tag = h & 0x3FF; let size = h >>> 20; p += 4;
+      if (size === 0xFFF) { size = v.getUint32(p, true); p += 4; }
+      if (tag === 67) {   // 문단 글 (HWPTAG_PARA_TEXT)
+        let t = ''; for (let i = 0; i + 1 < size;) { const ch = v.getUint16(p + i, true);
+          if (ch < 32) { if (EXT.has(ch)) { i += 16; continue; } if (ch === 10) t += '\n'; if (ch === 9) t += '\t'; i += 2; continue; }
+          t += String.fromCharCode(ch); i += 2; }
+        paras.push(t.replace(/\s+$/, ''));
+      }
+      p += size;
+    }
+  }
+  return paras.join('\n');
+}
+
+// 엑셀(폼 응답 · 활동 기록장) → 글. 시트마다 [시트 이름] 아래 줄마다 칸을 이어요 ('답변 필수' 같은 폼 글자는 빼요)
+async function xlsxText(f) {
+  if (!window.XLSX) await loadScript('https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js');
+  const wb = XLSX.read(await f.arrayBuffer(), { type: 'array' });
+  return wb.SheetNames.map(n => { const rows = XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, defval: '', raw: false }).map(r => r.map(c => String(c).replace(/답변\s*필수/g, '').trim()).filter(Boolean).join(' | ')).filter(Boolean);
+    return rows.length ? (wb.SheetNames.length > 1 ? `[${n}]\n` : '') + rows.join('\n') : ''; }).filter(Boolean).join('\n\n');
+}
+
+/* ================= 📝 자기평가서 · 🏅 상벌점 · 📌 공통 문구 (2026-12-14) =================
+   자기평가서: 학생은 구글 폼으로 쓰고 → 선생님이 응답 엑셀(또는 시트 복사)을 올리면 번호로 친구와 이어 문항별로 넣어요.
+     🔒 이름 · 이메일 · 학번 칸은 버리고, 답 속에 학생 이름이 있으면 '○○'로 바꿔요.
+     저장: 학생 기록 st.self = { a: { '2-1': 답, … }, etc: [{ q, a }], at, file }
+   상벌점: 학교 상벌점 화면 표를 그대로 붙여 넣어요 (한 명씩도 · 여러 명도). 붙여 넣은 번호의 목록만 새것으로 바뀌어요.
+     저장: 클라우드 meta/merit_학년도 = { year, rows: { 번호: [{ d, type, item, note, pt }] } } — 이름 · 등록 교사 · 합계 칸은 버려요
+   공통 문구: 학년 전체가 같은 글 (교육 이수 등) → 클라우드 meta/common = { 자율, 진로, 행특 }. 생기부 정리에서 단락 앞에 붙이고, AI 초안은 남은 바이트만 써요 */
+const SELF_Q = [
+  { id: '2-1', area: '자율', t: '학교 행사', hint: '단순 참여 말고, 내가 낸 아이디어 · 준비하며 생긴 어려움을 내 방식으로 푼 일', kw: /학교\s*행사/ },
+  { id: '2-2', area: '자율', t: '자율 수업', hint: '주제를 고른 동기 → 가장 깊이 탐구한 내용 → 더 찾아본 꼬리물기 탐구', kw: /자율\s*수업/ },
+  { id: '3-1', area: '진로', t: '진로 희망 분야', hint: '담임 참고용 · 대입에 반영되지 않아요', kw: /진로\s*희망\s*분야/, ref: true },
+  { id: '3-2', area: '진로', t: '진로를 위한 노력 · 성과', hint: '알게 된 사실 → 스스로 더 찾아본 심화 자료 → 진로 생각이 구체화된 흐름', kw: /노력.*성과|수행하고\s*있는/ },
+  { id: '3-3', area: '진로', t: '진로 수업', hint: '진로 교과 시간에 의미를 두고 한 일', kw: /진로\s*수업/ },
+  { id: '4-1', area: '행특', t: '학업 역량', hint: '모의고사 · 등급 · 백분위 · 점수는 쓸 수 없어요', kw: /학업\s*성취/ },
+  { id: '4-2', area: '행특', t: '자기 주도 학습', hint: '나만의 공부법 · 끝까지 파고든 일 · 심화 도서', kw: /자기\s*주도/ },
+  { id: '4-3', area: '행특', t: '인성 · 태도', hint: '갈등 · 배려 · 무임승차를 풀 때 내가 한 말과 행동', kw: /인성|공동체/ },
+  { id: '5-1', area: '행특', t: '인생관', hint: '가장 중요하게 여기는 가치관 · 좌우명과 그 이유', kw: /인생관|좌우명|가치관/, ref: true },
+  { id: '5-2', area: '행특', t: '성격의 장단점', hint: '단점은 극복하려고 한 노력과 성과까지', kw: /장단점|장점|단점/, ref: true },
+  { id: '5-3', area: '행특', t: '고등학교에서 성장한 점', hint: '사고방식 · 대인관계 · 생활 태도 · 학습 방법', kw: /성장한\s*측면|성장한\s*점/ },
+];
+// 생기부에 쓸 수 없거나 조심할 말 (자기평가서 · 초안에서 노란 칩으로 알려 줘요)
+const SELF_WARN = [
+  [/모의고사|모평|학력평가|학평/, '모의고사'], [/\d\s*등급|등급(이|을|은|컷)/, '등급'], [/백분위/, '백분위'], [/석차|등수|전교\s*\d/, '석차'],
+  [/\d+\s*점(?![검수심])/, '점수'], [/학원|과외|인강|인터넷\s*강의/, '사교육'], [/토익|토플|텝스|TOEIC|TOEFL|TEPS|HSK|JLPT|DELE/, '어학시험'],
+  [/[가-힣]{2,}대학교|서울대|연세대|고려대|카이스트|KAIST/, '대학 이름'], [/수상|입상|대상|금상|은상|동상/, '수상(교외면 불가)'], [/논문/, '논문'],
+];
+const selfWarn = t => SELF_WARN.filter(([re]) => re.test(t || '')).map(([, w]) => w);
+const selfQ = id => SELF_Q.find(q => q.id === id);
+// 폼 머리글 → 문항: 앞의 '2-1' 같은 번호가 먼저, 없으면 낱말로
+function selfQOf(h) {
+  const m = String(h).match(/(?:^|[^\d])([2-5])\s*[-–]\s*([1-3])(?=[^\d]|$)/);
+  if (m) { const q = selfQ(`${m[1]}-${m[2]}`); if (q) return q; }
+  return SELF_Q.find(q => q.kw.test(h)) || null;
+}
+const SELF_SKIP = /타임스탬프|timestamp|이메일|e-?mail|^\s*(이름|성명|학번|학년|반|번호|점수)\s*$/i;
+// 이름 지우기: 'OO' · '11024 홍길동' · '이름: 홍길동' 같은 꼴
+function scrubName(t, name) {
+  let s = String(t || '');
+  if (name && name.length >= 2) s = s.split(name).join('○○').split(name.slice(1)).join(name.length >= 3 ? '○○' : name.slice(1));
+  return s.replace(/(?<!\d)\d{5}\s*[가-힣]{2,4}(?=[\s_\-.,)]|$)/g, '').replace(/(이름|성명)\s*[:：]\s*[가-힣]{2,4}/g, '$1: ○○').replace(/(학번)\s*[:：]?\s*\d{5}/g, '$1: ○○').replace(/(?<!\d)\d{5}(?!\d)/g, '');
+}
+// 표(엑셀 · 붙여 넣은 글) → 줄 목록. 붙여 넣은 글은 탭으로 칸을 나눠요 (따옴표 안 줄바꿈도)
+function tsvRows(text) {
+  const rows = []; let row = [], cell = '', q = false;
+  const s = String(text || '').replace(/\r/g, '');
+  for (let i = 0; i < s.length; i++) {
+    const ch = s[i];
+    if (q) { if (ch === '"') { if (s[i + 1] === '"') { cell += '"'; i++; } else q = false; } else cell += ch; continue; }
+    if (ch === '"' && cell === '') { q = true; continue; }
+    if (ch === '\t') { row.push(cell); cell = ''; continue; }
+    if (ch === '\n') { row.push(cell); rows.push(row); row = []; cell = ''; continue; }
+    cell += ch;
+  }
+  if (cell || row.length) { row.push(cell); rows.push(row); }
+  return rows.filter(r => r.some(c => String(c).trim()));
+}
+async function fileRows(f) {
+  if (!window.XLSX) await loadScript('https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js');
+  const wb = XLSX.read(await f.arrayBuffer(), { type: 'array' });
+  return XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, defval: '', raw: false }).filter(r => r.some(c => String(c).trim()));
+}
+// 줄 하나 → 우리반 번호 (학번 칸 · 반+번호 칸 · 번호 칸). 다른 반이면 null
+function rowNo(r, ix) {
+  const me = myClass();
+  if (ix.sid >= 0) { const v = String(r[ix.sid] || '').replace(/\D/g, ''); if (v.length === 5) return isMine(v) ? +v.slice(3) : null; }
+  if (ix.cls >= 0) { const c = parseInt(String(r[ix.cls]).replace(/\D/g, ''), 10); if (c && c !== me.c) return null; }
+  if (ix.no >= 0) { const n = parseInt(String(r[ix.no]).replace(/\D/g, ''), 10); return n >= 1 && n <= 60 ? n : null; }
+  return null;
+}
+function headIx(h) {
+  const f = re => h.findIndex(x => re.test(String(x).trim()));
+  return { sid: f(/학번/), cls: f(/^반$|^반\s*\(|^학급$/), no: f(/^번호$|^번$|^출석\s*번호$/), name: f(/^이름$|^성명$|^학생\s*이름$/) };
+}
+
+/* --- 📝 자기평가서: 반 전체 올리기 --- */
+let SELFP = null;   // 미리 보기 { rows: [{ no, a, etc }], cols: [{ h, q }], skip, file }
+function selfParse(aoa, file) {
+  const hi = aoa.findIndex(r => r.filter(c => String(c).trim()).length >= 3);
+  if (hi < 0) throw new Error('머리글 줄(문항 이름)을 찾지 못했어요');
+  const h = aoa[hi].map(x => String(x || '').trim()), ix = headIx(h);
+  if (ix.sid < 0 && ix.no < 0) throw new Error('학번이나 번호 칸이 있어야 친구와 이을 수 있어요');
+  const meta = new Set(Object.values(ix).filter(i => i >= 0));
+  const cols = h.map((x, i) => ({ i, h: x, q: meta.has(i) || SELF_SKIP.test(x) || !x ? null : selfQOf(x), skip: meta.has(i) || SELF_SKIP.test(x) || !x }));
+  const by = new Map(), skip = [];
+  aoa.slice(hi + 1).forEach(r => {
+    const no = rowNo(r, ix); if (!no) { skip.push('번호 없음 · 다른 반'); return; }
+    const name = ix.name >= 0 ? String(r[ix.name] || '').trim() : '';
+    const o = { no, a: {}, etc: [] };
+    cols.forEach(c => { if (c.skip) return; const v = scrubName(String(r[c.i] || '').trim(), name); if (!v) return; if (c.q) o.a[c.q.id] = o.a[c.q.id] ? o.a[c.q.id] + '\n' + v : v; else o.etc.push({ q: c.h.slice(0, 200), a: v }); });
+    by.set(no, o);   // 두 번 낸 친구는 뒤(나중) 답으로
+  });
+  const rows = [...by.values()].sort((a, b) => a.no - b.no);
+  return { rows, cols: cols.filter(c => !c.skip), skip, file, miss: rows.filter(r => !byNum(r.no)).map(r => r.no) };
+}
+async function selfFile(input) {
+  const f = input.files[0]; input.value = ''; if (!f) return;
+  try { SELFP = selfParse(await fileRows(f), f.name); render(); } catch (e) { toast('📝 ' + e.message); }
+}
+function selfPaste() { const t = $('#selfTsv')?.value || ''; if (!t.trim()) return toast('구글 시트에서 머리글 줄까지 복사해 붙여 넣어 주세요'); try { SELFP = selfParse(tsvRows(t), '붙여 넣기'); $('#selfTsv').value = ''; render(); } catch (e) { toast('📝 ' + e.message); } }
+function selfSave() {
+  const p = SELFP; if (!p) return; let n = 0;
+  p.rows.forEach(r => { const st = byNum(r.no); if (!st) return; st.self = { a: r.a, etc: r.etc, at: Date.now(), file: p.file }; saveStudent(st); n++; });
+  SELFP = null; render(); toast(`📝 자기평가서 ${n}명을 넣었어요`);
+}
+function setSelf(id, v) { const st = cur(); st.self ||= { a: {}, etc: [], at: Date.now(), file: '직접' }; v = String(v || '').trim(); if (v && !piiOk(v)) return render(); if (v) st.self.a[id] = v; else delete st.self.a[id]; saveStudent(st); }
+function selfBulkBox() {
+  const has = D.students.filter(s => s.self && Object.keys(s.self.a || {}).length).length, p = SELFP;
+  return `<details class="box" style="margin-bottom:14px" ${p ? 'open' : ''}><summary class="hd pink" style="cursor:pointer;list-style:none"><span class="n">📥</span>반 전체 자기평가서 넣기 <span class="sp mini" style="color:#fff">구글 폼 응답 · 지금 ${has}명</span></summary><div class="bd">
+    <p class="mini" style="margin-top:0">구글 폼 [응답] → 초록 시트 아이콘(스프레드시트) → [파일 → 다운로드 → .xlsx] 로 받은 파일을 올리거나, 시트에서 <b>머리글 줄까지</b> 모두 복사해 붙여 넣어요. <b>학번</b> 또는 <b>번호</b> 칸으로 친구와 잇고, 🔒 이름 · 이메일 칸은 저장하지 않아요. 같은 친구를 다시 넣으면 새 답으로 바뀌어요.</p>
+    <div class="row"><label class="btn sm">📂 응답 엑셀 올리기<input type="file" accept=".xlsx,.xls,.csv" hidden onchange="selfFile(this)"></label></div>
+    <textarea id="selfTsv" style="min-height:70px;margin-top:8px;font-size:12.5px" placeholder="또는 시트에서 복사해 여기에 붙여 넣기 (머리글 줄 포함)"></textarea>
+    <button class="btn ghost sm" onclick="selfPaste()">👀 미리 보기</button>
+    ${p ? `<div class="item" style="margin-top:10px;background:var(--soft)"><b>미리 보기 · ${esc(p.file)}</b>
+      <div class="mini" style="margin:4px 0">우리반 ${p.rows.length}명${p.miss.length ? ` (친구 목록에 없는 번호 ${p.miss.join(', ')} 는 건너뛰어요)` : ''}${p.skip.length ? ` · 건너뛴 줄 ${p.skip.length}개` : ''}</div>
+      <table class="mini" style="width:100%;border-collapse:collapse">${p.cols.map(c => `<tr><td style="padding:2px 6px;border-bottom:1px dashed var(--line)">${esc(c.h.slice(0, 60))}${c.h.length > 60 ? '…' : ''}</td><td style="padding:2px 6px;border-bottom:1px dashed var(--line);white-space:nowrap">${c.q ? `<b>${c.q.id} ${esc(c.q.t)}</b>` : '기타 답'}</td></tr>`).join('')}</table>
+      <div class="row" style="margin-top:8px"><button class="btn" onclick="selfSave()">💾 ${p.rows.length - p.miss.length}명 넣기</button><button class="btn ghost sm" onclick="SELFP=null;render()">그만</button></div></div>` : ''}
+  </div></details>`;
+}
+
+/* --- 📝 자기평가서: 한 친구 --- */
+function secSelf(st) {
+  const s = st.self || { a: {}, etc: [] }, n = Object.keys(s.a || {}).length;
+  const col = a => {
+    const Q = SELF_Q.filter(q => q.area === a.k);
+    return `<div class="box"><div class="hd ${a.color}">${a.label}</div><div class="bd">
+      ${Q.map(q => { const v = s.a[q.id] || '', w = selfWarn(v); return `<div class="field"><label><b>${q.id} ${q.t}</b>${q.ref ? ' <span class="mini">(참고용)</span>' : ''}</label>
+        <div class="mini" style="margin:-2px 0 4px">${esc(q.hint)}</div>
+        <textarea style="min-height:${v ? 110 : 54}px;font-size:13px" onchange="setSelf('${q.id}',this.value)" placeholder="학생 답 (폼에서 넣거나 직접 붙여 넣기)">${esc(v)}</textarea>
+        ${w.length ? `<div class="mini" style="color:#b0700a">⚠️ 생기부에 쓸 수 없는 말: ${w.join(' · ')} — 초안에서는 빼요</div>` : ''}</div>`; }).join('')}
+    </div></div>`;
+  };
+  return `${selfBulkBox()}
+    <p class="lead">학생이 쓴 자기평가서는 <mark>참고 자료</mark>예요. 다 넣었으면 <a href="#" onclick="V.sec=18;render();return false">② 종합 보고서</a>에서 다른 자료와 함께 길게 정리해요.</p>
+    ${!n && !(s.etc || []).length ? '<div class="empty" style="margin-bottom:12px">아직 이 친구의 자기평가서가 없어요. 위에서 반 전체 응답을 넣거나, 아래 칸에 직접 붙여 넣어 주세요.</div>' : `<div class="mini" style="margin-bottom:8px">문항 ${n}개${s.file ? ` · ${esc(s.file)}` : ''}${s.at ? ` · ${new Date(s.at).toLocaleDateString('ko-KR')}` : ''}</div>`}
+    <div class="cols c3">${AREAS.map(col).join('')}</div>
+    ${(s.etc || []).length ? `<div class="box" style="margin-top:14px"><div class="hd blue">기타 답 <span class="sp mini" style="color:#fff">문항 번호를 못 찾은 칸 · 초안에 함께 읽어요</span></div><div class="bd">${s.etc.map(x => `<div class="item"><div class="mini"><b>${esc(x.q.slice(0, 120))}</b></div><div style="white-space:pre-wrap;font-size:13px">${esc(x.a)}</div></div>`).join('')}</div></div>` : ''}`;
+}
+// 초안에 함께 읽을 자료: 그 영역 자기평가서 + 기타 답 + 학생 자료(독후감 · 보고서) + 상점 사유 + 담임 관찰
+function selfEvidence(st, area) {
+  const s = st.self || { a: {}, etc: [] }, L = [];
+  SELF_Q.filter(q => q.area === area).forEach(q => { if (s.a[q.id]) L.push(`[자기평가서 ${q.id} ${q.t}${q.ref ? ' · 참고용' : ''}]\n${s.a[q.id]}`); });
+  (s.etc || []).forEach(x => L.push(`[자기평가서 기타 · ${x.q.slice(0, 60)}]\n${x.a}`));
+  if (area === '진로' && s.a['3-1']) L.push(`[희망 분야 · 참고용] ${s.a['3-1']}`);
+  const R = st.reads || [];
+  if (R.length) L.push('[학생이 낸 자료]\n' + R.map(r => `- (${r.kind || '독후감'}) 『${r.title || '제목 모름'}』${r.author ? ' ' + r.author : ''}: ${(r.text || '').slice(0, area === '행특' ? 500 : 1400)}`).join('\n'));
+  const M = meritOf(st).filter(x => x.type === '상점');
+  if (M.length) L.push('[상점 기록]\n' + M.map(x => `- ${x.d} ${x.item}${x.note ? ' / ' + x.note : ''}`).join('\n'));
+  const own = corpus(st, 5000, true); if (own) L.push('[담임 관찰 · 상담]\n' + own);
+  return L.join('\n\n');
+}
+/* --- 📚 1학년 종합 보고서 → ☑ 꼭 넣을 것 고르기 → ✂️ 칸별 바이트 맞추기 (맨 마지막, 버전 여러 개) ---
+   길게 먼저 모으고, 그중 꼭 넣을 것만 골라 줄여요 (바이트부터 맞추면 비슷비슷한 생기부가 돼서)
+   저장: st.report = { text, items: [{ id, area, text, why, src, pick }], date } · st.fit = { 자율: { vers: [{ name, text }], date }, … } */
+// 🧩 마음한편 검사 결과 (MBTI · 성격 · 기질) — 학생이 보여 준 결과를 선생님이 붙여 넣어요. 학생 이해용 참고, 생기부에 결과 이름은 쓰지 않아요
+function setMaum(v) { const st = cur(); v = String(v || '').trim(); if (v && !piiOk(v)) return render(); st.maum = v ? { text: v, date: today() } : null; saveStudent(st); render(); }
+async function maumPhoto(input, btn) {
+  const f = input.files[0]; input.value = ''; if (!f) return;
+  await withBusy(btn, async () => {
+    const out = await callAI('너는 학생이 보여 준 마음한편 검사 결과 화면(MBTI · 성격 · 기질 검사)을 글로 옮기는 도우미다. 이름은 옮기지 않는다.', { text: '이 화면에 보이는 검사 이름 · 결과 유형 · 주요 설명을 짧게 옮겨 적어 줘 (줄마다 한 가지).', images: [await imgToB64(f, 1800, 0.9)] }, 1500);
+    const st = cur(); st.maum = { text: ((st.maum?.text ? st.maum.text + '\n' : '') + out.trim()).slice(0, 4000), date: today() }; saveStudent(st); render(); toast('🧩 검사 결과를 옮겨 적었어요');
+  });
+}
+function maumBox(st) {
+  return `<div class="box" style="margin-top:14px"><div class="hd blue"><span class="n">🧩</span>마음한편 검사 결과 <span class="sp mini" style="color:#fff">MBTI · 성격 · 기질 · 참고용</span></div><div class="bd">
+    <p class="mini" style="margin-top:0">학생이 보여 준 결과를 붙여 넣거나 화면 사진으로 넣어요. 종합 보고서에서 <b>관찰한 행동을 이해하는 실마리</b>로만 쓰고, 생기부 문장에는 검사 이름 · 유형(ENFP 같은)을 쓰지 않아요.</p>
+    <textarea style="min-height:${st.maum ? 90 : 50}px;font-size:13px" onchange="setMaum(this.value)" placeholder="예: MBTI ENFJ · 기질: 사교형 · 강점 — 사람들 사이를 잇는 일을 좋아함">${esc(st.maum?.text || '')}</textarea>
+    <label class="btn ghost sm">📷 결과 화면 사진으로<input type="file" accept="image/*" hidden onchange="maumPhoto(this,this.parentElement)"></label>
+  </div></div>`;
+}
+// 보고서에 넣는 모든 자료 (이름 · 번호 없이)
+function reportEvidence(st) {
+  const s = st.self || { a: {}, etc: [] }, L = [];
+  SELF_Q.forEach(q => { if (s.a[q.id]) L.push(`[자기평가서 ${q.id} ${q.t}${q.ref ? ' · 참고용' : ''}]\n${s.a[q.id]}`); });
+  (s.etc || []).forEach(x => L.push(`[자기평가서 기타 · ${x.q.slice(0, 60)}]\n${x.a}`));
+  const R = st.reads || [];
+  if (R.length) L.push('[학생이 낸 자료]\n' + R.map(r => `- (${r.kind || '독후감'}) 『${r.title || '제목 모름'}』${r.author ? ' ' + r.author : ''} · ${r.date || ''}\n${(r.text || '').slice(0, 2500)}`).join('\n\n'));
+  const M = meritOf(st).filter(x => x.type === '상점');
+  if (M.length) L.push('[상점 기록]\n' + M.map(x => `- ${x.d} ${x.item}${x.note ? ' / ' + x.note : ''}`).join('\n'));
+  if (st.maum?.text) L.push(`[마음한편 검사 결과 · 참고용 · 생기부에 결과 이름을 쓰지 말 것]\n${st.maum.text}`);
+  if (st.test) L.push(`[진로검사 소견 · ${st.test.name} ${st.test.date} · 반 친구들과 비슷한 문장이라 그대로 쓰지 말고 이 학생 활동과 이어지는 곳만]\n기본: ${st.test.basic}${st.test.extra ? '\n추가: ' + st.test.extra : ''}${st.test.ai ? '\nAI 소견(행발 참고): ' + st.test.ai : ''}`);
+  if (st.aiEval) L.push(`[AI 담임 메모 (이전에 만든 총평)]\n${st.aiEval.slice(0, 3000)}`);
+  if (st.aiCard?.lines?.length) L.push(`[AI 한눈에 분석]\n${st.aiCard.lines.map(x => '- ' + (x.text || x)).join('\n')}`);
+  if (st.readSum) L.push(`[독서 활동 정리]\n${st.readSum}`);
+  const pickedS = (st.sentences || []).filter(x => Object.keys(x.in || {}).length);
+  if (pickedS.length) L.push('[담벼락 바구니에 고른 문구]\n' + pickedS.map(x => `- (${AN(Object.keys(x.in)[0])}) ${x.text}`).join('\n'));
+  L.push('[담임 관찰 · 상담 기록 · 나이스 기록]\n' + corpus(st, 14000));
+  return L.join('\n\n');
+}
+async function reportMake(btn) {
+  const st = cur(); const ev = reportEvidence(st);
+  if (ev.length < 300 && !confirm('자료가 아직 적어요. 그래도 보고서를 만들까요?')) return;
+  await withBusy(btn, async () => {
+    const out = await callAI(SYS_RULES + `
+지금 할 일: 이 학생의 1학년 한 해를 담임이 읽을 '종합 보고서'로 길게 정리한다. 아직 생기부 바이트는 생각하지 않는다.
+출력은 두 부분이다. 정확히 이 모양으로:
+=== 보고서 ===
+(마크다운. ## 제목으로 나눈다: ## 한 줄로 본 이 학생 / ## 학교 · 학급 공동체에서 (자율·자치) / ## 진로 탐색과 탐구 (진로) / ## 학업 태도와 지적 호기심 / ## 인성 · 관계 · 성장 / ## 이 학생만의 색깔 / ## 아직 모자란 자료 · 더 물어볼 것.
+ 각 문단은 근거를 함께 쓴다 — 예: (자기평가서 2-2), (상점 5/24), (독후감 『페스트』), (상담 10/8), (나이스 세특 통합과학). 흔한 칭찬보다 이 학생에게만 있는 구체적 장면 · 질문 · 꼬리물기 탐구를 살린다. 마음한편 검사 결과는 관찰한 행동을 이해하는 실마리로만 쓰고 검사 이름 · 유형은 생기부 후보에 넣지 않는다.)
+=== 후보 ===
+(JSON 배열만. 생기부에 넣을 만한 후보 문장 15~28개:
+[{"area":"자율|진로|행특","text":"생기부 문장 1~2문장 (~함. ~임. 말투)","why":"이 학생만의 특징인 이유 한 줄","src":"근거 (자기평가서 3-2 / 상점 / 독후감 『…』 / 상담 …)","must":true 또는 false}]
+ must = 이 학생을 드러내는 데 꼭 넣어야 할 것. 영역마다 must 를 2~4개.
+ 쓸 수 없는 말: 모의고사 · 등급 · 백분위 · 석차 · 점수, 교외 수상, 공인어학시험, 사교육, 대학 이름, 논문, 검사 유형 이름.)`,
+      `[학생 맥락]\n${studentContext(st, false)}\n\n${ev.slice(0, 60000)}`, 9000);
+    const [rep, cand] = out.split(/===\s*후보\s*===/);
+    const items = parseJSONArray(cand || '').filter(x => x && x.text).map(x => ({ id: uid(), area: AREAS.some(a => a.k === x.area) ? x.area : '행특', text: String(x.text).trim(), why: String(x.why || '').trim(), src: String(x.src || '').trim(), pick: !!x.must }));
+    st.report = { text: String(rep || out).replace(/===\s*보고서\s*===/, '').trim(), items, date: today() };
+    saveStudent(st); render(); toast(`📚 종합 보고서를 만들었어요 · 후보 ${items.length}개`);
+  });
+}
+function repPick(id, on) { const st = cur(), x = (st.report?.items || []).find(i => i.id === id); if (!x) return; x.pick = on; saveStudent(st); render(); }
+function repEdit(id, v) { const st = cur(), x = (st.report?.items || []).find(i => i.id === id); if (!x) return; v = String(v || '').trim(); if (v && !piiOk(v)) return render(); x.text = v; saveStudent(st); }
+function repArea(id, a) { const st = cur(), x = (st.report?.items || []).find(i => i.id === id); if (!x) return; x.area = a; saveStudent(st); render(); }
+function repAdd(area) { const st = cur(); if (!st.report) st.report = { text: '', items: [], date: today() }; st.report.items.push({ id: uid(), area, text: '', why: '직접 더함', src: '담임', pick: true }); saveStudent(st); render(); }
+function repDel(id) { const st = cur(); st.report.items = st.report.items.filter(i => i.id !== id); saveStudent(st); render(); }
+function secReport(st) {
+  const r = st.report, items = r?.items || [];
+  const col = a => { const L = items.filter(x => x.area === a.k), n = L.filter(x => x.pick).length, b = nbytes(L.filter(x => x.pick).map(x => x.text).join(' ')), room = a.limit - (commonOf(a.k) ? nbytes(commonOf(a.k)) + 1 : 0);
+    return `<div class="box"><div class="hd ${a.color}">${a.label} <span class="sp" style="font-size:13px">☑ ${n}개 · ${b}B</span></div><div class="bd">
+      <div class="mini" style="margin-bottom:6px">이 칸 자리 ${room}B${commonOf(a.k) ? ' (공통 문구 뺀 자리)' : ''} · 고른 것이 ${b > room ? `<b style="color:#c0392b">${Math.round(b / room * 10) / 10}배</b> — 마지막 단계에서 줄여요` : '자리 안에 들어가요'}</div>
+      ${L.map(x => `<div class="item" style="${x.pick ? `border-color:var(--${a.color});background:var(--soft)` : 'opacity:.75'}"><div class="top" style="gap:6px"><label style="display:flex;gap:4px;align-items:center;cursor:pointer;white-space:nowrap;flex:none"><input type="checkbox" ${x.pick ? 'checked' : ''} onchange="repPick('${x.id}',this.checked)"><b class="mini">${x.pick ? '꼭 넣기' : '넣기'}</b></label>
+          <select onchange="repArea('${x.id}',this.value)" style="font-size:11px;border:none;background:transparent;margin-left:auto;width:auto;flex:none">${AREAS.map(o => `<option value="${o.k}" ${o.k === x.area ? 'selected' : ''}>${o.short}</option>`).join('')}</select><button class="x" onclick="repDel('${x.id}')">✕</button></div>
+        <textarea style="min-height:52px;font-size:13px;margin:4px 0" onchange="repEdit('${x.id}',this.value)">${esc(x.text)}</textarea>
+        <div class="mini">${x.why ? '✦ ' + esc(x.why) : ''}${x.src ? ` <span style="opacity:.7">· ${esc(x.src)}</span>` : ''}${selfWarn(x.text).length ? ` <b style="color:#b0700a">⚠️ ${selfWarn(x.text).join(' · ')}</b>` : ''}</div></div>`).join('') || '<div class="empty">후보가 없어요</div>'}
+      <button class="btn ghost sm" onclick="repAdd('${a.k}')">＋ 직접 더하기</button>
+    </div></div>`; };
+  return `<p class="lead">자기평가서 · 학생 자료 · 상벌점 · 상담 기록 · AI 담임 메모 · 나이스 기록 · 진로검사 소견 · 마음한편 검사를 모두 읽고 <mark>1학년 한 해를 길게</mark> 정리해요. 바이트는 맨 마지막에 맞춰요.</p>
+    <div class="row" style="margin-bottom:12px"><button class="btn ai" onclick="reportMake(this)">📚 ${r ? '종합 보고서 다시 만들기' : '종합 보고서 만들기'}</button>${r ? `<span class="mini">${esc(r.date)} · 다시 만들면 후보 고른 것도 새로 바뀌어요</span>` : '<span class="mini">AI 를 한 번 불러요 (1~2분)</span>'}</div>
+    ${r && r.text ? `<details class="box" open style="margin-bottom:14px"><summary class="hd purple" style="cursor:pointer;list-style:none"><span class="n">1</span>종합 보고서 <span class="sp mini" style="color:#fff">${r.text.length.toLocaleString()}자 · 눌러서 접기</span></summary><div class="bd"><div class="ai-out">${md(r.text)}</div>
+      <div class="row" style="margin-top:8px"><button class="btn ghost sm" onclick="copyText(cur().report.text)">📋 보고서 복사</button></div></div></details>` : ''}
+    ${r ? `<div class="hand" style="font-size:19px;margin:6px 0 8px">2 · 꼭 넣을 것 고르기 <span class="mini">(☑ 고른 것만 마지막 단계로 가요 · 글을 고치거나 칸을 옮겨도 돼요)</span></div>
+      <div class="cols c3">${AREAS.map(col).join('')}</div>
+      <div class="row" style="margin-top:12px"><button class="btn" onclick="V.sec=19;render()">✂️ 3 · 칸별 바이트 맞추기로 →</button></div>` : maumBox(st)}
+    ${r ? maumBox(st) : ''}`;
+}
+// ✂️ 맨 마지막: 고른 후보만으로 칸 한도 안의 단락 — 버전 셋 (고른 것 모두 짧게 · 흐름 있는 이야기 · 핵심 둘셋 깊게)
+const FIT_VERS = [
+  ['고른 것 모두 담기', '고른 후보를 하나도 빼지 않고, 문장을 줄여 모두 담는다.'],
+  ['한 줄기 이야기', '고른 후보를 하나의 성장 흐름(계기 → 탐구 · 행동 → 변화)으로 이어 쓴다. 이어지지 않는 것은 짧게 덧붙인다.'],
+  ['핵심 깊게', '고른 것 중 이 학생을 가장 잘 드러내는 2~3가지만 구체적으로 깊게 쓰고, 나머지는 뺀다.'],
+];
+async function fitMake(area, btn) {
+  const st = cur(), a = AREAS.find(x => x.k === area), com = commonOf(area), room = a.limit - (com ? nbytes(com) + 1 : 0);
+  const L = (st.report?.items || []).filter(x => x.area === area && x.pick && x.text);
+  if (!L.length) return toast('종합 보고서에서 이 칸에 넣을 후보를 먼저 골라 주세요');
+  await withBusy(btn, async () => {
+    const out = await callAI(SYS_RULES + `
+지금 할 일: ${a.label} 특기사항을 나이스 바이트(한글 3 · 영문 숫자 공백 1, 줄바꿈 2) ${room}바이트 안으로 쓴다. 한글로는 약 ${Math.floor(room / 3) - 8}자 안. 이 한도를 꼭 지킨다.
+- 담임이 고른 후보 문장에 있는 사실만 쓴다. 새 사실을 더하지 않는다.
+- 줄바꿈 없이 한 문단, '~함. ~임. ~보임.' 말투.${com ? '\n- 이 칸 맨 앞에는 학년 공통 문구가 따로 들어가니 그 내용(교육 이수)은 쓰지 않는다.' : ''}
+- 세 가지 버전을 쓴다:
+${FIT_VERS.map(([n, d], i) => `  ${i + 1}. ${n}: ${d}`).join('\n')}
+출력은 JSON 배열만: [{"name":"버전 이름","text":"단락"}, …] (3개)`,
+      `[학생 맥락]\n${studentContext(st)}\n\n[담임이 고른 후보 (중요한 차례)]\n${L.map((x, i) => `${i + 1}. ${x.text}${x.src ? ` (근거: ${x.src})` : ''}`).join('\n')}${st.report?.text ? `\n\n[참고: 종합 보고서 요약]\n${st.report.text.slice(0, 3000)}` : ''}`, 5000);
+    const vers = parseJSONArray(out).filter(v => v && v.text).map((v, i) => ({ name: String(v.name || FIT_VERS[i]?.[0] || `버전 ${i + 1}`), text: String(v.text).replace(/\s*\n+\s*/g, ' ').trim() }));
+    if (!vers.length) throw new Error('버전을 읽지 못했어요. 다시 눌러 주세요');
+    (st.fit ||= {})[area] = { vers, date: today() }; saveStudent(st); render(); toast(`✂️ ${a.short} 버전 ${vers.length}개를 만들었어요`);
+  });
+}
+function fitUse(area, i) {
+  const st = cur(), v = st.fit?.[area]?.vers?.[i]; if (!v) return;
+  const com = commonOf(area), txt = (com ? com + ' ' : '') + v.text;
+  if (st.final[area] && st.final[area] !== txt && !confirm('생기부 정리 칸에 이미 글이 있어요. 이 버전으로 바꿀까요?')) return;
+  st.final[area] = txt; saveStudent(st); toast('✍️ 생기부 정리 칸에 넣었어요'); render();
+}
+function fitEdit(area, i, v) { const st = cur(), x = st.fit?.[area]?.vers?.[i]; if (!x) return; x.text = String(v || '').trim(); saveStudent(st); render(); }
+function secFit(st) {
+  return `<p class="lead">진짜 마지막 단계예요. ☑ 고른 후보만으로 칸 한도에 맞춘 <mark>버전 셋</mark>을 만들고, 마음에 드는 것을 골라 생기부 정리 칸에 넣어요.</p>
+    <div class="cols c3">${AREAS.map(a => { const f = st.fit?.[a.k], com = commonOf(a.k), cb = com ? nbytes(com) + 1 : 0, picked = (st.report?.items || []).filter(x => x.area === a.k && x.pick).length;
+      return `<div class="box"><div class="hd ${a.color}">${a.label} <span class="sp" style="font-size:13px">${a.limit}B</span></div><div class="bd">
+        <div class="mini" style="margin-bottom:6px">고른 후보 ${picked}개${com ? ` · 공통 문구 ${nbytes(com)}B 가 앞에 붙어요` : ''}</div>
+        <button class="btn ai sm" style="width:100%" onclick="fitMake('${a.k}',this)">✂️ ${f ? '버전 다시 만들기' : '버전 셋 만들기'}</button>
+        ${(f?.vers || []).map((v, i) => { const b = nbytes(v.text) + cb, over = b > a.limit, w = selfWarn(v.text);
+          return `<div class="item" style="margin-top:10px;${over ? 'border-color:#e57373' : ''}"><div class="top"><b class="hand" style="font-size:16px">${i + 1}. ${esc(v.name)}</b><span class="mini" style="margin-left:auto;${over ? 'color:#c0392b;font-weight:700' : ''}">${b} / ${a.limit}B${over ? ' 넘침' : ''}</span></div>
+            <textarea style="min-height:120px;font-size:13px;margin:4px 0" onchange="fitEdit('${a.k}',${i},this.value)">${esc(v.text)}</textarea>
+            ${w.length ? `<div class="mini" style="color:#b0700a">⚠️ ${w.join(' · ')}</div>` : ''}
+            <div class="row" style="gap:6px"><button class="btn sm" onclick="fitUse('${a.k}',${i})">✍️ 이걸로</button><button class="btn ghost sm" onclick="copyText(${com ? `commonOf('${a.k}')+' '+` : ''}cur().fit['${a.k}'].vers[${i}].text)">📋 복사</button></div></div>`; }).join('')}
+      </div></div>`; }).join('')}</div>
+    <div class="row" style="margin-top:12px"><button class="btn ghost" onclick="V.sec=7;render()">✍️ 생기부 정리 · 나이스 엑셀로 →</button></div>`;
+}
+// 📤 나이스 엑셀 채우기: 나이스 [엑셀내려받기] 파일 → 번호에 맞춰 특기사항 칸 채움 → [엑셀업로드] 로 올려요. 🔒 파일 속 이름은 이 기기에서만 읽고 저장하지 않아요
+async function neisFill(area, input) {
+  const f = input.files[0]; input.value = ''; if (!f) return;
+  try {
+    if (!window.XLSX) await loadScript('https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js');
+    const wb = XLSX.read(await f.arrayBuffer(), { type: 'array', cellStyles: true }), ws = wb.Sheets[wb.SheetNames[0]];
+    const aoa = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '', raw: false });
+    const hi = aoa.findIndex(r => r.some(c => /^번호$/.test(String(c).trim())));
+    if (hi < 0) throw new Error('번호 칸을 찾지 못했어요 (나이스에서 내려받은 파일인지 확인해 주세요)');
+    const h = aoa[hi].map(c => String(c).replace(/\s/g, '')), iNo = h.findIndex(c => c === '번호');
+    const iT = h.findIndex(c => area === '행특' ? /행동특성/.test(c) : /특기사항/.test(c));
+    if (iT < 0) throw new Error(area === '행특' ? '행동특성 및 종합의견 칸을 찾지 못했어요' : '특기사항 칸을 찾지 못했어요');
+    let n = 0, over = [];
+    for (let r = hi + 1; r < aoa.length; r++) {
+      const no = parseInt(aoa[r][iNo], 10), st = no && byNum(no), t = st && (st.final[area] || '').trim(); if (!t) continue;
+      ws[XLSX.utils.encode_cell({ r, c: iT })] = { t: 's', v: t }; n++;
+      if (nbytes(t) > AREAS.find(a => a.k === area).limit) over.push(no);
+    }
+    if (!n) throw new Error('채울 글이 없어요 (생기부 정리 칸이 비어 있어요)');
+    const out = f.name.replace(/(\.\w+)$/, `_채움$1`);
+    XLSX.writeFile(wb, /\.xls$/i.test(f.name) ? out : out.replace(/\.\w+$/, '.xlsx'));
+    toast(`📤 ${n}명 칸을 채운 파일을 받았어요${over.length ? ` · ⚠️ 바이트 넘친 번호: ${over.join(', ')}` : ''} → 나이스 [엑셀업로드]로 올려 주세요`);
+  } catch (e) { toast('📤 ' + e.message); }
+}
+function neisBox() {
+  return `<div class="box" style="margin-top:16px"><div class="hd blue"><span class="n">📤</span>나이스 엑셀로 한꺼번에 <span class="sp mini" style="color:#fff">반 전체</span></div><div class="bd">
+    <p class="mini" style="margin-top:0">① 나이스 각 화면(자율·자치 · 진로 · 행동특성)에서 <b>[엑셀내려받기]</b> → ② 여기서 그 파일을 올리면 번호에 맞춰 특기사항 칸을 채운 파일을 받아요 → ③ 나이스 <b>[엑셀업로드]</b> → 확인하고 [저장]. 🔒 파일 속 이름은 이 기기에서만 읽고 저장하지 않아요. 처음에는 한두 명만 확인해 보세요.</p>
+    <div class="row" style="gap:6px">${AREAS.map(a => `<label class="btn sm ${a.k === '자율' ? '' : 'ghost'}">📂 ${a.short} 파일<input type="file" accept=".xlsx,.xls" hidden onchange="neisFill('${a.k}',this)"></label>`).join('')}</div>
+  </div></div>`;
+}
+
+/* --- 🧪 진로검사 소견 (예: 한국가이던스 교과계열탐색검사) ---
+   검사 회사가 준 엑셀(학년 · 반 · 번호 · 이름 · 기본 소견 · 추가 소견 · 소견_AI)이나 PDF 를 올리면 번호로 친구와 이어요. 🔒 이름은 버려요.
+   PDF 는 번호가 붙은 '기본 소견'과, 같은 차례로 놓인 '추가 소견'까지 읽어요 ('소견_AI' 는 칸 나눔이 글에 남지 않아 엑셀로 올려 주세요).
+   저장: st.test = { name, date, basic, extra, ai, top: ['의료·의료예과', …] } */
+let TESTP = null;
+const testTop = t => { const m = String(t || '').match(/전공\s*계열은\s*(.+?)\s*순으로/); return m ? m[1].split(/\s*,\s*/).map(s => s.trim()).filter(Boolean) : []; };
+const testInfo = t => { const m = String(t || '').match(/([가-힣A-Za-z]+검사)\s*\(\s*(\d{4})\.\s*(\d{1,2})\.\s*(\d{1,2})\.?\s*\)/); return m ? { name: m[1], date: `${m[2]}-${m[3].padStart(2, '0')}-${m[4].padStart(2, '0')}` } : { name: '진로검사', date: '' }; };
+function testFromRows(aoa) {
+  const hi = aoa.findIndex(r => r.some(c => /^번호$/.test(String(c).trim())));
+  if (hi < 0) throw new Error('번호 칸이 있는 머리글 줄을 찾지 못했어요');
+  const h = aoa[hi].map(c => String(c).trim()), ix = headIx(h);
+  const iB = h.findIndex(c => /기본\s*소견/.test(c)), iE = h.findIndex(c => /추가\s*소견/.test(c)), iA = h.findIndex(c => /소견\s*_?\s*AI|AI\s*소견/i.test(c));
+  const iAny = iB >= 0 ? iB : h.findIndex(c => /소견/.test(c));
+  if (iAny < 0) throw new Error('소견 칸을 찾지 못했어요');
+  const rows = [];
+  aoa.slice(hi + 1).forEach(r => { const no = rowNo(r, ix); if (!no) return; const nm = ix.name >= 0 ? String(r[ix.name] || '').trim() : '', g = i => i >= 0 ? scrubName(String(r[i] || '').replace(/\s*\n\s*/g, ' ').trim(), nm) : '';
+    rows.push({ no, basic: g(iAny), extra: g(iE), ai: g(iA) }); });
+  return rows;
+}
+async function testFromPdf(f) {
+  if (!window.pdfjsLib) { await loadScript('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js'); pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js'; }
+  const doc = await pdfjsLib.getDocument({ data: new Uint8Array(await f.arrayBuffer()) }).promise; let all = '';
+  for (let p = 1; p <= doc.numPages; p++) { const tc = await (await doc.getPage(p)).getTextContent(); all += tc.items.map(i => i.str + (i.hasEOL ? '\n' : '')).join('') + '\n'; }
+  all = all.replace(/[ \t]+/g, ' ');
+  const [main, rest = ''] = all.split(/\[생활기록부\s*추가\s*소견\]/), extraPart = rest.split(/\[생활기록부\s*소견\s*_?\s*AI\]/)[0];
+  const me = myClass(), rows = [], re = new RegExp(`(?:^|\\n)\\s*${me.g}\\s+${me.c}\\s+(\\d{1,2})\\s+([가-힣]{2,4})\\s*\\n`, 'g');
+  const hits = [...main.matchAll(re)];
+  hits.forEach((m, i) => { const body = main.slice(m.index + m[0].length, i + 1 < hits.length ? hits[i + 1].index : main.length).replace(/\s*\n\s*/g, ' ').replace(/\s+/g, ' ').trim(); rows.push({ no: +m[1], basic: scrubName(body, m[2]), extra: '', ai: '' }); });
+  if (!rows.length) throw new Error(`'${me.g} ${me.c} 번호 이름' 줄을 찾지 못했어요. 엑셀로 올리거나 표를 복사해 붙여 넣어 주세요`);
+  const ex = extraPart.replace(/\s*\n\s*/g, ' ').split(/(?=[가-힣A-Za-z]+검사\s*\(\s*\d{4}\.)/).map(s => s.trim()).filter(s => s.length > 40);
+  if (ex.length === rows.length) ex.forEach((t, i) => { rows[i].extra = t; });
+  return rows;
+}
+async function testFile(input) {
+  const f = input.files[0]; input.value = ''; if (!f) return;
+  try { const rows = /\.pdf$/i.test(f.name) ? await testFromPdf(f) : testFromRows(await fileRows(f)); TESTP = { rows, file: f.name.replace(/\(\d-\d+\)|[가-힣]{2,4}(?=\.)/g, '') }; render(); } catch (e) { toast('🧪 ' + e.message); }
+}
+function testPaste() { const el = $('#testTsv'), t = el?.value || ''; if (!t.trim()) return toast('엑셀에서 머리글 줄까지 복사해 붙여 넣어 주세요'); try { TESTP = { rows: testFromRows(tsvRows(t)), file: '붙여 넣기' }; el.value = ''; render(); } catch (e) { toast('🧪 ' + e.message); } }
+function testSave() {
+  let n = 0; (TESTP?.rows || []).forEach(r => { const st = byNum(r.no); if (!st) return; const inf = testInfo(r.basic || r.extra); st.test = { ...inf, basic: r.basic, extra: r.extra, ai: r.ai, top: testTop(r.basic), at: Date.now() }; saveStudent(st); n++; });
+  TESTP = null; render(); toast(`🧪 진로검사 소견 ${n}명을 넣었어요`);
+}
+// 소견을 후보 문장으로 (종합 보고서 · 진로 칸) — 그대로 넣거나, 이 친구 활동과 엮어 새로 쓰기
+function testToCand(k) {
+  const st = cur(), t = st.test?.[k]; if (!t) return;
+  if (!st.report) st.report = { text: '', items: [], date: today() };
+  st.report.items.push({ id: uid(), area: k === 'ai' ? '행특' : '진로', text: t, why: '진로검사 소견 그대로', src: `${st.test.name} ${k === 'basic' ? '기본' : k === 'extra' ? '추가' : 'AI'} 소견`, pick: false });
+  saveStudent(st); render(); toast('📚 종합 보고서 후보에 넣었어요 (☑ 는 직접 골라 주세요)');
+}
+async function testRewrite(btn) {
+  const st = cur(), T = st.test; if (!T) return;
+  await withBusy(btn, async () => {
+    const out = await callAI(SYS_RULES + `
+지금 할 일: 검사 회사가 준 진로검사 소견은 반 친구들이 거의 같은 문장이라 진부하다. 이 학생의 실제 활동 · 자기평가서 · 독후감 · 상담 기록과 엮어, 이 학생만의 진로활동 문장으로 다시 쓴다.
+- 검사 이름과 실시일은 '${T.name}(${T.date ? T.date.replace(/-/g, '. ') + '.' : ''})' 꼴로 한 번만 쓴다. 검사 점수 · 등급은 쓰지 않는다.
+- 검사에서 나온 계열과 이 학생이 실제로 한 탐구 · 독서 · 활동이 이어지는 지점을 찾아 쓴다. 이어지는 활동이 없으면 검사 뒤 학생이 보인 생각 · 계획만 짧게 쓴다. 없는 활동을 지어내지 않는다.
+- 두 버전: 짧게(한글 150자 안팎) · 길게(한글 300자 안팎).
+출력은 JSON 배열만: [{"len":"짧게","text":"…"},{"len":"길게","text":"…"}]`,
+      `[학생 맥락]\n${studentContext(st)}\n\n[진로검사 소견]\n기본: ${T.basic}\n추가: ${T.extra || '없음'}\n\n${selfEvidence(st, '진로').slice(0, 9000)}`, 3000);
+    const arr = parseJSONArray(out).filter(x => x && x.text); if (!arr.length) throw new Error('글을 읽지 못했어요. 다시 눌러 주세요');
+    if (!st.report) st.report = { text: '', items: [], date: today() };
+    arr.forEach(x => st.report.items.push({ id: uid(), area: '진로', text: String(x.text).trim(), why: `진로검사 소견을 이 친구 활동과 엮음 (${x.len || ''})`, src: `${T.name} + 학생 자료`, pick: false }));
+    saveStudent(st); render(); toast(`✨ 진로 후보 ${arr.length}개를 종합 보고서에 넣었어요`);
+  });
+}
+function secTest(st) {
+  const T = st.test, p = TESTP, has = D.students.filter(s => s.test).length;
+  return `<div class="cols" style="grid-template-columns:minmax(0,1fr) minmax(0,1.5fr)">
+    <div class="box"><div class="hd blue"><span class="n">1</span>진로검사 소견 넣기 <span class="sp mini" style="color:#fff">반 전체 · 지금 ${has}명</span></div><div class="bd">
+      <p class="mini" style="margin-top:0">검사 회사가 준 <b>엑셀</b>(번호 · 이름 · 기본 소견 · 추가 소견 · 소견_AI)을 올리거나 표를 머리글 줄까지 복사해 붙여 넣어요. <b>PDF</b> 도 돼요 (기본 · 추가 소견까지). 🔒 이름은 저장하지 않아요.</p>
+      <label class="btn sm">📂 엑셀 · PDF 올리기<input type="file" accept=".xlsx,.xls,.csv,.pdf" hidden onchange="testFile(this)"></label>
+      <textarea id="testTsv" style="min-height:60px;margin-top:8px;font-size:12px" placeholder="또는 엑셀에서 복사해 붙여 넣기"></textarea>
+      <button class="btn ghost sm" onclick="testPaste()">👀 미리 보기</button>
+      ${p ? `<div class="item" style="margin-top:10px;background:var(--soft)"><b>미리 보기</b> <span class="mini">우리반 ${p.rows.length}명 · 추가 소견 ${p.rows.filter(r => r.extra).length}명 · AI 소견 ${p.rows.filter(r => r.ai).length}명${p.rows.filter(r => !byNum(r.no)).length ? ` · 친구 목록에 없는 번호 ${p.rows.filter(r => !byNum(r.no)).map(r => r.no).join(', ')}` : ''}</span>
+        <div class="mini" style="margin:4px 0">${esc((p.rows[0]?.basic || '').slice(0, 90))}…</div>
+        <div class="row"><button class="btn" onclick="testSave()">💾 넣기</button><button class="btn ghost sm" onclick="TESTP=null;render()">그만</button></div></div>` : ''}
+    </div></div>
+    <div class="box"><div class="hd green"><span class="n">2</span>이 친구 소견 ${T ? `<span class="sp mini" style="color:#fff">${esc(T.name)} · ${esc(T.date)}</span>` : ''}</div><div class="bd">
+      ${T ? `${T.top?.length ? `<div class="row" style="gap:4px;margin-bottom:8px">${T.top.map((c, i) => `<span class="chip">${i + 1}. ${esc(c)}</span>`).join('')}</div>` : ''}
+        ${[['basic', '기본 소견'], ['extra', '추가 소견'], ['ai', '소견_AI (행발 참고)']].filter(([k]) => T[k]).map(([k, l]) => `<div class="item"><div class="top"><b class="mini">${l}</b><span class="mini" style="margin-left:auto">${nbytes(T[k])}B</span></div>
+          <div style="font-size:13.5px;margin:4px 0">${esc(T[k])}</div>
+          <div class="row" style="gap:6px"><button class="btn ghost sm" onclick="testToCand('${k}')">📚 후보로 넣기</button><button class="btn ghost sm" onclick="copyText(cur().test['${k}'])">📋 복사</button></div></div>`).join('')}
+        <button class="btn ai sm" style="margin-top:6px" onclick="testRewrite(this)">✨ 이 친구 활동과 엮어 다시 쓰기 (진부하지 않게)</button>
+        <div class="mini" style="margin-top:4px">반 친구 모두 비슷한 문장이라, 자기평가서 · 독후감 · 상담과 엮은 진로 후보 두 개(짧게 · 길게)를 종합 보고서에 넣어요.</div>`
+        : '<div class="empty">아직 이 친구의 진로검사 소견이 없어요 🧪</div>'}
+    </div></div>
+  </div>`;
+}
+// 대시보드 카드
+function testDashCard(L) {
+  const by = {}; L.forEach(s => { const c = s.test?.top?.[0]; if (c) (by[c] ||= []).push(s); });
+  if (!Object.keys(by).length) return '<div class="empty">📂 학생 자료 > 진로검사에 소견을 넣으면 모여요</div>';
+  return Object.entries(by).sort((a, b) => b[1].length - a[1].length).map(([c, ss]) => `<div style="margin-bottom:5px"><b>${esc(c)}</b> <span class="mini">${ss.length}명</span><br>${ss.map(s => recName(s, 21)).join(' · ')}</div>`).join('') + `<div class="mini">1순위 계열로 묶었어요 · 결정함 ${L.filter(s => /결정한 상태/.test(s.test?.basic || '')).length}명</div>`;
+}
+
+/* --- 📄 한 장 정리: 친구마다 A4 한 장짜리 '생기부 설명서' (앱 설명서처럼 한눈에) ---
+   종합 보고서 · 고른 후보 · 생기부 정리 칸 · 학생 자료를 한 장에 모아요. AI 를 따로 부르지 않아요.
+   🔒 별칭 · 번호만 보여요. 검사 결과 · 상벌점은 학생 이해용이라 생기부에 그대로 쓰지 않아요 */
+const SHEET_C = { pink: '#e07a9a', green: '#4f9e70', purple: '#8a6fcf', blue: '#5b93c7', mustard: '#c4902f' };
+const SHEET_CSS = `
+.sheet{width:190mm;min-height:272mm;margin:0 auto 14px;background:#fff;color:#3b2f2f;border:1px solid #eadbd4;border-radius:4px;padding:11mm 12mm 9mm;box-sizing:border-box;font-family:'Pretendard','Apple SD Gothic Neo','Malgun Gothic',sans-serif;font-size:9.5pt;line-height:1.55;display:flex;flex-direction:column;gap:4.5mm}
+.sheet *{box-sizing:border-box}
+.sheet header{display:flex;align-items:flex-end;gap:4mm;border-bottom:2px solid #e07a9a;padding-bottom:3mm}
+.sheet .no{font-family:'OngleipUnz',sans-serif;font-size:28pt;color:#e07a9a;line-height:.9}
+.sheet h1{font-family:'OngleipUnz',sans-serif;font-weight:400;font-size:22pt;margin:0;line-height:1}
+.sheet .sub{margin-left:auto;font-size:8pt;color:#9b8782;text-align:right}
+.sheet h2{font-family:'OngleipUnz',sans-serif;font-weight:400;font-size:13pt;margin:0 0 1.2mm;color:#a0526b}
+.sheet p{margin:0}
+.sheet .one{background:#fdf1ec;border-radius:3mm;padding:3mm 4mm;font-size:10.5pt}
+.sheet .facts{display:grid;grid-template-columns:repeat(3,1fr);gap:2mm}
+.sheet .facts div{border:1px solid #f2ddd6;border-radius:2.5mm;padding:1.6mm 3mm;font-size:9pt}
+.sheet .facts b{display:block;font-size:7.5pt;color:#9b8782;font-weight:600}
+.sheet .areas{display:grid;grid-template-columns:repeat(3,1fr);gap:3mm;flex:1}
+.sheet .area{border:1px solid #eadbd4;border-top:3px solid var(--c);border-radius:2mm;padding:2.5mm 3mm;display:flex;flex-direction:column;gap:1.6mm;min-width:0}
+.sheet .area h3{margin:0;font-family:'OngleipUnz',sans-serif;font-weight:400;font-size:13pt;color:var(--c);display:flex;align-items:baseline}
+.sheet .area h3 small{margin-left:auto;font-family:'Pretendard',sans-serif;font-size:7pt;color:#9b8782}
+.sheet .area .lb{font-size:7.5pt;color:#9b8782;font-weight:600}
+.sheet .area ul{margin:0;padding-left:3.6mm;font-size:8.6pt}
+.sheet .area li{margin-bottom:.8mm}
+.sheet .area .fin{font-size:8.2pt;color:#5a4a4a;background:#faf7f5;border-radius:2mm;padding:2mm;white-space:pre-wrap;word-break:keep-all;overflow-wrap:anywhere}
+.sheet .area .none{font-size:8pt;color:#b3a29d}
+.sheet .bar{height:1.4mm;background:#f2ddd6;border-radius:1mm;overflow:hidden}.sheet .bar i{display:block;height:100%;background:var(--c)}
+.sheet .bar.over i{background:#d9534f}
+.sheet .two{display:grid;grid-template-columns:1fr 1fr;gap:4mm;font-size:9pt}
+.sheet .two ul{margin:0;padding-left:4mm}
+.sheet footer{font-size:7pt;color:#b3a29d;text-align:center;border-top:1px dashed #eadbd4;padding-top:2mm}`;
+// 종합 보고서(마크다운)에서 '## 제목' 한 칸 꺼내기
+const repSec = (t, re) => { const p = String(t || '').split(/\n(?=##\s)/).find(x => re.test(x.split('\n')[0])); return p ? p.replace(/^##[^\n]*\n?/, '').trim() : ''; };
+const plain = (t, n) => { t = String(t || '').replace(/\*\*|__|`/g, '').replace(/^\s*[-*]\s+/gm, '· ').trim(); return n && t.length > n ? t.slice(0, n - 1) + '…' : t; };
+function sheetHTML(st) {
+  const r = st.report || {}, items = r.items || [], self = st.self?.a || {}, T = st.test;
+  const one = plain(repSec(r.text, /한 줄/), 260) || plain(st.aiEval, 200);
+  const color = plain(repSec(r.text, /색깔/), 330), more = plain(repSec(r.text, /모자란|물어볼/), 300);
+  const R = st.reads || [], M = meritOf(st).filter(x => x.type === '상점');
+  const facts = [
+    ['진로 희망', careers(st).join(', ') || plain(self['3-1'], 40) || '탐색 중'],
+    ['자기평가서', Object.keys(self).length ? `${Object.keys(self).length}문항 답함` : '아직 없음'],
+    ['학생 자료', R.length ? READ_KINDS.map(k => { const n = R.filter(x => (x.kind || '독후감') === k).length; return n ? `${k} ${n}` : ''; }).filter(Boolean).join(' · ') : '아직 없음'],
+    ['상점', M.length ? `${M.length}번${M[0]?.item ? ` · 최근 ${plain(M[0].item, 18)}` : ''}` : '—'],
+    ['상담', `${st.counsels.length}번${lastCounsel(st) ? ` · 마지막 ${lastCounsel(st).slice(5).replace('-', '/')}` : ''}`],
+    ['진로검사', T?.top?.length ? T.top.slice(0, 3).join(' · ') : '—'],
+  ];
+  const area = a => {
+    const P = items.filter(x => x.area === a.k && x.pick), fin = (st.final[a.k] || '').trim(), b = nbytes(fin), c = SHEET_C[a.color] || '#888';
+    return `<div class="area" style="--c:${c}"><h3>${esc(a.short)}<small>${a.limit}B 칸</small></h3>
+      <div class="lb">꼭 넣을 것 ${P.length ? `(${P.length})` : ''}</div>
+      ${P.length ? `<ul>${P.slice(0, 6).map(x => `<li>${esc(plain(x.text, 90))}</li>`).join('')}${P.length > 6 ? `<li>그 밖에 ${P.length - 6}개</li>` : ''}</ul>` : '<div class="none">종합 보고서에서 고르면 여기에 모여요</div>'}
+      <div class="lb">지금 생기부 칸 · ${b} / ${a.limit}B</div><div class="bar ${b > a.limit ? 'over' : ''}"><i style="width:${Math.min(100, b / a.limit * 100)}%"></i></div>
+      ${fin ? `<div class="fin">${esc(plain(fin, 420))}</div>` : '<div class="none">아직 비어 있어요</div>'}</div>`;
+  };
+  return `<article class="sheet">
+    <header><div class="no">${st.num || ''}</div><h1>${st.emoji} ${esc(nname(st))}</h1><div class="sub">${esc(S.className || '')} · 1학년 생기부 한 장 정리<br>${today()}${r.date ? ` · 종합 보고서 ${esc(r.date)}` : ''}</div></header>
+    <div class="sec"><h2>한 줄로 본 이 친구</h2><div class="one">${one ? esc(one) : '📚 종합 보고서를 만들면 여기에 이 친구를 한 줄로 정리해 보여요.'}</div></div>
+    <div class="facts">${facts.map(([k, v]) => `<div><b>${k}</b>${esc(v)}</div>`).join('')}</div>
+    <div class="areas">${AREAS.map(area).join('')}</div>
+    <div class="two"><div class="sec"><h2>이 친구만의 색깔</h2><p>${color ? esc(color).replace(/\n/g, '<br>') : '—'}</p></div>
+      <div class="sec"><h2>더 확인할 것</h2><p>${more ? esc(more).replace(/\n/g, '<br>') : '—'}</p></div></div>
+    <footer>우리반 생기부노트 · 학생 이해용 정리예요. 검사 결과 · 상벌점은 생기부 문장에 그대로 쓰지 않아요.</footer>
+  </article>`;
+}
+function sheetPrint(all) {
+  const L = all ? classStudents() : [cur()].filter(Boolean); if (!L.length) return toast('인쇄할 친구가 없어요');
+  const w = window.open('', '_blank'); if (!w) return toast('새 창이 막혔어요. 브라우저에서 팝업을 허용해 주세요');
+  w.document.write(`<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><title>생기부 한 장 정리 · ${esc(S.className || '')}</title>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.css">
+    <style>@font-face{font-family:'OngleipUnz';src:url('https://cdn.jsdelivr.net/gh/projectnoonnu/2406-1@1.0/Ownglyph_UNZ-Rg.woff2') format('woff2')}
+    body{margin:0;background:#f4efec}${SHEET_CSS}
+    @page{size:A4;margin:9mm}@media print{body{background:#fff}.sheet{border:none;margin:0;page-break-after:always;min-height:276mm}}</style></head>
+    <body>${L.map(sheetHTML).join('')}</body></html>`);
+  w.document.close();
+  w.onload = () => setTimeout(() => w.print(), 300);
+}
+function secSheet(st) {
+  return `<style>${SHEET_CSS}.sheetwrap .sheet{width:auto;max-width:190mm;min-height:0}</style>
+    <p class="lead">앱 설명서처럼 이 친구의 1학년을 <mark>A4 한 장</mark>에 모았어요. 종합 보고서 · ☑ 고른 후보 · 생기부 정리 칸 · 학생 자료가 채워질수록 꽉 차요.</p>
+    <div class="row" style="margin-bottom:12px"><button class="btn" onclick="sheetPrint(false)">🖨 이 친구 한 장 인쇄</button><button class="btn ghost" onclick="sheetPrint(true)">🖨 우리반 모두 (${classStudents().length}장)</button>
+      <span class="mini">인쇄 창에서 'PDF로 저장'을 고르면 파일로도 받아요.</span></div>
+    <div class="sheetwrap">${sheetHTML(st)}</div>`;
+}
+/* --- 🏅 상벌점 --- */
+let MR = {};   // { merit_2026: { year, rows: { 번호: [...] } } }
+const meritYear = d => { const [y, m] = String(d || '').split('-').map(Number); return m && m < 3 ? y - 1 : y; };
+function meritOf(st) { if (!st.num) return []; const out = []; Object.values(MR).sort((a, b) => a.year - b.year).forEach(d => (d.rows?.[st.num] || []).forEach(x => out.push(x))); return out.sort((a, b) => b.d.localeCompare(a.d)); }
+function meritParse(aoa) {
+  const hi = aoa.findIndex(r => r.some(c => /유형/.test(c)) && r.some(c => /번호/.test(c)));
+  if (hi < 0) throw new Error('머리글 줄(작성일시 · 번호 · 유형 · 내용 …)까지 함께 붙여 넣어 주세요');
+  const h = aoa[hi].map(x => String(x || '').trim()), ix = headIx(h), f = re => h.findIndex(x => re.test(x));
+  const iD = f(/작성일|일시|날짜/), iT = f(/^유형$/), iI = f(/^내용$|항목/), iN = f(/비고|사유/), iP = f(/^점수$/);
+  const by = {}, skip = [];
+  aoa.slice(hi + 1).forEach(r => {
+    const no = rowNo(r, ix); if (!no) { skip.push(1); return; }
+    const d = String(r[iD] || '').trim().slice(0, 10).replace(/\./g, '-'), type = /벌/.test(r[iT]) ? '벌점' : '상점';
+    (by[no] ||= []).push({ d, type, item: String(r[iI] || '').trim(), note: scrubName(String(r[iN] || '').trim(), ix.name >= 0 ? String(r[ix.name] || '').trim() : ''), pt: parseFloat(r[iP]) || 0 });
+  });
+  if (!Object.keys(by).length) throw new Error('우리반 줄을 찾지 못했어요 (반 · 번호 칸 확인)');
+  return { by, skip: skip.length };
+}
+async function meritSave(by) {
+  const groups = {};   // 학년도마다 따로
+  Object.entries(by).forEach(([no, L]) => L.forEach(x => { const y = meritYear(x.d) || new Date().getFullYear(); ((groups[y] ||= {})[no] ||= []).push(x); }));
+  for (const [y, rows] of Object.entries(groups)) {
+    const key = 'merit_' + y, doc = MR[key] ? clone(MR[key]) : { year: +y, rows: {} };
+    Object.entries(rows).forEach(([no, L]) => { doc.rows[no] = L; });   // 붙여 넣은 번호만 새것으로
+    doc.at = Date.now();
+    try { if (db) await roomRef().collection('meta').doc(key).set(doc); } catch (e) { return toast('☁️ 저장 실패: ' + e.message); }
+    MR[key] = doc;
+  }
+  const nos = Object.keys(by).map(Number).sort((a, b) => a - b);
+  toast(`🏅 ${nos.map(n => byNum(n) ? sname(byNum(n)) : n + '번').join(', ')} 상벌점을 넣었어요`);
+  render();
+}
+async function meritPaste() {
+  const el = $('#meritTsv'), t = el?.value || ''; if (!t.trim()) return toast('상벌점 화면의 표를 머리글 줄까지 복사해 붙여 넣어 주세요');
+  try { const p = meritParse(tsvRows(t)); el.value = ''; await meritSave(p.by); } catch (e) { toast('🏅 ' + e.message); }
+}
+async function meritFile(input) { const f = input.files[0]; input.value = ''; if (!f) return; try { await meritSave(meritParse(await fileRows(f)).by); } catch (e) { toast('🏅 ' + e.message); } }
+function secMerit(st) {
+  const L = meritOf(st), plus = L.filter(x => x.type === '상점'), minus = L.filter(x => x.type === '벌점');
+  const sum = a => a.reduce((s, x) => s + x.pt, 0), done = new Set(Object.values(MR).flatMap(d => Object.keys(d.rows || {}).map(Number)));
+  return `<div class="cols" style="grid-template-columns:minmax(0,1fr) minmax(0,1.5fr)">
+    <div class="box"><div class="hd mustard"><span class="n">1</span>상벌점 붙여 넣기 <span class="sp mini" style="color:#fff">우리반 ${done.size}명</span></div><div class="bd">
+      <p class="mini" style="margin-top:0">학교 상벌점 화면의 표를 <b>머리글 줄(작성일시 · 학년 · 반 · 번호 …)까지</b> 복사해 붙여 넣어요. 한 명씩도, 여러 명을 한꺼번에도 돼요. <b>번호</b>로 친구와 잇고, 붙여 넣은 친구의 목록만 새것으로 바뀌어요. 🔒 이름 · 등록 교사 칸은 저장하지 않아요.</p>
+      <textarea id="meritTsv" style="min-height:120px;font-size:12px" placeholder="작성일시	학년	반	번호	이름	…	유형	내용	비고	점수	합계"></textarea>
+      <div class="row"><button class="btn" onclick="meritPaste()">🏅 넣기</button><label class="btn ghost sm">📂 엑셀로<input type="file" accept=".xlsx,.xls,.csv" hidden onchange="meritFile(this)"></label></div>
+      <div class="mini" style="margin-top:8px">넣은 번호: ${[...done].sort((a, b) => a - b).join(', ') || '아직 없음'}</div>
+    </div></div>
+    <div class="box"><div class="hd green"><span class="n">2</span>이 친구 상벌점 ${st.num ? '' : '<span class="sp mini" style="color:#fff">반 번호가 있어야 보여요</span>'}</div><div class="bd">
+      ${L.length ? `<div class="row" style="gap:8px;margin-bottom:8px"><span class="chip" style="background:var(--greenL,#e7f6ed)">상점 ${plus.length}건 · +${sum(plus)}</span><span class="chip" style="background:#fde8e8">벌점 ${minus.length}건 · ${sum(minus)}</span><b style="margin-left:auto">합계 ${sum(L)}</b></div>
+        <table style="width:100%;border-collapse:collapse;font-size:13px">${L.map(x => `<tr style="border-bottom:1px dashed var(--line)"><td class="mini" style="padding:5px 4px;white-space:nowrap;vertical-align:top">${esc(x.d.slice(5).replace('-', '/'))}</td>
+          <td style="padding:5px 4px;vertical-align:top"><span class="chip" style="background:${x.type === '상점' ? 'var(--greenL,#e7f6ed)' : '#fde8e8'}">${x.type}</span></td>
+          <td style="padding:5px 4px">${esc(x.item)}${x.note ? `<div style="color:var(--green);font-weight:700">✎ ${esc(x.note)}</div>` : ''}</td>
+          <td style="padding:5px 4px;text-align:right;white-space:nowrap;vertical-align:top">${x.pt > 0 ? '+' : ''}${x.pt}</td></tr>`).join('')}</table>
+        ${plus.length ? `<button class="btn ai sm" style="margin-top:10px" onclick="meritGen(this)">✨ 상점 사유로 문구 만들기</button><div class="mini" style="margin-top:4px">✎ 비고가 있는 상점이 생기부 근거로 좋아요. 자기평가서 초안에도 함께 읽어요 (벌점은 AI 에 보내지 않아요).</div>` : ''}`
+        : '<div class="empty">아직 이 친구의 상벌점이 없어요. 왼쪽에 붙여 넣어 주세요 🏅</div>'}
+    </div></div>
+  </div>`;
+}
+function meritGen(btn) { const st = cur(), L = meritOf(st).filter(x => x.type === '상점'); genSentences(st, L.map(x => `${x.d} ${x.item}${x.note ? ' — ' + x.note : ''}`).join('\n'), '상점 기록', btn); }
+
+/* --- 📌 학년 공통 문구 --- */
+const COMMON_DEFAULT = { 자율: '성폭력·성매매 예방교육을 통해 청소년 성문화와 일상에서 발생할 수 있는 성폭력의 유형을 이해하고, 2차 피해 예방 및 상호 존중을 바탕으로 안전한 학교 문화를 조성하는 데 필요한 태도를 함양함(2026.03.12.). 장애이해교육을 통해 장애의 다양한 유형을 살펴보고, 장애에 대한 사회적 편견을 돌아보며 서로의 다양성을 인정하고 존중하는 태도를 기르는 기회를 가짐(2026.07.02.). 생명존중 및 자살예방교육에 참여하여 정서적 위기 상황에서의 대처 방법을 알아보고, 서로를 존중하고 배려하는 학급 문화를 조성하기 위한 실천 방안을 모색함(2026.09.03.). 디지털 성폭력 예방교육을 통해 디지털 성범죄가 개인과 사회에 미치는 영향을 이해하고, 온라인 공간에서 타인의 존엄과 권리를 존중하며 책임 있게 행동하는 태도의 중요성을 인식함(2026.11.05.).', 진로: '', 행특: '' };
+let CM = null;   // 클라우드 meta/common (없으면 위 기본 글)
+const commonOf = k => String((CM || COMMON_DEFAULT)[k] || '').trim();
+function setCommon(k, v) {
+  CM = Object.assign({}, CM || COMMON_DEFAULT, { [k]: String(v || '').trim() });
+  if (db) roomRef().collection('meta').doc('common').set(clone(CM)).catch(e => toast('☁️ 저장 실패: ' + e.message));
+  render(); toast('📌 공통 문구를 저장했어요 (반 친구 모두 같아요)');
+}
+function addCommon(k) {
+  const st = cur(), c = commonOf(k); if (!c) return;
+  if ((st.final[k] || '').includes(c)) return toast('이미 공통 문구가 들어 있어요');
+  st.final[k] = c + (st.final[k] ? ' ' + st.final[k] : ''); saveStudent(st); render(); toast('📌 단락 앞에 공통 문구를 붙였어요');
+}
+function commonBox() {
+  return `<details class="box" style="margin-bottom:16px"><summary class="hd mustard" style="cursor:pointer;list-style:none"><span class="n">📌</span>학년 공통 문구 <span class="sp mini" style="color:#fff">반 친구 모두 같은 글 · 눌러서 고치기</span></summary><div class="bd">
+    <p class="mini" style="margin-top:0">교육 이수처럼 학년 전체가 같은 문장이에요. 각 칸의 [📌 공통 문구 붙이기]로 단락 앞에 넣고, AI 초안은 남은 바이트 안에서 써요.</p>
+    ${AREAS.map(a => { const c = commonOf(a.k); return `<div class="field"><label>${a.label} <span class="mini">${nbytes(c)}B / ${a.limit}B · 남는 자리 ${a.limit - nbytes(c) - (c ? 1 : 0)}B</span></label>
+      <textarea style="min-height:${c ? 110 : 44}px;font-size:13px" onchange="setCommon('${a.k}',this.value)" placeholder="없으면 비워 둬요">${esc(c)}</textarea></div>`; }).join('')}
+  </div></details>`;
+}
+
+/* --- ✍️ 생기부 메뉴 (달력 다음) · 📊 한눈에: '○○로 보는 우리반' (별칭으로만 보여요) --- */
+const recGo = (id, sec) => { V.sid = id; V.sec = sec; V.tab = 'rec'; render(); window.scrollTo(0, 0); };
+const recName = (s, sec) => `<a href="#" onclick="recGo('${s.id}',${sec});return false" style="white-space:nowrap">${s.emoji} ${esc(nname(s))}</a>`;
+const MBTI_RE = /\b([EI][NS][FT][JP])(?:-?[AT])?\b/i;
+function secRecDash() {
+  const L = classStudents(), N = L.length || 1;
+  const card = (t, sub, body, wide) => `<div class="box" style="${wide ? 'grid-column:1/-1' : ''}"><div class="hd ${['pink', 'green', 'blue', 'purple', 'mustard'][t.length % 5]}">${t} <span class="sp mini" style="color:#fff">${sub}</span></div><div class="bd">${body}</div></div>`;
+  const bar = (v, max, c) => `<span style="display:inline-block;width:70px;height:8px;border-radius:4px;background:var(--line);vertical-align:middle;overflow:hidden"><i style="display:block;height:100%;width:${Math.min(100, max ? v / max * 100 : 0)}%;background:var(--${c})"></i></span>`;
+  // 1 진행 현황
+  const prog = `<table style="width:100%;border-collapse:collapse;font-size:13px"><tr class="mini" style="text-align:left"><th>친구</th><th>자기평가</th><th>자료</th><th>상점</th><th>보고서</th>${AREAS.map(a => `<th>${a.short}</th>`).join('')}</tr>
+    ${L.map(s => { const sa = Object.keys(s.self?.a || {}).length, f = a => nbytes(s.final[a.k]);
+      return `<tr style="border-top:1px dashed var(--line)"><td style="padding:4px 2px">${recName(s, 18)}</td><td>${sa ? `${sa}/${SELF_Q.length}` : '<span style="color:#c0392b">—</span>'}</td><td>${(s.reads || []).length || '—'}</td><td>${meritOf(s).filter(x => x.type === '상점').length || '—'}</td><td>${s.report ? `✓ ${(s.report.items || []).filter(x => x.pick).length}` : '—'}</td>
+        ${AREAS.map(a => `<td title="${f(a)} / ${a.limit}B">${bar(f(a), a.limit, f(a) > a.limit ? 'red' : a.color)}</td>`).join('')}</tr>`; }).join('')}</table>
+    <div class="mini" style="margin-top:6px">막대 = 생기부 정리 칸 바이트 (빨강은 넘침) · 보고서 숫자 = ☑ 고른 후보 · 이름을 누르면 그 친구 종합 보고서로</div>`;
+  // 2 자기평가서
+  const noSelf = L.filter(s => !Object.keys(s.self?.a || {}).length), warnS = L.map(s => [s, [...new Set(Object.values(s.self?.a || {}).flatMap(selfWarn))]]).filter(x => x[1].length);
+  const selfC = `<div class="mini">낸 친구 ${L.length - noSelf.length} / ${L.length}명</div>
+    ${noSelf.length ? `<div style="margin:6px 0"><b class="mini">아직 없음</b> ${noSelf.map(s => recName(s, 16)).join(' · ')}</div>` : ''}
+    ${warnS.length ? `<div style="margin-top:6px"><b class="mini" style="color:#b0700a">⚠️ 쓸 수 없는 말이 있는 답</b><br>${warnS.map(([s, w]) => `${recName(s, 16)} <span class="mini">${w.join(' · ')}</span>`).join('<br>')}</div>` : ''}`;
+  // 3 상점
+  const mer = L.map(s => { const m = meritOf(s); return { s, plus: m.filter(x => x.type === '상점'), minus: m.filter(x => x.type === '벌점') }; });
+  const reasons = {}; mer.forEach(x => x.plus.forEach(p => { const k = p.note || p.item; reasons[k] = (reasons[k] || new Set()).add(x.s.id); }));
+  const topR = Object.entries(reasons).sort((a, b) => b[1].size - a[1].size).slice(0, 8);
+  const meritC = mer.some(x => x.plus.length + x.minus.length) ? `<table style="width:100%;font-size:13px;border-collapse:collapse">${mer.filter(x => x.plus.length).sort((a, b) => b.plus.length - a.plus.length).map(x => `<tr style="border-top:1px dashed var(--line)"><td style="padding:3px 2px">${recName(x.s, 17)}</td><td>${bar(x.plus.length, Math.max(...mer.map(y => y.plus.length)), 'green')} 상점 ${x.plus.length}</td><td class="mini">${x.plus.filter(p => p.note).length ? `✎ 비고 ${x.plus.filter(p => p.note).length}` : ''}</td><td class="mini" style="color:#c0392b">${x.minus.length ? `벌점 ${x.minus.length}` : ''}</td></tr>`).join('')}</table>
+    <div style="margin-top:8px"><b class="mini">많이 받은 상점 사유</b>${topR.map(([k, v]) => `<div class="mini">· ${esc(k.slice(0, 60))} <b>${v.size}명</b></div>`).join('')}</div>
+    <div class="mini" style="margin-top:6px">아직 안 넣은 친구: ${mer.filter(x => !x.plus.length && !x.minus.length).map(x => recName(x.s, 17)).join(' · ') || '없음'}</div>` : '<div class="empty">📂 학생 자료 > 상벌점에 붙여 넣으면 모여요</div>';
+  // 4 독후감 · 자료
+  const books = {}; L.forEach(s => (s.reads || []).forEach(r => { if ((r.kind || '독후감') === '독후감' && r.title) { const k = r.title.replace(/\s/g, ''); (books[k] ||= { t: r.title, who: new Set() }).who.add(s.id); } }));
+  const readC = `<table style="width:100%;font-size:13px;border-collapse:collapse">${L.filter(s => (s.reads || []).length).sort((a, b) => b.reads.length - a.reads.length).map(s => { const c = k => s.reads.filter(r => (r.kind || '독후감') === k).length;
+      return `<tr style="border-top:1px dashed var(--line)"><td style="padding:3px 2px">${recName(s, 15)}</td><td class="mini">${READ_KINDS.map(k => c(k) ? `${k} ${c(k)}` : '').filter(Boolean).join(' · ')}</td><td class="mini">${esc(s.reads.filter(r => r.title).slice(0, 3).map(r => r.title).join(', ').slice(0, 50))}</td></tr>`; }).join('') || '<tr><td class="empty">아직 올린 자료가 없어요</td></tr>'}</table>
+    ${Object.values(books).filter(b => b.who.size > 1).length ? `<div style="margin-top:6px"><b class="mini">여럿이 읽은 책</b> ${Object.values(books).filter(b => b.who.size > 1).sort((a, b) => b.who.size - a.who.size).map(b => `『${esc(b.t)}』 ${b.who.size}명`).join(' · ')}</div>` : ''}
+    <div class="mini" style="margin-top:6px">자료가 없는 친구: ${L.filter(s => !(s.reads || []).length).map(s => recName(s, 15)).join(' · ') || '없음'}</div>`;
+  // 5 진로
+  const byC = {}; L.forEach(s => { const cs = careers(s); (cs.length ? cs : ['(안 정함)']).forEach(c => (byC[c] ||= []).push(s)); });
+  const careerC = Object.entries(byC).sort((a, b) => b[1].length - a[1].length).map(([c, ss]) => `<div style="margin-bottom:6px"><b>${esc(c)}</b> <span class="mini">${ss.length}명</span> ${bar(ss.length, N, 'green')}<br>${ss.map(s => `${recName(s, 16)}${s.self?.a?.['3-1'] ? ` <span class="mini">(${esc(s.self.a['3-1'].slice(0, 24))})</span>` : ''}`).join(' · ')}</div>`).join('');
+  // 6 성격검사 (마음한편)
+  const mb = {}; L.forEach(s => { const m = (s.maum?.text || '').match(MBTI_RE); if (m) (mb[m[1].toUpperCase()] ||= []).push(s); });
+  const axis = (a, b) => { const x = Object.entries(mb).reduce((n, [k, v]) => n + (k.includes(a) ? v.length : 0), 0), y = Object.entries(mb).reduce((n, [k, v]) => n + (k.includes(b) ? v.length : 0), 0); return `<span class="chip">${a} ${x} : ${y} ${b}</span>`; };
+  const maumC = Object.keys(mb).length ? `<div class="row" style="gap:4px;margin-bottom:8px">${axis('E', 'I')}${axis('N', 'S')}${axis('F', 'T')}${axis('J', 'P')}</div>
+    ${Object.entries(mb).sort((a, b) => b[1].length - a[1].length).map(([k, ss]) => `<div><b>${k}</b> <span class="mini">${ss.length}명</span> ${ss.map(s => recName(s, 18)).join(' · ')}</div>`).join('')}
+    <div class="mini" style="margin-top:6px">검사 결과는 학생 이해용이에요. 생기부에 유형 이름은 쓰지 않아요. 없는 친구: ${L.filter(s => !s.maum?.text).length}명</div>` : '<div class="empty">📚 종합 보고서 아래 🧩 마음한편 검사 칸에 넣으면 모여요</div>';
+  // 7 상담
+  const csC = `<table style="width:100%;font-size:13px;border-collapse:collapse">${[...L].sort((a, b) => a.counsels.length - b.counsels.length).map(s => { const l = lastCounsel(s); return `<tr style="border-top:1px dashed var(--line)"><td style="padding:3px 2px">${recName(s, 18)}</td><td>${bar(s.counsels.length, Math.max(1, ...L.map(x => x.counsels.length)), 'blue')} ${s.counsels.length}번</td><td class="mini">${l ? `마지막 ${l.slice(5).replace('-', '/')}` : '아직 없음'}</td></tr>`; }).join('')}</table>`;
+  // 8 바이트 점검
+  const chk = L.flatMap(s => AREAS.map(a => { const t = s.final[a.k] || '', b = nbytes(t), w = selfWarn(t); return (b > a.limit || w.length) ? `<div>${recName(s, 7)} <span class="mini">${a.short} ${b > a.limit ? `<b style="color:#c0392b">${b}/${a.limit}B 넘침</b>` : ''} ${w.length ? `⚠️ ${w.join(' · ')}` : ''}</span></div>` : ''; })).filter(Boolean);
+  return `<p class="lead">우리반 생기부 준비를 <mark>한눈에</mark> 봐요. 이름을 누르면 그 친구의 그 화면으로 가요.</p>
+    <div class="row" style="margin-bottom:12px"><button class="btn ghost sm" onclick="sheetPrint(true)">🖨 우리반 생기부 한 장 정리 모두 인쇄</button></div>
+    <div class="cols c2">
+      ${card('📊 진행 현황으로 보는 우리반', `${L.length}명`, prog, true)}
+      ${card('📝 자기평가서로 보는 우리반', `${L.length - noSelf.length}명 냄`, selfC)}
+      ${card('🏅 상점으로 보는 우리반', `${mer.filter(x => x.plus.length).length}명`, meritC)}
+      ${card('📖 독후감 · 자료로 보는 우리반', `${L.reduce((n, s) => n + (s.reads || []).length, 0)}편`, readC)}
+      ${card('🧭 진로로 보는 우리반', `${Object.keys(byC).length}갈래`, careerC)}
+      ${card('🧪 진로검사로 보는 우리반', `${L.filter(s => s.test).length}명`, testDashCard(L))}
+      ${card('🧩 성격검사로 보는 우리반', '마음한편 · 참고용', maumC)}
+      ${card('💬 상담으로 보는 우리반', `${L.reduce((n, s) => n + s.counsels.length, 0)}번`, csC)}
+      ${card('⚠️ 바이트 · 낱말 점검으로 보는 우리반', chk.length ? `${chk.length}곳` : '모두 괜찮아요', chk.join('') || '<div class="empty">넘친 칸 · 쓸 수 없는 말이 없어요 ✓</div>')}
+    </div>`;
 }
 
 /* 5 일화 → 문구 */
@@ -2817,17 +3539,19 @@ function secFinal(st) {
   const sy = st.num ? [...new Set(Object.values(RC).filter(d => d.kind === 'setuk').map(d => d.year))].sort((a, b) => b - a).filter(y => setukList(st.num, y)) : [];
   const setuk = sy.length ? `<div class="box" style="margin-bottom:16px"><div class="hd purple"><span class="n">✿</span>과목별 세부능력 및 특기사항 <span class="sp mini" style="color:#fff">📋 누르면 복사</span></div><div class="bd">
     ${sy.map(y => `${sy.length > 1 ? `<b class="mini">${y}학년도</b>` : ''}${setukList(st.num, y)}`).join('')}</div></div>` : '';
-  return `${nice}${setuk}<p class="lead">담벼락에서 고른 문구가 <mark>영역별 단락</mark>이 돼요. 고쳐 쓰고 복사해서 나이스에 붙여요.</p>
+  return `${nice}${setuk}${commonBox()}<p class="lead">담벼락에서 고른 문구가 <mark>영역별 단락</mark>이 돼요. 고쳐 쓰고 복사해서 나이스에 붙여요.</p>
   <div class="cols c3">${AREAS.map((a, i) => {
     const b = nbytes(st.final[a.k]);
     return `<div class="box"><div class="hd ${a.color}"><span class="n">${i + 1}</span>${a.label}<span class="sp" style="font-size:15px">${b} / ${a.limit}B</span></div><div class="bd">
       <textarea style="min-height:190px;font-size:13.5px" oninput="liveBytes(this,'${a.k}',${a.limit})" onchange="setFinal('${a.k}',this.value)" placeholder="담벼락 바구니에서 ✨ 한 단락으로 다듬기를 누르거나 직접 써요">${esc(st.final[a.k])}</textarea>
       <div class="meter"><i id="m_${a.k}" class="${b > a.limit ? 'over' : ''}" style="width:${Math.min(100, b / a.limit * 100)}%"></i></div>
       <div class="row"><span class="mini" id="b_${a.k}">${b > a.limit ? '⚠️ 바이트를 넘었어요' : '나이스 바이트 기준'}</span>
-        <button class="btn ghost sm" style="margin-left:auto" onclick="V.sec=6;V.wallFilter='${a.k}';render()">담벼락</button>
+        ${commonOf(a.k) && !(st.final[a.k] || '').includes(commonOf(a.k)) ? `<button class="btn ghost sm" style="margin-left:auto" onclick="addCommon('${a.k}')">📌 공통 문구 붙이기</button>` : ''}
+        <button class="btn ghost sm" style="${commonOf(a.k) && !(st.final[a.k] || '').includes(commonOf(a.k)) ? '' : 'margin-left:auto'}" onclick="V.sec=6;V.wallFilter='${a.k}';render()">담벼락</button>
         <button class="btn sm" onclick="copyText(cur().final['${a.k}'])">📋 복사</button></div>
     </div></div>`; }).join('')}</div>
-  <div class="row" style="margin-top:14px"><button class="btn" onclick="copyAll()">📋 세 영역 한꺼번에 복사</button><span class="mini">복사한 뒤 나이스 각 영역에 붙여 넣어요.</span></div>`;
+  <div class="row" style="margin-top:14px"><button class="btn" onclick="copyAll()">📋 세 영역 한꺼번에 복사</button><span class="mini">복사한 뒤 나이스 각 영역에 붙여 넣어요.</span></div>
+  ${neisBox()}`;
 }
 function liveBytes(el, k, lim) { const b = nbytes(el.value); const m = $('#m_' + k); m.style.width = Math.min(100, b / lim * 100) + '%'; m.className = b > lim ? 'over' : ''; $('#b_' + k).textContent = `${b} / ${lim} 바이트`; }
 function setFinal(k, v) { const st = cur(); if (!piiOk(v)) return; st.final[k] = v; saveStudent(st); }
@@ -2987,6 +3711,7 @@ function corpus(st, max = 14000, ownOnly = false) {
   st.counsels.forEach(c => L.push([c.date, '상담·' + c.type, c.text]));
   st.acts.forEach(a => L.push([a.date, '활동·' + a.area, (a.title ? a.title + ' — ' : '') + a.text]));
   CE.events.forEach(e => { if (ceFilled(st, e)) L.push([e.date || '', '공통 행사·' + e.title, st.ev[e.id].text]); });
+  if (!ownOnly) meritOf(st).filter(x => x.type === '상점' && x.note).forEach(x => L.push([x.d, '상점', `${x.item} — ${x.note}`]));   // 🏅 비고가 있는 상점만
   if (st.num && !ownOnly) {
     changYears().forEach(y => {
       changRows(st.num, y).forEach(r => { if (r.text || r.hope) L.push([y + '', '나이스 ' + r.label, (r.hope ? '희망분야 ' + r.hope + ' / ' : '') + r.text]); });
@@ -4509,7 +5234,7 @@ function recByStudent() {
     const s = D.students.find(x => x.num === no), a = att && att.rows.find(r => r.no === no);
     const attTxt = a ? att.cols.map((c, i) => a.v[i] && a.v[i] !== '0' ? `${esc(c)} <b>${esc(a.v[i])}</b>` : '').filter(Boolean).join(' · ') : '';
     return `<div class="repwrap"><div class="row" style="margin-bottom:6px"><b class="hand" style="font-size:18px">${no}번 ${s ? esc(sname(s)) : '<span class="mini">(동물 친구 없음)</span>'}</b>
-      ${s ? `<button class="btn ghost sm" style="margin-left:auto" onclick="closeModal();openStudent('${s.id}',7)">개인 상담 기록 →</button>` : ''}</div>
+      ${s ? `<button class="btn ghost sm" style="margin-left:auto" onclick="closeModal();openStudent('${s.id}',7)">✍️ 생기부 정리 →</button>` : ''}</div>
       ${changCard(no, y)}${haengCard(no, y)}${attTxt ? `<div class="mini" style="margin-top:6px">📋 출결: ${attTxt}</div>` : ''}${volCard(no, y)}${setukList(no, y, true)}</div>`;
   }).join('');
 }
@@ -4954,10 +5679,11 @@ function openSettings() {
   <section><h4>🔒 개인정보 약속</h4><div class="mini">· 학생은 동물 친구(별칭+번호)로만 구분해요. 이름·연락처는 어디에도 저장하지 않아요.<br>· 성적 파일 · 출결은 학번(번호)과 칸만 선생님 계정 클라우드에 저장하고, 이 기기에는 남기지 않아요.<br>· 글에 학번처럼 보이는 숫자, 전화번호, 이메일이 있으면 저장 전에 알려 줘요.<br>· AI에는 동물 별칭도 보내지 않고, 적은 내용만 보내요.<br>· AI 키는 이 기기 브라우저에만 저장되고 클라우드에는 올라가지 않아요.</div></section>
   <section><h4>🏫 반 이름</h4><input type="text" id="stClass" value="${esc(S.className)}"></section>
   <section><h4>🤖 AI 연결 (AI 단추에만 필요해요)</h4>
-    <p class="mini" style="margin:0 0 8px">💚 <b>Gemini 무료 키</b>면 돈이 들지 않아요 (aistudio.google.com/apikey 에서 만들기). Claude 키는 유료(충전식)예요. 키가 없어도 AI 단추 말고 다른 기능은 다 써요.</p>
+    <p class="mini" style="margin:0 0 8px">💜 <b>생기부 작업(종합 보고서 · 칸별 버전)은 Claude 를 권해요.</b> 긴 자료를 한 번에 읽어요. Claude 키는 유료(충전식)로 console.anthropic.com 에서 만들어요. 💚 Gemini 무료 키(aistudio.google.com/apikey)도 돼요. 키가 없어도 AI 단추 말고 다른 기능은 다 써요.</p>
     <div class="row" style="margin-bottom:8px"><label><input type="radio" name="prov" value="claude" ${S.provider === 'claude' ? 'checked' : ''}> Claude</label><label><input type="radio" name="prov" value="gemini" ${S.provider === 'gemini' ? 'checked' : ''}> Gemini</label></div>
     <input type="password" id="stKey" value="${esc(S.apiKey)}" placeholder="API 키 (sk-ant-… 또는 AIza…)">
-    <input type="text" id="stModel" value="${esc(S.model)}" placeholder="모델 이름 (비우면 기본: Claude는 claude-sonnet-5-5, Gemini는 gemini-3.8-flash)" style="margin-top:6px">
+    <input type="text" id="stModel" list="stModels" value="${esc(S.model)}" placeholder="모델 이름 (비우면 기본: Claude는 claude-opus-5-5, Gemini는 gemini-3.8-flash)" style="margin-top:6px">
+    <datalist id="stModels"><option value="claude-opus-5-5">가장 꼼꼼 (기본)</option><option value="claude-sonnet-5-5">빠르고 값이 반</option><option value="claude-haiku-5-5">가장 싸고 빠름</option><option value="gemini-3.8-flash">Gemini 무료</option></datalist>
     <div class="row" style="margin-top:8px"><button class="btn sm ghost" onclick="testAI(this)">🔌 연결 시험</button><span class="mini">공용 컴퓨터에서는 키를 넣지 마세요.</span></div>
   </section>
   <section><h4>☁️ 클라우드 저장 (어느 기기에서나 이어 쓰기)</h4>
