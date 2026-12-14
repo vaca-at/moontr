@@ -3388,11 +3388,11 @@ async function setukPick(id, i) {
   try { await db.collection('drs_reports').doc('setuk_' + id).set({ pick: p }, { merge: true }); D.pick = p; ad_renderSetuk(); } catch (e) { alert('저장하지 못했어요: ' + e.message); }
 }
 async function setukCopy(t) { try { await navigator.clipboard.writeText(t); setukMsg('📋 복사했어요. 나이스에 붙여 넣으세요'); } catch (e) { setukMsg('복사가 막혔어요. 글을 직접 골라 복사해 주세요', true); } }
-// 고른 세특을 반 · 이름 · 세특 표로 (엑셀 · 구글 시트에 붙여 넣기)
+// 고른 세특을 학번(5자리) · 이름 · 세특 표로 (엑셀 · 구글 시트에 붙여 넣기)
 async function setukCopyGrade(g) {
-  const rows = gradeStudents(g).map(m => { const D = REPORTS['setuk_' + m.id]; return D && D.pick != null && D.v[D.pick] ? [Number(m.id.slice(1, 3)) + '반', m.name, D.v[D.pick].text] : null; }).filter(Boolean);
+  const rows = gradeStudents(g).map(m => { const D = REPORTS['setuk_' + m.id]; return D && D.pick != null && D.v[D.pick] ? [m.id, m.name, D.v[D.pick].text] : null; }).filter(Boolean);
   if (!rows.length) return setukMsg(`${g}학년에 [이걸로] 고른 세특이 아직 없어요`, true);
-  try { await navigator.clipboard.writeText(rows.map(r => r.join('\t')).join('\n')); setukMsg(`📋 ${g}학년 ${rows.length}명 고른 세특을 표로 복사했어요 (반 · 이름 · 세특)`); } catch (e) { setukMsg('복사가 막혔어요', true); }
+  try { await navigator.clipboard.writeText(rows.map(r => r.join('\t')).join('\n')); setukMsg(`📋 ${g}학년 ${rows.length}명 고른 세특을 표로 복사했어요 (학번 · 이름 · 세특)`); } catch (e) { setukMsg('복사가 막혔어요', true); }
 }
 function ad_renderSetuk() {
   const box = document.getElementById('ad-setuk'); if (!box) return;
@@ -3411,7 +3411,7 @@ function ad_renderSetuk() {
         const hrs = volActs().filter(a => (a.ids || []).includes(m.id)).reduce((s, a) => s + (Number(a.hours) || 0), 0);
         const chips = [`기록 ${ns}개`, `봉사 ${hrs}시간`, br.slot ? '부스 ' + br.slot.split(' ')[0] : '부스 역할 없음', REPORTS['s_' + m.id] ? '보고서 있음' : '보고서 없음'].concat(br.officer ? [br.officer] : []);
         return `<details class="sk-row" ${SETUK_OPEN === m.id ? 'open' : ''} ontoggle="if(this.open)SETUK_OPEN='${m.id}'">
-          <summary><b>${Number(m.id.slice(1, 3))}반 ${esc(m.name)}</b>${chips.map(c => `<span class="sk-chip">${esc(c)}</span>`).join('')}
+          <summary><b>${m.id} ${esc(m.name)}</b>${chips.map(c => `<span class="sk-chip">${esc(c)}</span>`).join('')}
             <span style="flex:1"></span>${D ? `<span class="badge ok">${D.pick != null ? '고름 · ' + esc(D.v[D.pick].style) : '3가지 · ' + ago(D.at)}</span>` : '<span class="muted" style="font-size:12.5px">아직</span>'}
             <button class="btn small${D ? ' secondary' : ''}" ${AI_BUSY ? 'disabled' : ''} onclick="event.preventDefault();setukOne('${m.id}')">✍️ ${D ? '다시' : '3가지 만들기'}</button></summary>
           ${D ? `<div class="sk-grid">${D.v.map((x, i) => `<div class="sk-v ${D.pick === i ? 'pick' : ''}"><div class="row" style="justify-content:space-between; align-items:center"><b>${i + 1}. ${esc(x.style)}</b>
@@ -3489,6 +3489,8 @@ function ad_initAdminApp() {
   a.href = link; a.innerText = link;
   ad_bindGiftInputs();
   ad_startOverview();
+  // 주소 끝 ?tab=setuk 처럼 오면 그 탭부터 (note10 의 '또래상담부 세특' 단추가 ?tab=setuk 로 열어요)
+  const tq = new URLSearchParams(location.search).get('tab'); if (tq) setTimeout(() => ad_goTab(tq), 0);
 }
 
 /* ----- 📊 한눈에 (관리보드 첫 화면) ----- */
