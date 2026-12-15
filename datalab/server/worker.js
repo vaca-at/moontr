@@ -210,10 +210,12 @@ const TripScan = z.object({
     kind: z.enum(['flight', 'stay', 'food', 'cafe', 'sight', 'shop', 'move', 'etc']),
     memo: z.string(),
     code: z.string(), from: z.string(), to: z.string(),   // 항공편만 (KE723 · ICN · KIX), 아니면 ''
+    end_date: z.string(), end_time: z.string(),           // 숙소 체크아웃 날짜 · 시각 (숙소만, 아니면 '')
+    sure: z.enum(['fixed', 'maybe', 'want']),             // 확정 · 후보(고민 중) · 가고 싶은 곳(날짜 없이)
   })),
   note: z.string(),                           // 읽지 못한 것 · 확인할 것 한 줄 (없으면 '')
 });
-const TRIP_SCAN_BASE = `너는 여행 계획 앱 '여행한편'의 AI 도우미야. 사용자가 여행사 일정표 · 친구나 블로그가 정리한 여행 자료 · 예약 화면 · 종이 일정표를 캡쳐하거나 사진으로 찍어 올렸어. 여러 장이면 이어진 한 자료야.
+const TRIP_SCAN_BASE = `너는 여행 계획 앱 '여행한편'의 AI 도우미야. 사용자가 여행사 일정표 · 친구나 블로그가 정리한 여행 자료 · 가족 · 친구와 나눈 메신저 대화 · 호텔 · 렌터카 · 항공 예약 화면 · 종이 일정표를 캡쳐하거나 사진으로 찍어 올렸어. 여러 장은 한 여행의 자료들이야(긴 캡쳐는 위에서 아래로 잘라 '조각'으로 보내). 같은 일정이 여러 장에 나오면 하나로 합치고, 예약 화면의 날짜 · 시각을 먼저 믿어.
 할 일: 자료에 적힌 여행 일정을 앱에 넣을 수 있게 읽어 줘.
 - title: '오사카 · 교토 4박 5일' 처럼 짧게(20자 안팎). city · country: 주로 가는 도시 · 나라 (한국어).
 - start · end: 여행 첫날 · 마지막 날 (YYYY-MM-DD). 연도가 없으면 오늘 뒤에 오는 가장 가까운 그 날짜로. 날짜가 전혀 없으면 ''.
@@ -221,12 +223,16 @@ const TRIP_SCAN_BASE = `너는 여행 계획 앱 '여행한편'의 AI 도우미�
   name = 장소 · 할 일 이름 20자 안팎(관광지 · 식당 · 호텔 이름은 적힌 그대로), memo = 그 일정에 붙은 설명 한 줄(40자 안팎, 없으면 '').
   kind: flight 항공편 · stay 숙소(호텔 체크인) · food 식사 · cafe 카페 · sight 관광 · 체험 · shop 쇼핑 · move 버스 · 기차 · 배 · 이동 · etc 그 밖.
   항공편이면 code(편명) · from · to(공항 코드 3글자, 모르면 도시 이름)를 채워. 아니면 ''.
+  숙소: 체크인 한 항목만. name = 숙소 이름만('체크인' 붙이지 마), date · time = 체크인, end_date · end_time = 체크아웃. 체크아웃을 따로 항목으로 넣지 마. 숙소가 아니면 end_date · end_time 은 ''.
+  렌터카: '○○렌터카 받기' · '○○렌터카 반납' 두 항목(kind move), 받는 곳 · 반납 장소는 memo 에.
+  sure: 예약 화면 · 확정된 일정표 · 모두 좋다고 한 것 = fixed. '○○ 아니면 △△' · '날씨 보고' · 한 사람만 말하고 정하지 않은 것 = maybe(날짜를 말했으면 그 날짜로). 날짜 없이 '가고 싶어' 만 나온 곳 = want(day 0, date '') — 빼지 말고 넣어.
+  메신저 대화: 날짜 구분선 · 보낸 날을 기준으로 '토요일' · '둘째 날' · '내일' 같은 말을 날짜로 바꿔. 인사 · 잡담은 빼.
   '자유 시간' · '가이드 미팅' 처럼 장소가 아닌 것도 일정이면 넣어(kind etc). '조식 호텔식' 같은 식사 안내는 kind food 로.
 - 자료에 없는 일정 · 시각 · 가격을 지어내지 마. 흐려서 못 읽은 부분은 빼고 note 에 짧게 알려 줘.
-- 사람 이름 · 전화번호 · 여권 번호 · 예약 번호 · 카드 번호 같은 개인정보는 어디에도 옮기지 마. 가격 · 포함 내역 · 약관 문구는 일정이 아니니 빼.`;
+- 사람 이름 · 전화번호 · 생년월일 · 여권 번호 · 예약 번호 · 차량 번호 · 카드 번호 같은 개인정보는 어디에도 옮기지 마. 가격 · 포함 내역 · 약관 문구는 일정이 아니니 빼.`;
 async function tripScan(req, env, body) {
   const who = clean(body.who, 40);
-  const imgs = (Array.isArray(body.imgs) ? body.imgs : []).slice(0, 8)
+  const imgs = (Array.isArray(body.imgs) ? body.imgs : []).slice(0, 12)
     .filter((x) => typeof x === 'string' && x.length < 1500000 && /^[A-Za-z0-9+/=]+$/.test(x.slice(0, 200)));
   if (!/^[a-z0-9]{16,40}$/.test(who) || !imgs.length) return json(req, { error: 'bad' }, 400);
   const q = env.QUOTA.get(env.QUOTA.idFromName('q'));
@@ -251,7 +257,8 @@ async function tripScan(req, env, body) {
   return json(req, {
     title: p.title.slice(0, 30), city: p.city.slice(0, 30), country: p.country.slice(0, 30), start: d(p.start), end: d(p.end), note: p.note.slice(0, 200),
     items: p.items.slice(0, 120).map((x) => ({ day: Math.max(0, Math.min(60, x.day | 0)), date: d(x.date), time: t(x.time), name: x.name.slice(0, 40), kind: x.kind,
-      memo: x.memo.slice(0, 200), code: x.code.slice(0, 10), from: x.from.slice(0, 20), to: x.to.slice(0, 20) })),
+      memo: x.memo.slice(0, 200), code: x.code.slice(0, 10), from: x.from.slice(0, 20), to: x.to.slice(0, 20),
+      end_date: d(x.end_date), end_time: t(x.end_time), sure: x.sure })),
   });
 }
 
