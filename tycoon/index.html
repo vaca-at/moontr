@@ -168,7 +168,7 @@ body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--ui);overfl
   .tools .btn{padding:4px 10px}
 }
 /* 맥 바탕화면(34번) · 브라우저 새 탭(33번)은 진짜 컴퓨터 화면처럼: 위 알림 띠 · 왼쪽 아래 말풍선 캐릭터는 숨겨요 (메모 스티커는 그대로) */
-:is(:root[data-s="31"],:root[data-s="33"],:root[data-s="34"]) :is(#talk,#notice){display:none!important}
+:is(:root[data-s="31"],:root[data-s="33"],:root[data-s="34"],:root[data-s="35"]) :is(#talk,#notice){display:none!important}
 /* 브라우저 새 탭(33번) · 캘린더 앱(35번): 옆 칸 · 메모도 구글 글씨체로 */
 :is(:root[data-s="33"],:root[data-s="35"])[data-grp="pc"] :is(.side,#todoCard){--wfont:'Google Sans','Noto Sans KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif}
 :is(:root[data-s="33"],:root[data-s="35"]) .pins .nt.pinnote{font-family:'Google Sans','Noto Sans KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif}
@@ -6146,110 +6146,92 @@ const S34 = macDesk(false);
 
 /* ===== 35. 캘린더 앱 (주간 보기) ===== */
 const calApp = port => (() => {
-  const GC = ["#3DB37A", "#E9A23B", "#4C8DF6", "#9B51E0", "#2DB3C9", "#EB7A4B"], HRC = "#EB5757", LUN = "#E2B203", SP = "#6F7BD6", NOWC = "#EB5757";   // 🍎 노션 캘린더 느낌 (2026-10-29)
-  const shade = (hex, f) => { const n = parseInt(hex.slice(1), 16), ch = s => Math.min(255, Math.round(((n >> s) & 255)*f)); return "rgb(" + ch(16) + "," + ch(8) + "," + ch(0) + ")"; };
-  // 연한 색 블록 + 왼쪽 색 띠 + 진한 같은 색 글씨 (지난 칸은 흐리게)
-  function chip(x, y, w, h, c, past, dark){ const A = past ? .5 : 1; g.save(); rr0(x, y, w, h, 3); g.clip(); g.fillStyle = c; g.globalAlpha = A*(dark ? .3 : .16); g.fillRect(x, y, w, h); g.globalAlpha = A; g.fillRect(x, y, 2, h); g.restore(); g.globalAlpha = 1; return dark ? shade(c, 1.25) : shade(c, c === LUN || c === GC[1] ? .5 : .62); }
+  // 📅 구글 캘린더처럼 (2026-12-15): 연한 하늘빛 바탕 · 흰 둥근 판 · 색이 꽉 찬 일정 칸 · 오늘은 파란 동그라미. 로고 · 이름은 쓰지 않아요. 빨간 '지금' 선은 예전처럼 그리지 않아요
+  const GC = ["#33B679", "#F4511E", "#039BE5", "#8E24AA", "#009688", "#E67C73"], HRC = "#D81B60", LUN = "#F6BF26", SP = "#7986CB";
   const colOf = r => r === "lunch" ? LUN : HR && r === HR ? HRC : isClass(r) ? GC[(gradeOf(r) - 1) % GC.length] : SP;
-  // 📱 세로: 휴대폰 캘린더 '하루 보기' — 위 주간 날짜 줄, 가운데 오늘 일정 칸, 아래 다가오는 일정
+  const shade = (hex, f) => { const n = parseInt(hex.slice(1), 16), ch = s => Math.min(255, Math.round(((n >> s) & 255)*f)); return "rgb(" + ch(16) + "," + ch(8) + "," + ch(0) + ")"; };
+  const pal = () => DARK ? { bg:"#1B1B1B", pan:"#131314", ink:"#E3E3E3", sub:"#A9ACB0", ln:"#333537", blue:"#A8C7FA", on:"#062E6F", soft:"#004A77", softInk:"#C2E7FF", btn:"#37393B", edge:"#8E918F" }
+                         : { bg:"#F8FAFD", pan:"#FFFFFF", ink:"#1F1F1F", sub:"#5F6368", ln:"#DDE3EA", blue:"#0B57D0", on:"#FFFFFF", soft:"#C2E7FF", softInk:"#001D35", btn:"#FFFFFF", edge:"#747775" };
+  // 일정 칸: 꽉 찬 색 + 흰 글씨, 지난 칸은 연하게 + 진한 글씨
+  function chip(x, y, w, h, c, past){ g.globalAlpha = past ? (DARK ? .38 : .3) : 1; fillRR(x, y, w, h, Math.min(3, h/2), c); g.globalAlpha = 1; return past ? (DARK ? "#C9CCD0" : shade(c, c === LUN ? .42 : .6)) : c === LUN ? "#1F1F1F" : "#FFFFFF"; }
+  const tri = (x, y, s, c) => { g.fillStyle = c; g.beginPath(); g.moveTo(x - s, y - s*.5); g.lineTo(x + s, y - s*.5); g.lineTo(x, y + s*.6); g.fill(); };
+  const chev = (x, y, s, dir, c) => { g.strokeStyle = c; g.lineWidth = .9; g.lineCap = g.lineJoin = "round"; g.beginPath(); g.moveTo(x - dir*s*.5, y - s); g.lineTo(x + dir*s*.5, y); g.lineTo(x - dir*s*.5, y + s); g.stroke(); g.lineCap = "butt"; g.lineJoin = "miter"; };
+  const bars = (x, y, w, c) => [-1, 0, 1].forEach(k => rect(x, y + k*w*.36 - .4, w, .85, c));
+  const plus = (x, y, s, c) => { rect(x - s, y - .5, s*2, 1, c); rect(x - .5, y - s, 1, s*2, c); };
+  const monOf = t => { const m = new Date(t.d); m.setDate(t.d.getDate() - ((t.day + 6) % 7)); return m; };
+  const allEv = () => [...(DDAY && DDAY.n >= 0 ? [{ n:DDAY.n, t:DDAY.t }] : []), ...EVENTS.filter(e => e.n >= 0 && !(DDAY && DDAY.n === e.n && DDAY.t === e.t))];
+  const nameOf = r => r.r === "lunch" ? "점심" : `${/\d/.test(r.p) ? r.p + "교시 " : r.p + " "}${NAME(r.r).replace(" 우리 반", "")}`;
+  const hourOf = hh => `${hh < 12 ? "오전" : "오후"} ${hh % 12 || 12}시`;
+  const E0 = () => { const E = dayEdge(); return [Math.floor(E.i/60), Math.ceil(Math.max(E.o, E.i + 60)/60)]; };
+
+  // 📱 세로: 휴대폰 '일' 보기
   function drawP(st){
-    const t = today0(st), dark = DARK, BG = dark ? "#1F1F1F" : "#FFFFFF", INK = dark ? "#E3E3E3" : "#3C4043", SUB = dark ? "#9AA0A6" : "#70757A", LN = dark ? "#3C3C3C" : "#E6E8EB";
-    g.fillStyle = BG; g.fillRect(0, 0, W, H);
-    ft("≡", 14, 16, 11, SUB, "center", "sans", "700");
-    ft(`${t.d.getMonth() + 1}월`, 30, 16.5, 12, INK, "left", "sans", "500");
-    g.strokeStyle = LN; g.lineWidth = 1; rr0(W - 70, 8, 30, 16, 4); g.stroke(); ft("오늘", W - 55, 16.5, 7, INK, "center", "sans", "700");
-    fillRR(W - 32, 8, 18, 16, 3, "#EB5757"); ft(String(t.d.getDate()), W - 23, 16.5, 7.5, "#FFFFFF", "center", "sans", "900");
-    // 주간 날짜 줄 (월~금)
-    const mon = new Date(t.d); mon.setDate(t.d.getDate() - ((t.day + 6) % 7));
-    for (let d = 1; d <= 5; d++){
-      const x = 20 + (d - 1)*(W - 40)/5 + (W - 40)/10, dt = new Date(mon), today = d === t.day; dt.setDate(mon.getDate() + d - 1);
-      ft(DAYS[d], x, 36, 6.5, today ? "#EB5757" : SUB, "center", "sans", "700");
-      if (today){ g.fillStyle = "#EB5757"; g.beginPath(); g.arc(x, 50, 8, 0, Math.PI*2); g.fill(); }
-      ft(String(dt.getDate()), x, 50.5, 9, today ? "#FFFFFF" : INK, "center", "sans", "500");
-      const n = todayRows(d).filter(r => r.r && r.r !== "lunch").length; for (let k = 0; k < Math.min(n, 6); k++){ g.fillStyle = GC[k % GC.length]; g.beginPath(); g.arc(x - 7.5 + k*3, 63, 1, 0, Math.PI*2); g.fill(); }
-    }
-    rect(0, 70, W, 1, LN);
-    // 오늘 하루 칸
-    const E = dayEdge(), h0 = Math.floor(E.i/60), h1 = Math.ceil(Math.max(E.o, E.i + 60)/60), GX = 40, GY = 80, GW = W - GX - 12, GH = H - GY - 70, PH = GH/(h1 - h0);
-    const ty = m => GY + (m/60 - h0)*PH;
-    for (let hh = h0; hh <= h1; hh++){ const y = GY + (hh - h0)*PH; rect(GX - 4, y, GW + 4, 1, LN); if (hh < h1) ft(`${hh < 12 ? "오전" : "오후"} ${hh % 12 || 12}시`, GX - 6, y + 1, 5.5, SUB, "right", "sans", "500"); }
-    if (t.wk) t.rows.forEach(r => {
-      if (!r.r) return; const a = mm(r.a), b = mm(r.b), y1 = ty(a), y2 = ty(b), c = colOf(r.r), past = st.m >= b;
-      const ink = chip(GX + 2, y1 + .5, GW - 4, Math.max(5, y2 - y1 - 1.5), c, past, DARK);
-      const lb = r.r === "lunch" ? "점심" : `${/\d/.test(r.p) ? r.p + "교시 · " : r.p + " · "}${NAME(r.r)}`;
-      if (y2 - y1 > 9) ft(fitLine(lb, GW - 70, 7.5, "sans", "700"), GX + 8, y1 + 6.5, 7.5, ink, "left", "sans", "700");
-      if (y2 - y1 > 9) ft(`${r.a}~${r.b}`, GX + GW - 8, y1 + 6.5, 6, ink, "right", "sans", "500");
-    });
-    else ft("주말이에요 · 일정 없음", GX + GW/2, GY + GH/2, 9, SUB, "center", "sans", "700");
-    hot(GX, GY, GW, GH, { open:"edit" });
-    // (2026-10-29) 빨간 '지금' 선과 그 위를 걷는 캐릭터는 뺐어요
-    // 아래: 다가오는 일정
-    rect(0, H - 62, W, 1, LN);
-    ft("다가오는 일정", 14, H - 50, 8, INK, "left", "sans", "700");
-    const evs = [...(DDAY && DDAY.n >= 0 ? [{ n:DDAY.n, t:DDAY.t }] : []), ...EVENTS.filter(e => e.n >= 0)].slice(0, 3);
-    (evs.length ? evs : [{ n:null, t:"⚙️ 설정에서 학교 일정을 넣어요" }]).forEach((e, k) => { const y = H - 36 + k*11; if (e.n !== null) fillRR(14, y - 3.5, 7, 7, 2, GC[k % GC.length]); ft(fitLine(`${e.n === null ? "" : e.n === 0 ? "오늘 " : `D-${e.n} `}${e.t}`, W - 40, 7, "sans", "500"), e.n === null ? 14 : 26, y + .5, 7, e.n === null ? SUB : INK, "left", "sans", "500"); });
+    const t = today0(st), C = pal(); g.fillStyle = C.bg; g.fillRect(0, 0, W, H);
+    bars(13, 17, 10, C.ink); { const w = ft(`${t.d.getMonth() + 1}월`, 34, 17.5, 13, C.ink, "left", "sans", "500"); tri(34 + w + 7, 17.5, 2.6, C.sub); }
+    g.strokeStyle = C.ink; g.lineWidth = 1.1; rr0(W - 56, 10.5, 14, 14, 2.6); g.stroke(); ft(String(t.d.getDate()), W - 49, 18, 7.2, C.ink, "center", "sans", "500");
+    g.fillStyle = "#7E7BC8"; g.beginPath(); g.arc(W - 20, 17.5, 8.5, 0, Math.PI*2); g.fill(); ft([...(ME || "나")][0], W - 20, 18, 8, "#FFFFFF", "center", "sans", "500");
+    hot(W - 62, 6, 24, 24, { open:"dday" });
+    const mon = monOf(t);
+    for (let d = 1; d <= 5; d++){ const x = 14 + (d - .5)*(W - 28)/5, dt = new Date(mon), on = d === t.day; dt.setDate(mon.getDate() + d - 1);
+      ft(DAYS[d], x, 39, 6.8, on ? C.blue : C.sub, "center", "sans", "500"); if (on){ g.fillStyle = C.blue; g.beginPath(); g.arc(x, 54, 9.5, 0, Math.PI*2); g.fill(); }
+      ft(String(dt.getDate()), x, 54.6, 10, on ? C.on : C.ink, "center", "sans", "500"); }
+    const BOT = H - 72; fillRR(0, 70, W, BOT - 70, [14, 14, 0, 0], C.pan);
+    const [h0, h1] = E0(), GX = 46, GY = 84, GW = W - GX - 10, PH = (BOT - 8 - GY)/(h1 - h0), ty = m => GY + (m/60 - h0)*PH;
+    for (let hh = h0; hh <= h1; hh++){ const y = GY + (hh - h0)*PH; rect(GX - 4, y, W - GX + 4, .7, C.ln); if (hh < h1) ft(hourOf(hh), GX - 8, y + .5, 6, C.sub, "right", "sans", "400"); }
+    if (t.wk) t.rows.forEach(r => { if (!r.r) return; const y1 = ty(mm(r.a)), y2 = ty(mm(r.b)), h = Math.max(4, y2 - y1 - 1.4), ink = chip(GX, y1 + .7, GW, h, colOf(r.r), st.m >= mm(r.b));
+      if (h > 9){ ft(fitLine(nameOf(r), GW - 76, 8, "sans", "500"), GX + 7, y1 + 8, 8, ink, "left", "sans", "500"); ft(`${r.a} ~ ${r.b}`, GX + GW - 7, y1 + 8, 6.6, ink, "right", "sans", "400"); } });
+    else ft("주말이에요 · 일정 없음", W/2, (GY + BOT)/2, 9, C.sub, "center", "sans", "400");
+    hot(0, 70, W, BOT - 70, { open:"edit" });
+    rect(0, BOT, W, .7, C.ln); ft("다가오는 일정", 14, BOT + 14, 8, C.ink, "left", "sans", "500");
+    const ev = allEv().slice(0, 3); (ev.length ? ev : [{ n:null, t:"설정에서 학교 일정을 넣으면 보여요" }]).forEach((e, k) => { const y = BOT + 29 + k*13;
+      if (e.n === null) return ft(e.t, 14, y, 7, C.sub, "left", "sans", "400"); g.fillStyle = GC[(k + 2) % 6]; g.beginPath(); g.arc(17.5, y, 3, 0, Math.PI*2); g.fill(); ft(e.n ? `D-${e.n}` : "오늘", 26, y + .4, 7, C.sub, "left", "sans", "500"); ft(fitLine(e.t, 120, 7.4, "sans", "400"), 52, y + .4, 7.4, C.ink, "left", "sans", "400"); });
+    hot(0, BOT, W, H - BOT, { open:"dday" });
   }
   function draw(st){
     if (port) return drawP(st);
-    // 🍎 노션 캘린더(맥) 주간 보기처럼 (2026-10-29): 왼쪽 연회색 옆 칸(작은 달력 · 캘린더 · 다가오는 일정), 위 도구 막대, 오늘은 빨간 날짜 배지,
-    //    아주 연한 격자, 연한 색 블록 + 왼쪽 색 띠. 빨간 '지금' 선(내려오는 선)은 그리지 않아요
-    const t = today0(st), dark = DARK, BG = dark ? "#191919" : "#FFFFFF", SBG = dark ? "#202020" : "#F7F7F5", INK = dark ? "#E6E6E6" : "#37352F", SUB = dark ? "#8F8F8F" : "#9B9A97", LN = dark ? "#2C2C2C" : "#EDEDEB", RED = "#EB5757";
-    g.fillStyle = BG; g.fillRect(0, 0, W, H);
-    // 왼쪽 옆 칸
-    const SBW = 112; g.fillStyle = SBG; g.fillRect(0, 0, SBW, H); rect(SBW, 0, 1, H, LN);
-    ["#FF5F57", "#FEBC2E", "#28C840"].forEach((c, k) => { g.fillStyle = c; g.beginPath(); g.arc(10 + k*8, 10, 2.5, 0, Math.PI*2); g.fill(); });
-    const SX = 9;
-    ft(`${t.d.getFullYear()}년 ${t.d.getMonth() + 1}월`, SX, 27, 6.8, INK, "left", "sans", "700"); ft("‹   ›", SBW - 9, 27, 6.5, SUB, "right", "sans", "700");
-    const first = new Date(t.d.getFullYear(), t.d.getMonth(), 1), dim = new Date(t.d.getFullYear(), t.d.getMonth() + 1, 0).getDate(), CX = k => SX + 6 + k*13.6;
-    "일월화수목금토".split("").forEach((c, k) => ft(c, CX(k), 38, 5, SUB, "center", "sans", "600"));
-    const wkRow = Math.floor((first.getDay() + t.d.getDate() - 1)/7);
-    fillRR(SX, 43 + wkRow*9.5, SBW - SX*2, 8.6, 2.5, dark ? "rgba(255,255,255,.06)" : "rgba(55,53,47,.06)");   // 이번 주 줄
-    for (let i = 1; i <= dim; i++){
-      const k = first.getDay() + i - 1, x = CX(k % 7), y = 47.3 + Math.floor(k/7)*9.5, today = i === t.d.getDate();
-      if (today) fillRR(x - 4.4, y - 3.9, 8.8, 7.8, 2, RED);
-      ft(String(i), x, y + .3, 5.1, today ? "#FFFFFF" : k % 7 === 0 || k % 7 === 6 ? SUB : INK, "center", "sans", today ? "700" : "500");
-    }
-    let ly = 112; ft("내 캘린더", SX, ly, 5.4, SUB, "left", "sans", "600");
-    [["수업 (학년별 색)", GC[2]], ...(HR ? [["우리 반 " + HR, HRC]] : []), ["특별실", SP], ["점심", LUN]].forEach(([n, c], k) => { const y = ly + 10 + k*10;
-      fillRR(SX, y - 3.2, 6.4, 6.4, 1.6, c); ft("✓", SX + 3.2, y + .2, 4.4, "#FFFFFF", "center", "sans", "900"); ft(n, SX + 10, y + .3, 5.8, INK, "left", "sans", "500"); });
-    ly += 58; ft("다가오는 일정", SX, ly, 5.4, SUB, "left", "sans", "600");
-    const evs = [...(DDAY && DDAY.n >= 0 ? [{ n:DDAY.n, t:DDAY.t }] : []), ...EVENTS.filter(e => e.n >= 0)].slice(0, 3);
-    (evs.length ? evs : [{ n:null, t:"⚙️ 설정에서 넣어요" }]).forEach((e, k) => { const y = ly + 10 + k*10;
-      if (e.n !== null){ fillRR(SX, y - 3, 1.8, 6, .9, GC[k % GC.length]); ft(e.n === 0 ? "오늘" : `D-${e.n}`, SX + 5, y + .3, 5.4, RED, "left", "sans", "700"); }
-      ft(fitLine(e.t, e.n === null ? 94 : 70, 5.6, "sans", "500"), e.n === null ? SX : SX + 24, y + .3, 5.6, e.n === null ? SUB : INK, "left", "sans", "500"); });
-    // 위 도구 막대
-    const MX = SBW + 10;
-    ft(`${t.d.getFullYear()}년 ${t.d.getMonth() + 1}월`, MX, 13, 9.5, INK, "left", "sans", "700");
-    const pill = (x, w, s) => { fillRR(x, 6.5, w, 13, 3.2, dark ? "#2F2F2F" : "#FFFFFF"); g.strokeStyle = LN; g.lineWidth = .8; rr0(x, 6.5, w, 13, 3.2); g.stroke(); ft(s, x + w/2, 13.2, 6, INK, "center", "sans", "600"); };
-    pill(W - 98, 30, "주 ▾"); pill(W - 64, 26, "오늘"); ft("‹    ›", W - 18, 13, 8, SUB, "center", "sans", "700");
-    rect(SBW, 26, W - SBW, 1, LN);
-    // 주간 칸
-    const E = dayEdge(), h0 = Math.floor(E.i/60), h1 = Math.ceil(Math.max(E.o, E.i + 60)/60), GX = SBW + 30, GY = 46, GW = W - GX - 6, GH = H - GY - 6, CW = GW/5, PH = GH/(h1 - h0);
-    const ty = m => GY + (m/60 - h0)*PH;
-    const mon = new Date(t.d); mon.setDate(t.d.getDate() - ((t.day + 6) % 7));
-    for (let d = 1; d <= 5; d++){
-      const x = GX + (d - 1)*CW, dt = new Date(mon); dt.setDate(mon.getDate() + d - 1); const today = d === t.day && t.wk, cx = x + CW/2;
-      ft(DAYS[d], cx - 4.5, 36.5, 6.2, today ? RED : SUB, "right", "sans", "600");
-      if (today) fillRR(cx - 3, 31.5, 12.5, 10, 2.6, RED);
-      ft(String(dt.getDate()), cx + 3.25, 36.7, 6.6, today ? "#FFFFFF" : INK, "center", "sans", today ? "700" : "500");
-      if (d > 1) rect(x, GY, .6, GH, LN);
-    }
-    rect(SBW, GY - 1, W - SBW, .8, LN);
-    for (let hh = h0; hh <= h1; hh++){ const y = GY + (hh - h0)*PH; if (hh > h0) rect(GX, y, GW, .6, LN); if (hh < h1) ft(`${hh < 12 ? "오전" : "오후"} ${hh % 12 || 12}시`, GX - 4, y + (hh === h0 ? 3.5 : 0), 4.8, SUB, "right", "sans", "500"); }
-    // 일정 (요일 · 교시)
-    for (let d = 1; d <= 5; d++){
-      const x = GX + (d - 1)*CW;
-      todayRows(d).forEach(r => {
-        if (!r.r) return; const a = mm(r.a), b = mm(r.b), y1 = ty(a), y2 = ty(b), c = colOf(r.r), past = t.wk && (d < t.day || (d === t.day && st.m >= b)), hgt = Math.max(3.5, y2 - y1 - 1.2);
-        const ink = chip(x + 1.5, y1 + .6, CW - 3, hgt, c, past, dark);
-        if (hgt > 8) ft(fitLine(r.r === "lunch" ? "점심" : `${/\d/.test(r.p) ? r.p + "교시 · " : r.p + " · "}${NAME(r.r).replace(" 우리 반", "")}`, CW - 10, 5.8, "sans", "700"), x + 5.5, y1 + 5.2, 5.8, ink, "left", "sans", "700");
-        if (hgt > 15) ft(`${r.a} – ${r.b}`, x + 5.5, y1 + 11.6, 4.8, ink, "left", "sans", "500");
-      });
-    }
-    hot(GX, GY, GW, GH, { open:"edit" });
+    const t = today0(st), C = pal(), SB = 106, yy = t.d.getFullYear(), mo = t.d.getMonth(); g.fillStyle = C.bg; g.fillRect(0, 0, W, H);
+    // ① 맨 위 줄
+    const ty0 = 14; bars(9, ty0, 7, C.sub);
+    { const x = 24, y = 7; fillRR(x, y, 14, 14, 2.6, "#4285F4"); fillRR(x + 2.4, y + 2.4, 9.2, 9.2, 1, "#FFFFFF"); ft(String(t.d.getDate()), x + 7, ty0 + .5, 6, "#1A73E8", "center", "sans", "500"); }
+    ft("캘린더", 43, ty0 + .5, 9.2, C.ink, "left", "sans", "400");
+    const pill = (x, w, s, tr) => { g.strokeStyle = C.edge; g.lineWidth = .6; rr0(x, 7, w, 14, 7); g.stroke(); ft(s, x + w/2 - (tr ? 3 : 0), ty0 + .5, 6.4, C.ink, "center", "sans", "500"); if (tr) tri(x + w - 8, ty0 + .2, 1.7, C.ink); };
+    pill(SB + 4, 30, "오늘"); chev(SB + 45, ty0, 2.3, -1, C.sub); chev(SB + 57, ty0, 2.3, 1, C.sub);
+    ft(`${yy}년 ${mo + 1}월`, SB + 69, ty0 + .5, 9.6, C.ink, "left", "sans", "400");
+    const rx = W - 104; g.strokeStyle = C.sub; g.lineWidth = .9; g.beginPath(); g.arc(rx, ty0 - .6, 2.5, 0, Math.PI*2); g.stroke(); g.beginPath(); g.moveTo(rx + 1.9, ty0 + 1.3); g.lineTo(rx + 4, ty0 + 3.4); g.stroke();
+    g.beginPath(); g.arc(rx + 15, ty0, 3.3, 0, Math.PI*2); g.stroke(); ft("?", rx + 15, ty0 + .4, 5, C.sub, "center", "sans", "500");
+    g.save(); g.translate(rx + 30, ty0); g.fillStyle = C.sub; for (let k = 0; k < 8; k++){ g.rotate(Math.PI/4); g.fillRect(-.8, -3.8, 1.6, 2); } g.restore(); g.strokeStyle = C.sub; g.lineWidth = 1.3; g.beginPath(); g.arc(rx + 30, ty0, 2.1, 0, Math.PI*2); g.stroke(); hot(rx + 23, 5, 14, 18, { open:"dday" });
+    pill(rx + 44, 30, "주", true);
+    g.fillStyle = "#7E7BC8"; g.beginPath(); g.arc(W - 14, ty0, 6.6, 0, Math.PI*2); g.fill(); ft([...(ME || "나")][0], W - 14, ty0 + .4, 6.6, "#FFFFFF", "center", "sans", "500");
+    // ② 왼쪽: 만들기 · 작은 달력 · 내 캘린더 · 다가오는 일정
+    g.save(); g.shadowColor = "rgba(0,0,0,.28)"; g.shadowBlur = 4; g.shadowOffsetY = 1; fillRR(8, 30, 56, 19, 5.5, C.btn); g.restore(); plus(18, 39.5, 3.4, C.ink); ft("만들기", 26, 40, 6.8, C.ink, "left", "sans", "500"); tri(56, 39.8, 1.7, C.ink); hot(8, 30, 56, 19, { open:"dday" });
+    const f = new Date(yy, mo, 1).getDay(), n = new Date(yy, mo + 1, 0).getDate(), cw = (SB - 16)/7, X = k => 8 + cw*(k + .5);
+    ft(`${yy}년 ${mo + 1}월`, 10, 60, 6.2, C.ink, "left", "sans", "500"); chev(SB - 20, 60, 1.6, -1, C.sub); chev(SB - 11, 60, 1.6, 1, C.sub);
+    DAYS.forEach((s, k) => ft(s, X(k), 70, 4.8, C.sub, "center", "sans", "400"));
+    for (let i = 1; i <= n; i++){ const k = f + i - 1, x = X(k % 7), y = 79.5 + Math.floor(k/7)*9.2, on = i === t.d.getDate(); if (on){ g.fillStyle = C.blue; g.beginPath(); g.arc(x, y - .2, 4.3, 0, Math.PI*2); g.fill(); } ft(String(i), x, y + .2, 4.9, on ? C.on : C.ink, "center", "sans", on ? "500" : "400"); }
+    let ly = 86 + Math.ceil((f + n)/7)*9.2; ft("내 캘린더", 10, ly, 6, C.ink, "left", "sans", "500");
+    const gr = [...new Set([1, 2, 3, 4, 5].flatMap(d => todayRows(d).map(r => r.r)).filter(r => r && r !== "lunch" && r !== HR && isClass(r)).map(gradeOf))].sort().slice(0, 3);
+    [...gr.map(q => [`${q}학년 수업`, GC[(q - 1) % 6]]), ...(HR ? [["우리 반 " + HR, HRC]] : []), ["특별실 · 그 밖", SP], ["점심", LUN]].slice(0, 6).forEach(([s, c]) => { ly += 9.6; fillRR(10, ly - 3, 6, 6, 1.1, c); g.strokeStyle = c === LUN ? "#1F1F1F" : "#FFFFFF"; g.lineWidth = .9; g.beginPath(); g.moveTo(11.4, ly); g.lineTo(12.6, ly + 1.3); g.lineTo(14.8, ly - 1.4); g.stroke(); ft(fitLine(s, SB - 30, 5.8, "sans", "400"), 20, ly + .3, 5.8, C.ink, "left", "sans", "400"); });
+    const ev = allEv(); ly += 14;
+    if (ly < H - 22){ ft("다가오는 일정", 10, ly, 6, C.ink, "left", "sans", "500"); const room = Math.max(1, Math.min(3, Math.floor((H - 8 - ly)/9.6)));
+      if (!ev.length) ft("설정에서 넣어요", 10, ly + 9.6, 5.6, C.sub, "left", "sans", "400");
+      ev.slice(0, room).forEach((e, k) => { const y = ly + 9.6*(k + 1); ft(e.n ? `D-${e.n}` : "오늘", 10, y, 5.6, C.blue, "left", "sans", "500"); ft(fitLine(e.t, SB - 38, 5.6, "sans", "400"), 30, y, 5.6, C.ink, "left", "sans", "400"); }); }
+    hot(4, 54, SB - 6, H - 58, { open:"dday" });
+    // ③ 흰 둥근 판: 이번 주
+    const PX = SB + 2, PY = 28, PW = W - PX - 6, PB = H - 6; fillRR(PX, PY, PW, PB - PY, 10, C.pan);
+    const GX = PX + 31, GW = PX + PW - GX, CW = GW/5, GY = 70, [h0, h1] = E0(), PH = (PB - 4 - GY)/(h1 - h0), ty = m => GY + (m/60 - h0)*PH, mon = monOf(t);
+    ft("GMT+09", GX - 4, 64, 4.4, C.sub, "right", "sans", "400");
+    for (let d = 1; d <= 5; d++){ const x = GX + (d - 1)*CW, dt = new Date(mon), on = d === t.day; dt.setDate(mon.getDate() + d - 1); const cx = x + CW/2;
+      ft(DAYS[d], cx, 34.5, 5.4, on ? C.blue : C.sub, "center", "sans", "500"); if (on){ g.fillStyle = C.blue; g.beginPath(); g.arc(cx, 46.5, 7.6, 0, Math.PI*2); g.fill(); } ft(String(dt.getDate()), cx, 47, 10.4, on ? C.on : C.ink, "center", "sans", "400");
+      rect(x, 56, .6, PB - 56, C.ln);
+      const e = ev.find(q => q.n === d - (t.day || 7)); if (e){ fillRR(x + 1.4, 57.6, CW - 4, 8.8, 2.4, "#039BE5"); ft(fitLine(e.t, CW - 10, 5.4, "sans", "500"), x + 5, 62.3, 5.4, "#FFFFFF", "left", "sans", "500"); } }   // 종일 일정 칸
+    for (let hh = h0; hh <= h1; hh++){ const y = GY + (hh - h0)*PH; if (y < PB - 3) rect(GX - 4, y, GW + 4, .6, C.ln); if (hh > h0 && hh < h1) ft(hourOf(hh), GX - 7, y + .4, 4.8, C.sub, "right", "sans", "400"); }
+    for (let d = 1; d <= 5; d++){ const x = GX + (d - 1)*CW; todayRows(d).forEach(r => { if (!r.r) return;
+      const y1 = ty(mm(r.a)), y2 = ty(mm(r.b)), h = Math.max(3.2, y2 - y1 - 1), ink = chip(x + 1.4, y1 + .6, CW - 4, h, colOf(r.r), t.wk ? d < t.day || d === t.day && st.m >= mm(r.b) : t.day % 6 === 0);
+      if (h > 8) ft(fitLine(nameOf(r), CW - 10, 6, "sans", "500"), x + 5, y1 + 5.6, 6, ink, "left", "sans", "500"); if (h > 14) ft(`${r.a}~${r.b}`, x + 5, y1 + 12, 5, ink, "left", "sans", "400"); }); }
+    hot(PX, PY, PW, PB - PY, { open:"edit" });
   }
   return { name:"캘린더 앱", layout:"none", custom:true, draw, port, who:"전 연령 · 무난, 일정 앱",
-    desc:"<b>맥에서 쓰는 노션 캘린더 같은 주간 보기</b>예요. 월~금 칸에 수업이 연한 색 블록(학년 색 · 우리 반 · 특별실 · 점심)으로 들어가고, 지난 칸은 흐려져요. 왼쪽엔 이달 작은 달력 · 내 캘린더 · 다가오는 일정, 오늘 날짜는 빨간 배지로 보여요." };
+    desc:"<b>인터넷 캘린더 같은 주간 보기</b>예요. 월~금 칸에 수업이 색이 꽉 찬 칸(학년 색 · 우리 반 · 특별실 · 점심)으로 들어가고, 지난 칸은 연해져요. 날짜 아래에는 이번 주 학교 일정, 왼쪽에는 만들기 단추 · 이달 작은 달력 · 내 캘린더 · 다가오는 일정이 있고, 오늘 날짜는 파란 동그라미예요." };
 })();
 const S35 = calApp(false);
 /* ===== END 35 ===== */
@@ -7244,7 +7226,7 @@ const TIPS = {
   32:"파일 탐색기 창. 오늘 일정이 파일처럼 줄지어 있고, 창 위를 고양이가 걸어 다녀요",
   33:"인터넷 새 탭 시작 화면. 초록 브라우저 · 밤거리 불빛 배경, 즐겨찾기 줄에 시간표, 검색창에 지금 상태",
   34:"맥 컴퓨터 바탕화면. 노을 진 다리 바탕 · 캘린더 · 날씨 · 이번 주 시간표 위젯 · 화면 폭만큼 긴 독",
-  35:"노션 캘린더 같은 주간 보기. 수업이 연한 색 블록으로, 오늘은 빨간 날짜 배지",
+  35:"인터넷 캘린더 같은 주간 보기. 수업이 꽉 찬 색 칸으로, 오늘은 파란 동그라미",
   36:"깔끔한 메모 앱 문서 한 장. 지금 · 할 일 · 오늘 표, 표지 아래를 달팽이가 천천히",
   37:"컴퓨터 · 휴대폰 잠금 화면. 큰 시계와 알림 카드, 산등성이를 내 캐릭터가 걸어요",
   38:"엑셀 같은 표. 이번 주 시간표 칸 · 수식 줄 =지금() · 요일별 차트, 생쥐가 종종종",
