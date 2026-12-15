@@ -7,6 +7,8 @@
 // 이 파일은 연구소 화면(app.js)과 에이전트 도구(tools/lab.mjs)가 함께 써요.
 
 export const TRAININGS = [
+  { key: 'devday', name: '교사 개발자의 날', when: '2026-12-15', host: '',
+    re: /교사\s*개발자의\s*날|ada3verse|AI\s*신호등/i },
   { key: 'aiedap', name: '2026 AIEDAP 마스터교원 신규연수', when: '2026-11-21', host: '아이에답',
     re: /AIEDAP|아이에답|마스터교원|신규연수|aiedap|4-ai-re-design|모듈\s*[1-6]\b|강의\s*[1-9]\s*(교안|·)/i },
   { key: 'keris', name: '2026 인공지능 활용 선도교사 연수 (KERIS) 사회과', when: '2026-10-01', host: 'KERIS',
