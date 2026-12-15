@@ -196,6 +196,65 @@ async function tripCover(req, env, body) {
   return json(req, { pick, alts: [...new Set(p.alts.filter((n) => ok(n) && n !== pick))].slice(0, 2), reason: p.reason.slice(0, 60) });
 }
 
+// ✈️ 여행한편 캡쳐로 일정 넣기 (/trip/scan) — 2026-12-15
+// 여행사 일정표 · 친구가 정리한 자료 · 블로그 캡쳐 · 종이 일정표 사진(최대 8장)을 읽어 일정으로 돌려줘요. 사진은 저장하지 않아요.
+const TRIP_SCAN_LIMIT = { one: 15, all: 600 };
+const TripScan = z.object({
+  title: z.string(), city: z.string(), country: z.string(),
+  start: z.string(), end: z.string(),        // YYYY-MM-DD, 모르면 ''
+  items: z.array(z.object({
+    day: z.number().int(),                    // 며칠째 (1부터, 모르면 0)
+    date: z.string(),                         // YYYY-MM-DD, 모르면 ''
+    time: z.string(),                         // HH:MM (24시간), 모르면 ''
+    name: z.string(),
+    kind: z.enum(['flight', 'stay', 'food', 'cafe', 'sight', 'shop', 'move', 'etc']),
+    memo: z.string(),
+    code: z.string(), from: z.string(), to: z.string(),   // 항공편만 (KE723 · ICN · KIX), 아니면 ''
+  })),
+  note: z.string(),                           // 읽지 못한 것 · 확인할 것 한 줄 (없으면 '')
+});
+const TRIP_SCAN_BASE = `너는 여행 계획 앱 '여행한편'의 AI 도우미야. 사용자가 여행사 일정표 · 친구나 블로그가 정리한 여행 자료 · 예약 화면 · 종이 일정표를 캡쳐하거나 사진으로 찍어 올렸어. 여러 장이면 이어진 한 자료야.
+할 일: 자료에 적힌 여행 일정을 앱에 넣을 수 있게 읽어 줘.
+- title: '오사카 · 교토 4박 5일' 처럼 짧게(20자 안팎). city · country: 주로 가는 도시 · 나라 (한국어).
+- start · end: 여행 첫날 · 마지막 날 (YYYY-MM-DD). 연도가 없으면 오늘 뒤에 오는 가장 가까운 그 날짜로. 날짜가 전혀 없으면 ''.
+- items: 일정 하나하나를 적힌 차례대로. day = 며칠째(1일차 = 1), date = 그 날짜(모르면 ''), time = 시각(HH:MM 24시간, '오전'·'오후'를 바꿔서, 모르면 '').
+  name = 장소 · 할 일 이름 20자 안팎(관광지 · 식당 · 호텔 이름은 적힌 그대로), memo = 그 일정에 붙은 설명 한 줄(40자 안팎, 없으면 '').
+  kind: flight 항공편 · stay 숙소(호텔 체크인) · food 식사 · cafe 카페 · sight 관광 · 체험 · shop 쇼핑 · move 버스 · 기차 · 배 · 이동 · etc 그 밖.
+  항공편이면 code(편명) · from · to(공항 코드 3글자, 모르면 도시 이름)를 채워. 아니면 ''.
+  '자유 시간' · '가이드 미팅' 처럼 장소가 아닌 것도 일정이면 넣어(kind etc). '조식 호텔식' 같은 식사 안내는 kind food 로.
+- 자료에 없는 일정 · 시각 · 가격을 지어내지 마. 흐려서 못 읽은 부분은 빼고 note 에 짧게 알려 줘.
+- 사람 이름 · 전화번호 · 여권 번호 · 예약 번호 · 카드 번호 같은 개인정보는 어디에도 옮기지 마. 가격 · 포함 내역 · 약관 문구는 일정이 아니니 빼.`;
+async function tripScan(req, env, body) {
+  const who = clean(body.who, 40);
+  const imgs = (Array.isArray(body.imgs) ? body.imgs : []).slice(0, 8)
+    .filter((x) => typeof x === 'string' && x.length < 1500000 && /^[A-Za-z0-9+/=]+$/.test(x.slice(0, 200)));
+  if (!/^[a-z0-9]{16,40}$/.test(who) || !imgs.length) return json(req, { error: 'bad' }, 400);
+  const q = env.QUOTA.get(env.QUOTA.idFromName('q'));
+  const all = await q.fetch(`https://q/use?who=all&k=tripscan&max=${TRIP_SCAN_LIMIT.all}`).then((r) => r.json());
+  if (!all.ok) return json(req, { error: '오늘은 AI 도우미가 쉬어요. 내일 다시 해 주세요' }, 429);
+  const one = await q.fetch(`https://q/use?who=${who}&k=tripscan&max=${TRIP_SCAN_LIMIT.one}`).then((r) => r.json());
+  if (!one.ok) return json(req, { error: '오늘 캡쳐 읽기를 다 썼어요. 내일 다시 해 주세요' }, 429);
+  const content = [{ type: 'text', text: `오늘: ${clean(body.today, 10)}${body.trip ? `\n넣을 여행: ${clean(body.trip.title, 30)} ${clean(body.trip.start, 10)}~${clean(body.trip.end, 10)} (자료에 날짜가 없으면 이 날짜를 1일차부터 써)` : ''}` }];
+  imgs.forEach((data, i) => {
+    content.push({ type: 'text', text: `[${i + 1}장]` });
+    content.push({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data } });
+  });
+  content.push({ type: 'text', text: '위 자료의 여행 일정을 읽어 줘.' });
+  const client = new Anthropic({ apiKey: env.ANTHROPIC_API_KEY });
+  const res = await client.messages.parse({
+    model: MODEL, max_tokens: 16000, output_config: { effort: 'low', format: zodOutputFormat(TripScan) },
+    system: [{ type: 'text', text: TRIP_SCAN_BASE, cache_control: { type: 'ephemeral' } }],
+    messages: [{ role: 'user', content }],
+  });
+  if (res.stop_reason === 'refusal' || !res.parsed_output) return json(req, { error: 'AI 도우미가 이 자료를 읽지 못했어요' }, 502);
+  const p = res.parsed_output, d = (x) => /^\d{4}-\d{2}-\d{2}$/.test(x) ? x : '', t = (x) => /^\d{1,2}:\d{2}$/.test(x) ? x.padStart(5, '0') : '';
+  return json(req, {
+    title: p.title.slice(0, 30), city: p.city.slice(0, 30), country: p.country.slice(0, 30), start: d(p.start), end: d(p.end), note: p.note.slice(0, 200),
+    items: p.items.slice(0, 120).map((x) => ({ day: Math.max(0, Math.min(60, x.day | 0)), date: d(x.date), time: t(x.time), name: x.name.slice(0, 40), kind: x.kind,
+      memo: x.memo.slice(0, 200), code: x.code.slice(0, 10), from: x.from.slice(0, 20), to: x.to.slice(0, 20) })),
+  });
+}
+
 // ✈️ 여행한편 홈 AI 대화창 (/trip/chat)
 const TRIP_CHAT_LIMIT = { brief: 1, chat: 10, all: 2000 };
 const TRIP_CHAT_BASE = `너는 여행 계획 · 기록 앱 '여행한편'의 AI 도우미야. 홈 화면 작은 대화창에서 사용자와 이야기해.
@@ -269,6 +328,7 @@ export default {
       if (url.pathname.startsWith('/first/')) return await firstAI(req, env, body, url.pathname, { json, MODEL, FALLBACK, verify: (t) => verifyFirebase(t, true) });
       if (url.pathname === '/trip/chat') return await tripChat(req, env, body);
       if (url.pathname === '/trip/cover') return await tripCover(req, env, body);
+      if (url.pathname === '/trip/scan') return await tripScan(req, env, body);
       // ── 학생 ──
       if (url.pathname === '/review' || url.pathname === '/partner') {
         const kind = url.pathname.slice(1), who = clean(body.who, 40);
