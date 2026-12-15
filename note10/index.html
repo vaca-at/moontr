@@ -391,7 +391,12 @@ const HOLIDAYS = {
   '2027-10-09':'한글날','2027-10-11':'대체휴일','2027-12-25':'성탄절','2027-12-27':'대체휴일'
 };
 
-let S = load('mn_settings', { provider: 'claude', apiKey: '', model: '', fbConfig: '', room: '', theme: 'peach', font: 'unz', big: 'off', className: '1학년 10반' });
+let S = load('mn_settings', { provider: 'server', aiv: 2, apiKey: '', model: '', fbConfig: '', room: '', theme: 'peach', font: 'unz', big: 'off', className: '1학년 10반' });
+// 2026-12-15 AI 는 moontr 서버의 Claude 가 기본이에요 (PC 마다 키를 넣지 않아요, 결제는 Claude 콘솔).
+// 예전에 이 PC 에서 고른 Gemini · 내 키는 그대로 남아 있어서, 설정에서 다시 고를 수 있어요
+if (S.aiv !== 2) { S.provider = 'server'; S.aiv = 2; try { localStorage.setItem('mn_settings', JSON.stringify(S)); } catch (e) {} }
+const AI_SRV = 'https://moontr-auth.bellachord.workers.dev/note10';
+const aiReady = () => S.provider === 'server' || !!S.apiKey;
 let D = load('mn_data', { students: [], events: [] });
 D.students = (D.students || []).map(normalize);
 sortStudents();
@@ -604,9 +609,18 @@ function aiErr(r, j) {
   const e = new Error(`🔋 AI 사용량이 다 찼어요${day ? ` (오늘 쓸 수 있는 ${lim ? lim[1] + '번' : '양'}을 다 썼어요${/free/i.test(msg) ? ' · 무료 키' : ''})` : ' (잠깐 사이에 너무 많이 불렀어요)'}. ${wait ? `약 ${wait} 뒤에 다시 돼요.` : '조금 뒤에 다시 해 주세요.'}${day ? ' 지금 바로 쓰려면 ⚙️ 설정에서 결제된 키나 다른 AI로 바꿔 주세요.' : ''}`);
   e.quota = true; if (m) e.retryMs = ((+m[1] || 0) * 3600 + (+m[2] || 0) * 60 + (+m[3] || 0)) * 1000 + 60000; return e;
 }
-async function callAI(system, user, maxTokens = 1800) {  if (!S.apiKey) { openSettings(); throw new Error('설정에서 AI 키를 먼저 넣어 주세요'); }
+async function callAI(system, user, maxTokens = 1800) {  if (!aiReady()) { openSettings(); throw new Error('설정에서 AI 키를 먼저 넣어 주세요'); }
   const text = typeof user === 'string' ? user : user.text;
   const imgs = typeof user === 'string' ? [] : (user.images || []);
+  // 🔒 moontr 서버의 Claude (기본): 관리자 구글 로그인 표만 보내고, 키는 서버에 있어요
+  if (S.provider === 'server') {
+    if (!fbUser) { openSettings(); throw new Error('🔑 AI 는 선생님 구글 계정으로 로그인해야 써요 (설정 › 클라우드 저장)'); }
+    const r = await fetch(AI_SRV, { method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ idToken: await fbUser.getIdToken(), system, text, images: imgs, maxTokens, model: /^claude-/.test(S.model || '') ? S.model : '' }) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error('🤖 ' + (j.error || 'AI 서버에 닿지 못했어요 (' + r.status + ')'));
+    return j.text || '';
+  }
   if (S.provider === 'claude') {
     const content = imgs.length ? [...imgs.map(m => ({ type: m.mime === 'application/pdf' ? 'document' : 'image', source: { type: 'base64', media_type: m.mime, data: m.data } })), { type: 'text', text }] : text;
     // 기본은 claude-opus-5-5 (설정에 다른 Claude 모델 이름을 적으면 그 모델). 생각하는 몫까지 max_tokens 에 들어가서 넉넉히 줘요
@@ -1093,11 +1107,11 @@ const BULK_KINDS = { card: { l: '🤖 AI 한눈에 분석', d: '상담 카드에
 const bulkPaint = () => { if (V.tab === 'class' && V.csub === 'bulk') render(); };
 async function bulkAI(all) {
   if (BULK.run) return;
-  if (!S.apiKey) { openSettings(); return toast('🤖 설정에서 AI 키를 먼저 넣어 주세요'); }
+  if (!aiReady()) { openSettings(); return toast('🤖 설정에서 AI 키를 먼저 넣어 주세요'); }
   // 모두 다시 만들 때도 선생님이 고친 한눈에 분석은 건드리지 않아요
   const K = BULK_KINDS[BULK.kind], list = classStudents().filter(s => all ? !(BULK.kind === 'card' && s.aiCard?.edited) : !K.has(s));
   if (!list.length) return toast('모두 만들어 두었어요. 다시 만들려면 🔄 모두 다시 만들기를 눌러 주세요');
-  if (!confirm(`${list.length}명의 ${K.l.replace('🤖 ', '')}을(를) 만들까요?\nAI를 ${list.length}번 불러요 (몇 분 걸려요). 창을 닫지 말아 주세요.${S.provider !== 'claude' ? '\n\n※ Gemini 무료 키는 하루 20번쯤에서 막혀요. 막히면 거기서 멈추고, 다음 날 \'아직 없는 친구만\'으로 이어서 하면 돼요.' : ''}`)) return;
+  if (!confirm(`${list.length}명의 ${K.l.replace('🤖 ', '')}을(를) 만들까요?\nAI를 ${list.length}번 불러요 (몇 분 걸려요). 창을 닫지 말아 주세요.${S.provider === 'gemini' ? '\n\n※ Gemini 무료 키는 하루 20번쯤에서 막혀요. 막히면 거기서 멈추고, 다음 날 \'아직 없는 친구만\'으로 이어서 하면 돼요.' : ''}`)) return;
   Object.assign(BULK, { run: true, done: 0, total: list.length, fail: [], stop: false, cur: [], err: '' }); bulkPaint();
   const q = [...list];
   const worker = async () => {
@@ -4534,7 +4548,7 @@ function weekRecords(ws) {
 async function weeklyRun(btn) {
   const W = weekRecords(V.week || monday(today())), seen = W.by.filter(x => x.items.length);
   if (!seen.length) return toast('🗞 이 주에는 일화 · 상담 · 활동 · 공통 행사 기록이 없어요. 기록을 남기거나, 오른쪽 위에서 다른 주를 골라 주세요');
-  if (!S.apiKey) { openSettings(); return toast('🤖 주간 총평은 AI가 써요. 설정에서 AI 키를 먼저 넣어 주세요'); }
+  if (!aiReady()) { openSettings(); return toast('🤖 주간 총평은 AI가 써요. 설정에서 AI 키를 먼저 넣어 주세요'); }
   const codes = {}; seen.forEach((x, i) => codes[code(i)] = x.st.id);
   const txt = seen.map((x, i) => x.items.map(([d, k, t]) => `[${code(i)}] ${d} (${k}) ${t}`).join('\n')).join('\n');
   await withBusy(btn, async () => {
@@ -6169,7 +6183,7 @@ function openPrivacy() {
     · 교사가 맡은 동아리 부원의 별칭과 활동 기록(이름 · 학번 없음)<br>
     · 교사가 올린 우리반 사진(학생 얼굴이 나올 수 있음)과 한 줄 설명 · 날짜 — 운영 교사 계정으로 로그인했을 때만 보이며, AI로 보내지 않습니다`)}
   ${pol('2. 보관 위치와 접근', '· 기록은 Google Firebase(Firestore) 클라우드에 저장되며, 운영 교사 구글 계정으로 로그인했을 때만 읽고 쓸 수 있도록 보안 규칙이 걸려 있습니다.<br>· AI 키와 화면 설정(테마 · 글꼴 · 정렬)은 이용자 기기의 브라우저에만 저장되고 클라우드로 올라가지 않습니다.<br>· 로그아웃하면 기기에 남아 있던 기록 사본도 지웁니다.')}
-  ${pol('3. 외부로 보내는 정보 (AI 기능)', '· 교사가 AI 단추를 누를 때에만, 교사가 고른 AI 서비스(Google Gemini 또는 Anthropic Claude)로 <b>기록 내용과 희망 진로 · 등급</b>을 보냅니다. 이름 · 학번 · 반 번호 · 동물 별칭은 보내지 않습니다.<br>· 글을 저장하기 전에 학번 · 전화번호 · 이메일처럼 보이는 내용이 있으면 알려 줍니다.<br>· 무료 Gemini 키를 쓰면 보낸 내용이 Google의 서비스 개선에 쓰일 수 있습니다. 걱정되면 유료 키를 쓰거나 AI 기능을 쓰지 않을 수 있습니다.<br>· 다른 달력에서 일정을 가져올 때는 교사 계정으로 그 일정을 읽기만 하고, 그쪽으로 학생 정보를 보내지 않습니다.')}
+  ${pol('3. 외부로 보내는 정보 (AI 기능)', '· 교사가 AI 단추를 누를 때에만, 교사가 고른 AI 서비스(Anthropic Claude — 기본은 moontr 서버를 거쳐서, 또는 Google Gemini)로 <b>기록 내용과 희망 진로 · 등급</b>을 보냅니다. 이름 · 학번 · 반 번호 · 동물 별칭은 보내지 않습니다.<br>· 글을 저장하기 전에 학번 · 전화번호 · 이메일처럼 보이는 내용이 있으면 알려 줍니다.<br>· 무료 Gemini 키를 쓰면 보낸 내용이 Google의 서비스 개선에 쓰일 수 있습니다. 걱정되면 유료 키를 쓰거나 AI 기능을 쓰지 않을 수 있습니다.<br>· 다른 달력에서 일정을 가져올 때는 교사 계정으로 그 일정을 읽기만 하고, 그쪽으로 학생 정보를 보내지 않습니다.')}
   ${pol('4. 보관 기간과 삭제', '· 교사가 지울 때까지 보관합니다. 학년도가 끝나 생기부 마감이 끝나면 지우기를 권합니다.<br>· 개인 상담 기록 ✏️ → 이 친구 기록 모두 지우기, 🛠 관리 → 성적 파일 · 생기부 자료의 🗑 지우기로 언제든 지울 수 있습니다.')}
   ${pol('5. 안전 조치', '· 보안 규칙으로 운영 교사 계정 외 접근 차단 · 개인정보처럼 보이는 글 저장 전 확인 · 실명 대신 별칭 사용 · 공용 기기 로그아웃 시 사본 삭제')}
   ${pol('6. 문의', '이 앱을 운영하는 담임교사에게 문의해 주세요.')}
@@ -6182,8 +6196,8 @@ function openSettings() {
   <section><h4>🔒 개인정보 약속</h4><div class="mini">· 학생은 동물 친구(별칭+번호)로만 구분해요. 이름·연락처는 어디에도 저장하지 않아요.<br>· 성적 파일 · 출결은 학번(번호)과 칸만 선생님 계정 클라우드에 저장하고, 이 기기에는 남기지 않아요.<br>· 글에 학번처럼 보이는 숫자, 전화번호, 이메일이 있으면 저장 전에 알려 줘요.<br>· AI에는 동물 별칭도 보내지 않고, 적은 내용만 보내요.<br>· AI 키는 이 기기 브라우저에만 저장되고 클라우드에는 올라가지 않아요.</div></section>
   <section><h4>🏫 반 이름</h4><input type="text" id="stClass" value="${esc(S.className)}"></section>
   <section><h4>🤖 AI 연결 (AI 단추에만 필요해요)</h4>
-    <p class="mini" style="margin:0 0 8px">💜 <b>생기부 작업(종합 보고서 · 칸별 버전)은 Claude 를 권해요.</b> 긴 자료를 한 번에 읽어요. Claude 키는 유료(충전식)로 console.anthropic.com 에서 만들어요. 💚 Gemini 무료 키(aistudio.google.com/apikey)도 돼요. 키가 없어도 AI 단추 말고 다른 기능은 다 써요.</p>
-    <div class="row" style="margin-bottom:8px"><label><input type="radio" name="prov" value="claude" ${S.provider === 'claude' ? 'checked' : ''}> Claude</label><label><input type="radio" name="prov" value="gemini" ${S.provider === 'gemini' ? 'checked' : ''}> Gemini</label></div>
+    <p class="mini" style="margin:0 0 8px">🔒 <b>moontr 서버 Claude</b> 를 고르면 PC 마다 키를 넣지 않아도 돼요. 선생님 구글 계정으로 로그인만 되어 있으면 서버에 있는 Claude 키로 불러요 (아래 키 칸은 비워 둬요).<br>💜 <b>생기부 작업(종합 보고서 · 칸별 버전)은 Claude 를 권해요.</b> 긴 자료를 한 번에 읽어요. Claude 키는 유료(충전식)로 console.anthropic.com 에서 만들어요. 💚 Gemini 무료 키(aistudio.google.com/apikey)도 돼요. 키가 없어도 AI 단추 말고 다른 기능은 다 써요.</p>
+    <div class="row" style="margin-bottom:8px"><label><input type="radio" name="prov" value="server" ${S.provider === 'server' ? 'checked' : ''}> 🔒 moontr 서버 Claude (키 없이 · 추천)</label><label><input type="radio" name="prov" value="claude" ${S.provider === 'claude' ? 'checked' : ''}> Claude (내 키)</label><label><input type="radio" name="prov" value="gemini" ${S.provider === 'gemini' ? 'checked' : ''}> Gemini</label></div>
     <input type="password" id="stKey" value="${esc(S.apiKey)}" placeholder="API 키 (sk-ant-… 또는 AIza…)">
     <input type="text" id="stModel" list="stModels" value="${esc(S.model)}" placeholder="모델 이름 (비우면 기본: Claude는 claude-opus-5-5, Gemini는 gemini-3.8-flash)" style="margin-top:6px">
     <datalist id="stModels"><option value="claude-opus-5-5">가장 꼼꼼 (기본)</option><option value="claude-sonnet-5-5">빠르고 값이 반</option><option value="claude-haiku-5-5">가장 싸고 빠름</option><option value="gemini-3.8-flash">Gemini 무료</option></datalist>

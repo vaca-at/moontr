@@ -1,5 +1,6 @@
 import { maum, tstat, Quota } from "./maum.js";   // 🌿 마음한편 AI 한편이 (POST /maum)
 import { ai2027 } from "./ai2027.js";      // 📝 2027ai 연수 AI 총평 · 워드 클라우드 핵심 낱말 (POST /ai2027, 로그인 없음 · IP 마다 하루 횟수)
+import { note10 } from "./note10.js";      // 📒 우리반 생기부노트 AI (POST /note10, 관리자 구글 로그인 · moon-15f88)
 export { Quota };
 /* 🔑 moontr 로그인 다리 (moon-d528d · 먼저 플래너 · 교무실 타이쿤 아이폰 앱의 카카오 로그인)
    왜 필요해요? 아이폰 앱에서 카카오(OpenID Connect) 로그인은 휴대폰 안 파이어베이스에서만 끝나고,
@@ -60,9 +61,11 @@ export default {
   async fetch(req, env) {
     if (req.method === "OPTIONS") return new Response(null, { headers: cors(req) });
     const url = new URL(req.url);
-    if (req.method !== "POST" || !["/kakao", "/merge", "/maum", "/maum/stats", "/maum/tstat", "/ai2027"].includes(url.pathname)) return json(req, { error: "없는 주소예요" }, 404);
+    if (req.method !== "POST" || !["/kakao", "/merge", "/maum", "/maum/stats", "/maum/tstat", "/ai2027", "/note10"].includes(url.pathname)) return json(req, { error: "없는 주소예요" }, 404);
     // 📝 2027ai 연수 AI 총평: 닉네임만 쓰는 연수라 로그인 표 없이, ai2027.js 가 IP 마다 하루 횟수로 막아요
     if (url.pathname === "/ai2027") return ai2027(req, env, json);
+    // 📒 우리반 생기부노트: 선생님 PC 마다 키를 넣지 않게 이 서버 키로 Claude (note10.js 가 로그인 표 · 관리자 확인)
+    if (url.pathname === "/note10") return note10(req, env, json);
     // 📊 마음한편 검사 숫자 (2026-12-10): 시작 · 끝 · 그만둔 문항 번호만 세요. 로그인 없이 (손님도 세요), 누구인지 · 답은 받지 않아요
     if (url.pathname === "/maum/tstat") return tstat(req, env, json);
     /* 📊 POST /maum/stats { idToken } — 마음한편 관리자 숫자 (moontr.site/maum/#admin). 관리자 구글 계정만.
