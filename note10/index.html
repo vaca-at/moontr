@@ -2797,16 +2797,23 @@ async function readsFiles(files) {
       else if (ext === 'docx') text = xmlText(await zipEntry(f, 'word/document.xml'), 'w:p');
       else if (ext === 'hwpx') { const parts = []; for (let k = 0; k < 30; k++) { const x = await zipEntry(f, `Contents/section${k}.xml`).catch(() => null); if (!x) break; parts.push(xmlText(x, 'hp:p')); } text = parts.join('\n'); }
       else if (ext === 'pdf' || f.type.startsWith('image/')) {
+        if (ext === 'pdf') text = await pdfText(f).catch(() => '');   // 글자가 든 PDF 는 이 기기에서 바로 꺼내요 (AI 안 씀)
+        if (text.replace(/\s/g, '').length < 150) {   // 스캔 PDF · 사진만 AI 가 옮겨 적어요
+        text = '';
         const doc = ext === 'pdf' ? { mime: 'application/pdf', data: await fileB64(f) } : await imgToB64(f, 2200, 0.9);
         meta = parseJSONObj(await callAI('너는 학생이 낸 자료(독후감 · 탐구 보고서 · 활동 기록, 손글씨 사진 · 스캔 · PDF)를 그대로 옮겨 적는 도우미다. 고치거나 줄이지 않고 보이는 글을 그대로 옮긴다. 반드시 JSON 객체만 출력한다.',
           { text: '이 자료의 글을 그대로 옮겨 적어 줘. 책이면 제목 · 지은이, 보고서면 주제를 title 에.\n출력: {"title":"책 제목 · 보고서 주제 또는 빈칸","author":"지은이 또는 빈칸","text":"글 전체 (문단은 줄바꿈)"}\n- 학생 이름 · 학번은 빼고 옮겨.\n- 글이 거의 없는 활동 사진이면 text 에 사진 속 활동을 한두 문장으로 (사람 이름 · 얼굴 생김새는 쓰지 않아).', images: [doc] }, 6000));
         text = meta?.text || '';
+        }
       } else { toast(`📄 ${f.name}: 이 파일은 열 수 없어요 (hwp · hwpx · docx · xlsx · pdf · txt · 사진)`); continue; }
       text = scrub(text).replace(/\r/g, '').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
       if (!text) { toast(`📄 ${f.name}: 글을 찾지 못했어요`); continue; }
       const fname = scrub(f.name).replace(/^[\s_\-]+/, ''), guess = fname.replace(/\.[^.]+$/, '').replace(/(?<!\d)20\d{6}(?!\d)/g, '').replace(/[_\-]+/g, ' ').replace(/\s+/g, ' ').trim();
       const fd = (f.name.match(/(?<!\d)(20\d{2})[-.]?(\d{2})[-.]?(\d{2})(?!\d)/) || []).slice(1).join('-');   // 파일 이름에 20261029 같은 날짜가 있으면 그 날
-      (st.reads ||= []).push({ id: uid(), date: /^20\d{2}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(fd) ? fd : today(), kind: readKind(f.name, text), title: meta?.title || (text.match(/『([^』]{1,40})』/) || [])[1] || guess, author: meta?.author || '', text: text.slice(0, READ_MAX), file: fname, at: Date.now() });
+      // 파일 이름 '13번 독후감 - 리바이어던 (토마스 홉스 저)' → 제목 '리바이어던' · 지은이 '토마스 홉스'
+      const fau = [...guess.matchAll(/\(([^()]{1,20}?)\s*(?:저|지음)\)/g)].map(m => m[1].trim()).join(', ');
+      const ftitle = guess.replace(/^\d+\s*번\s*/, '').replace(/^(독후감|서평)\s*/, '').replace(/\s*\([^()]{1,20}?\s*(?:저|지음)\)/g, '').replace(/\s+,/g, ',').trim() || guess;
+      (st.reads ||= []).push({ id: uid(), date: /^20\d{2}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(fd) ? fd : today(), kind: readKind(f.name, text), title: meta?.title || (fau ? ftitle : (text.match(/『([^』]{1,40})』/) || [])[1] || ftitle), author: meta?.author || fau, text: text.slice(0, READ_MAX), file: fname, at: Date.now() });
       ok++;
     } catch (e) { toast(`📄 ${f.name}: ${e.message}`); }
   }
@@ -2960,6 +2967,25 @@ function tsvRows(text) {
   }
   if (cell || row.length) { row.push(cell); rows.push(row); }
   return rows.filter(r => r.some(c => String(c).trim()));
+}
+// PDF → 글 (pdf.js, 이 기기에서). 스캔 PDF 는 글이 거의 안 나와요 → 부르는 쪽에서 AI 로 넘겨요
+async function pdfText(f) {
+  if (!window.pdfjsLib) {
+    await loadScript('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js');
+    pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+  }
+  const doc = await pdfjsLib.getDocument({ data: new Uint8Array(await f.arrayBuffer()) }).promise, out = [];
+  for (let i = 1; i <= Math.min(doc.numPages, 40); i++) {
+    const c = await (await doc.getPage(i)).getTextContent(); let line = '', y0 = null;
+    for (const it of c.items) {
+      const y = it.transform[5];
+      if (y0 !== null && Math.abs(y - y0) > 2) { out.push(line); line = ''; }
+      line += it.str; y0 = y;
+      if (it.hasEOL) { out.push(line); line = ''; y0 = null; }
+    }
+    out.push(line, '');
+  }
+  return out.join('\n');
 }
 async function fileRows(f) {
   if (!window.XLSX) await loadScript('https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js');
