@@ -262,6 +262,40 @@ async function tripScan(req, env, body) {
   });
 }
 
+// 🎒 여행한편 준비물 추천 (/trip/pack) — 2026-12-15
+// 여행 이름 · 도시 · 날짜 · 일정 이름(종류)만 받아 챙길 것 10~15개를 추천해요. 사진 · 메모 · 개인정보는 받지 않아요
+const TRIP_PACK_LIMIT = { one: 5, all: 1000 };
+const TripPack = z.object({
+  items: z.array(z.object({ text: z.string(), why: z.string(), group: z.enum(['서류', '옷', '물건', '할 일']) })),
+});
+const TRIP_PACK_BASE = `너는 여행 앱 '여행한편'의 AI 도우미야. 여행 요약을 보고 '가기 전에 챙길 것'을 추천해.
+- 10~15개. text = 체크 목록에 들어갈 짧은 말(12자 안팎, 예: '방한 장갑', '렌터카 면허증', '우도 배 시간 확인'), why = 왜 필요한지 한 줄(25자 안팎, 이 여행의 날짜 · 장소 · 일정에서 근거를 들어).
+- 그 계절 · 그 지역 날씨, 일정 종류(렌터카 · 등산 · 배 · 해외 항공편 · 아이 동반 등)에 맞춘 것 위주로. 누구나 아는 것(속옷 · 칫솔)은 한두 개만.
+- 해외면 여권 · 환전 · 유심/eSIM · 콘센트 모양, 국내 항공이면 신분증. 렌터카면 운전면허증(해외면 국제운전면허증).
+- 이미 챙길 것 목록에 있는 것은 빼. 최신 규정 · 가격 · 날씨 수치를 지어내지 마.
+- group: 서류 · 옷 · 물건 · 할 일(예약 확인 · 환전처럼 미리 할 일) 중 하나.`;
+async function tripPack(req, env, body) {
+  const who = clean(body.who, 40);
+  if (!/^[a-z0-9]{16,40}$/.test(who)) return json(req, { error: 'bad' }, 400);
+  const t = body.trip && typeof body.trip === 'object' ? body.trip : {};
+  const q = env.QUOTA.get(env.QUOTA.idFromName('q'));
+  const all = await q.fetch(`https://q/use?who=all&k=trippack&max=${TRIP_PACK_LIMIT.all}`).then((r) => r.json());
+  if (!all.ok) return json(req, { error: '오늘은 AI 도우미가 쉬어요. 내일 다시 해 주세요' }, 429);
+  const one = await q.fetch(`https://q/use?who=${who}&k=trippack&max=${TRIP_PACK_LIMIT.one}`).then((r) => r.json());
+  if (!one.ok) return json(req, { error: '오늘 준비물 추천을 다 썼어요. 내일 다시 해 주세요' }, 429);
+  const spots = (Array.isArray(t.spots) ? t.spots : []).slice(0, 60).map((x) => `- ${clean(x, 50)}`).join('\n');
+  const have = (Array.isArray(body.have) ? body.have : []).slice(0, 40).map((x) => clean(x, 30)).join(', ');
+  const text = `오늘: ${clean(body.today, 10)}\n여행: ${clean(t.title, 30)} (${clean(t.city, 30)} ${clean(t.country, 30)}) ${clean(t.start, 10)}~${clean(t.end, 10)}\n일정:\n${spots || '(아직 없음)'}\n이미 챙길 것 목록: ${have || '(없음)'}`;
+  const client = new Anthropic({ apiKey: env.ANTHROPIC_API_KEY });
+  const res = await client.messages.parse({
+    model: MODEL, max_tokens: 4000, output_config: { effort: 'low', format: zodOutputFormat(TripPack) },
+    system: [{ type: 'text', text: TRIP_PACK_BASE, cache_control: { type: 'ephemeral' } }],
+    messages: [{ role: 'user', content: text }],
+  });
+  if (res.stop_reason === 'refusal' || !res.parsed_output) return json(req, { error: 'AI 도우미가 답하지 못했어요' }, 502);
+  return json(req, { items: res.parsed_output.items.slice(0, 20).map((x) => ({ text: x.text.slice(0, 30), why: x.why.slice(0, 60), group: x.group })) });
+}
+
 // ✈️ 여행한편 홈 AI 대화창 (/trip/chat)
 const TRIP_CHAT_LIMIT = { brief: 1, chat: 10, all: 2000 };
 const TRIP_CHAT_BASE = `너는 여행 계획 · 기록 앱 '여행한편'의 AI 도우미야. 홈 화면 작은 대화창에서 사용자와 이야기해.
@@ -336,6 +370,7 @@ export default {
       if (url.pathname === '/trip/chat') return await tripChat(req, env, body);
       if (url.pathname === '/trip/cover') return await tripCover(req, env, body);
       if (url.pathname === '/trip/scan') return await tripScan(req, env, body);
+      if (url.pathname === '/trip/pack') return await tripPack(req, env, body);
       // ── 학생 ──
       if (url.pathname === '/review' || url.pathname === '/partner') {
         const kind = url.pathname.slice(1), who = clean(body.who, 40);
