@@ -1,0 +1,89 @@
+/* ============================================================
+   🧩 다른 앱 구경하기 메뉴 (앱 사용 설명서들이 같이 씁니다, 2026-12-16)
+   쓰는 법: 설명서 </body> 위에 한 줄
+     <script src="/apps-menu.js" data-app="trip" defer></script>     (다른 주소면 https://moontr.site/apps-menu.js)
+     - data-app = 지금 보는 앱 (아래 APPS 의 k). 메뉴에서 '지금 보는 앱' 으로 표시해요
+     - data-dark="1" = 어두운 설명서 (교무실 타이쿤)
+   - 설명서 위쪽 띠(header.top)가 있으면 그 오른쪽 끝에, 없으면 화면 오른쪽 위에 떠요
+   - 타이쿤 · 먼저 플래너 앱 안에서 설명서를 열면 안 보여요 (웹으로 볼 때만)
+   - 새 앱을 내면 APPS 에 한 줄만 더하면 모든 설명서 메뉴에 나와요. 스토어에 나온 앱만 넣어요
+   ============================================================ */
+(function () {
+  var M = 'https://moontr.site';
+  var APPS = [
+    { k:'iinote', n:'아이아이노트', t:'온 가족이 함께 쓰는 일기장', u:'https://iinote.co.kr/guide.html', i:'/admin/iinote-app-icon.png', d:'2026-11-08' },
+    { k:'tycoon', n:'교무실 타이쿤', t:'게임처럼 보는 선생님 시간표', u:'/tycoon/guide/', i:'/admin/app-tycoon.jpg', d:'2026-11-15' },
+    { k:'first', n:'먼저 플래너', t:'약한 과목부터 작게 하는 공부', u:'/first/guide/', i:'/first/icon-180.png', d:'2026-11-15' },
+    { k:'maum', n:'마음한편', t:'하루의 마음을 한 편의 문장으로', u:'/maum/guide/', i:'/admin/app-maum.jpg', d:'2026-11-24' },
+    { k:'dice', n:'똑똑한판', t:'똑봇과 하는 두뇌 놀이 20가지', u:'/dice/guide/', i:'/admin/app-dice.jpg', d:'2026-12-07' },
+    { k:'guk', n:'1일1국', t:'냉장고 재료로 고르는 오늘의 국', u:'/guk/guide/', i:'/guk/icon-180.png', d:'2026-12-07' },
+    { k:'trip', n:'여행한편', t:'사진첩에서 찾는 여행 일기', u:'/trip/guide/', i:'/trip/icon-180.png', d:'2026-12-12' },
+    { k:'cat', n:'고양이의 하루', t:'고양이가 반겨 주는 할 일 달력', u:'/cat/guide.html', i:'/cat/icon-180.png', d:'2026-12-14' }
+  ];
+  var me = document.currentScript || {}, ds = me.dataset || {}, now = ds.app || '';
+  if (document.getElementById('appsMenu') || self !== top) return;   // 앱 안 창(iframe)으로 열린 설명서에서는 스토어 단추처럼 숨겨요
+  var abs = function (p) { return /^http/.test(p) ? p : M + p; };
+  var isNew = function (d) { return (Date.now() - new Date(d + 'T00:00:00+09:00')) / 864e5 < 14; };   // 나온 지 2주 동안 '새 앱'
+
+  var css = document.createElement('style');
+  css.textContent = [
+    '#appsMenu{--am-bg:#fff;--am-ink:#1E2430;--am-sub:#68707E;--am-hov:#F3F5F8;--am-line:rgba(30,36,48,.1);--am-new:#E4572E;position:relative;flex:none;font-family:-apple-system,"Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic",sans-serif;letter-spacing:-.01em;word-break:keep-all}',
+    '#appsMenu.dark{--am-bg:#1B1B33;--am-ink:#F2F2FA;--am-sub:#A9A9C4;--am-hov:#292949;--am-line:rgba(255,255,255,.14);--am-new:#FF8A5C}',
+    '#appsMenu.float{position:fixed;z-index:60;top:calc(env(safe-area-inset-top,0px) + 12px);right:calc(env(safe-area-inset-right,0px) + 14px)}',
+    '#appsMenu *{box-sizing:border-box}',
+    '#appsMenu .am-b{display:flex;align-items:center;gap:8px;height:42px;padding:0 14px 0 8px;border:1px solid var(--am-line);border-radius:21px;background:var(--am-bg);color:var(--am-ink);font-family:inherit;font-size:14.5px;font-weight:700;line-height:1;cursor:pointer;white-space:nowrap;box-shadow:0 2px 8px rgba(20,28,45,.08);transition:box-shadow .2s}',
+    '#appsMenu .am-b:hover,#appsMenu .am-b[aria-expanded=true]{box-shadow:0 4px 16px rgba(20,28,45,.18)}',
+    '#appsMenu .am-b:focus-visible,#appsMenu a:focus-visible,#appsMenu .am-x:focus-visible{outline:3px solid #4C8DFF;outline-offset:2px}',
+    '#appsMenu .am-s{display:flex}#appsMenu .am-s img{width:26px;height:26px;border-radius:7px;border:2px solid var(--am-bg);margin-left:-9px;display:block}#appsMenu .am-s img:first-child{margin-left:0}',
+    '#appsMenu .am-m{display:none;width:20px;height:20px}',
+    '#appsMenu .am-v{width:10px;height:10px;transition:transform .2s}#appsMenu .am-b[aria-expanded=true] .am-v{transform:rotate(180deg)}',
+    '#appsMenu .am-p{position:absolute;right:0;top:calc(100% + 10px);width:560px;max-width:calc(100vw - 32px);max-height:calc(100vh - 90px);overflow:auto;background:var(--am-bg);color:var(--am-ink);border:1px solid var(--am-line);border-radius:22px;padding:20px 14px 14px;box-shadow:0 22px 60px rgba(20,28,45,.26);transform-origin:calc(100% - 60px) 0;animation:amIn .2s cubic-bezier(.2,.9,.3,1.1)}',
+    '#appsMenu .am-p[hidden]{display:none}',
+    '@keyframes amIn{from{opacity:0;transform:translateY(-8px) scale(.97)}}',
+    '#appsMenu .am-h{display:flex;align-items:center;margin:0 8px 12px;font-size:18px;font-weight:800;line-height:1.3}',
+    '#appsMenu .am-x{display:none;margin-left:auto;width:36px;height:36px;border:0;border-radius:50%;background:var(--am-hov);color:var(--am-ink);font:400 18px/1 sans-serif;cursor:pointer}',
+    '#appsMenu .am-g{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin:0;padding:0;list-style:none}',
+    '#appsMenu .am-g li{margin:0;min-width:0}',
+    '#appsMenu .am-g a{display:flex;align-items:center;gap:13px;padding:10px;border-radius:16px;color:inherit;text-decoration:none;transition:background .15s}',
+    '#appsMenu .am-g a:hover,#appsMenu .am-g a[aria-current]{background:var(--am-hov)}',
+    '#appsMenu .am-g img{width:54px;height:54px;border-radius:13px;flex:none;display:block;box-shadow:0 3px 9px rgba(20,28,45,.16);transition:transform .2s}',
+    '#appsMenu .am-g a:hover img{transform:scale(1.06) rotate(-2deg)}',
+    '#appsMenu .am-t{min-width:0;display:block}',
+    '#appsMenu .am-n{display:flex;align-items:center;gap:6px;font-size:16px;font-weight:800;line-height:1.35}',
+    '#appsMenu .am-d{display:block;margin-top:2px;font-size:13px;font-weight:400;line-height:1.4;color:var(--am-sub)}',
+    '#appsMenu .am-new{font-size:11.5px;font-weight:800;color:var(--am-new)}',
+    '@media (max-width:600px){',
+    '#appsMenu .am-b{width:38px;height:38px;padding:0;justify-content:center}#appsMenu .am-w,#appsMenu .am-v,#appsMenu .am-s{display:none}#appsMenu .am-m{display:block}header.top{gap:7px!important}',
+    '#appsMenu .am-p{position:fixed;left:0;right:0;top:auto;bottom:0;width:auto;max-width:none;max-height:82vh;border-radius:24px 24px 0 0;padding:20px 12px calc(env(safe-area-inset-bottom,0px) + 16px);box-shadow:0 0 0 100vmax rgba(10,14,24,.45);animation-name:amUp}',
+    '@keyframes amUp{from{transform:translateY(40px);opacity:0}}',
+    '#appsMenu .am-x{display:block}#appsMenu .am-g{grid-template-columns:1fr;gap:0}#appsMenu .am-g img{width:48px;height:48px}',
+    '}',
+    '@media (prefers-reduced-motion:reduce){#appsMenu *{animation:none!important;transition:none!important}}'
+  ].join('\n');
+  document.head.appendChild(css);
+
+  var box = document.createElement('div'); box.id = 'appsMenu'; if (ds.dark) box.className = 'dark';
+  var rest = APPS.filter(function (a) { return a.k !== now; }), face = rest.slice(-3).reverse();   // 단추 그림 = 요즘 나온 앱 셋
+  box.innerHTML = '<button type="button" class="am-b" aria-expanded="false" aria-controls="amP" aria-label="다른 앱 구경하기"><span class="am-s">'
+    + face.map(function (a) { return '<img src="' + abs(a.i) + '" alt="">'; }).join('') + '</span><span class="am-w">다른 앱 구경</span>'
+    + '<svg class="am-m" viewBox="0 0 20 20" aria-hidden="true"><rect x="1" y="1" width="8" height="8" rx="2.6" fill="#F0805A"/><rect x="11" y="1" width="8" height="8" rx="2.6" fill="#22A37F"/><rect x="1" y="11" width="8" height="8" rx="2.6" fill="#4C8DFF"/><rect x="11" y="11" width="8" height="8" rx="2.6" fill="#FF7FA8"/></svg>'
+    + '<svg class="am-v" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.5 3.2 5 6.8l3.5-3.6"/></svg></button>'
+    + '<div class="am-p" id="amP" hidden><div class="am-h">함께 둘러볼 앱<button type="button" class="am-x" aria-label="닫기">✕</button></div><ul class="am-g">'
+    + APPS.slice().reverse().map(function (a) {
+        var cur = a.k === now;
+        return '<li><a href="' + abs(a.u) + '"' + (cur ? ' aria-current="page"' : '') + '><img src="' + abs(a.i) + '" alt="" loading="lazy"><span class="am-t"><span class="am-n">' + a.n + (isNew(a.d) && !cur ? '<span class="am-new">새 앱</span>' : '') + '</span><span class="am-d">' + (cur ? '지금 보는 앱이에요' : a.t) + '</span></span></a></li>';
+      }).join('') + '</ul></div>';
+  var btn = box.querySelector('.am-b'), pan = box.querySelector('.am-p'), top = document.querySelector('header.top');
+  function open(on) {
+    pan.hidden = !on; btn.setAttribute('aria-expanded', String(on));
+    // 위쪽 띠에 흐림 효과가 있으면 아래에서 올라오는 창이 띠 안에 갇혀서, 휴대폰에서는 잠깐 꺼 둬요
+    if (top && innerWidth <= 600) { top.style.backdropFilter = top.style.webkitBackdropFilter = on ? 'none' : ''; }
+    if (top) top.style.zIndex = on ? '2147483001' : '';
+  }
+  btn.addEventListener('click', function () { open(pan.hidden); });
+  box.querySelector('.am-x').addEventListener('click', function () { open(false); btn.focus(); });
+  // 바깥(휴대폰에서는 어두운 곳)을 누르거나 Esc 를 누르면 닫혀요
+  document.addEventListener('click', function (e) { if (!pan.hidden && !box.contains(e.target)) open(false); });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !pan.hidden) { open(false); btn.focus(); } });
+  if (top) top.appendChild(box); else { box.classList.add('float'); document.body.appendChild(box); }
+})();

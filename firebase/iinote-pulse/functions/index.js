@@ -245,5 +245,9 @@ exports.iinoteStats = onRequest({ region: "asia-northeast3", cors: ["https://moo
   const store = {}, use = {};
   (await db.collection("ops_store").where(admin.firestore.FieldPath.documentId(), ">=", from).get()).forEach(d => { if (d.id !== "_last") store[d.id] = d.data(); });
   (await db.collection("ops_use").where(admin.firestore.FieldPath.documentId(), ">=", from).get()).forEach(d => { use[d.id] = d.data(); });
-  res.set("Cache-Control", "no-store").json({ run, store, use });
+  // 👥 하루 방문자(기기 수, 같은 기기는 하루 한 번) — 허브 '하루 이용자 비교표'용 (2026-12-16). stats = 전체, statsSrc = 웹 · 앱 따로. 숫자만 보내요
+  const visits = {}, days = (c) => db.collection(c).where(admin.firestore.FieldPath.documentId(), ">=", from).get();
+  (await days("stats")).forEach(d => { visits[d.id] = { all: d.get("visitors") || 0, login: d.get("members") || 0 }; });
+  (await days("statsSrc")).forEach(d => { Object.assign(visits[d.id] = visits[d.id] || {}, { web: d.get("visitors_web") || 0, app: d.get("visitors_app") || 0 }); });
+  res.set("Cache-Control", "no-store").json({ run, store, use, visits });
 });
