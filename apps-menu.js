@@ -23,7 +23,7 @@
   ];
   window.MOONTR_APPS = APPS;      // guide-top.js 도 같은 목록을 써요
   var me = document.currentScript || {}, ds = me.dataset || {}, now = ds.app || '';
-  if (document.getElementById('appsMenu') || self !== top) return;   // 앱 안 창(iframe)으로 열린 설명서에서는 스토어 단추처럼 숨겨요
+  if (document.getElementById('appsMenu') || self !== window.top) return;   // 앱 안 창(iframe)으로 열린 설명서에서는 스토어 단추처럼 숨겨요
   var abs = function (p) { return /^http/.test(p) ? p : M + p; };
   var isNew = function (d) { return (Date.now() - new Date(d + 'T00:00:00+09:00')) / 864e5 < 14; };   // 나온 지 2주 동안 '새 앱'
 

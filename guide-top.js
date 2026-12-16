@@ -23,7 +23,7 @@
   };
   var app = (window.MOONTR_APPS || []).filter(function (a) { return a.k === k; })[0], more = MORE[k];
   if (!app || !more || document.getElementById('gTop')) return;
-  var abs = function (p) { return /^http/.test(p) ? p : M + p; }, inApp = self !== top;
+  var abs = function (p) { return /^http/.test(p) ? p : M + p; }, inApp = self !== window.top;
   var BIG = { iinote:'/admin/iinote-app-icon.png', first:'/first/icon-512.png', guk:'/admin/app-guk.jpg', trip:'/trip/icon-512.png', cat:'/cat/icon-512.png', wifi:'/wifi/icon-512.png' };
   var icon = abs(BIG[k] || app.i), url = abs(app.u), pdf = M + '/guide-pdf/' + k + '.pdf', file = app.n + ' 사용 설명서.pdf', store = 'https://apps.apple.com/kr/app/id' + more.id;
 
