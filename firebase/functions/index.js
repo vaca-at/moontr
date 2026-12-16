@@ -10,6 +10,7 @@
 //   gtPlan        : 해외연수 관리자 [AI로 요약 · 동선 새로 만들기] — 날짜별 요약 · 장소 날짜 · 차 동선 → gt_settings/ai (2026-12-10)
 //   gtAsk         : 진선 50주년 해외연수(jinseon50th.com/gt) '물어보기'. 화면에 공개된 일정 · 숙소 · 날씨 · 환율 · 공지만 보고 답해요 (2026-12-10 문쌤)
 //   tyLivePush    : 교무실 타이쿤 아이폰 다이나믹 아일랜드를 서버가 켜고 · 바꾸고 · 끄기 (10분마다, tylive.js · APNs 키가 있어야 움직여요, 2026-12-11)
+//   wifiShare     : Wifi Analyzer 학교 코드로 같이 쓰기 (저장한 신호 · 시험 시간표 · 순회 기록, wifishare.js) · wifiSweep = 60일 안 쓴 방 지우기 (2026-12-16 문쌤)
 //   wifiReport    : 아이폰 앱 Wifi Analyzer(복도 감독) 보고서 · 이름 풀이. 앱에서 단추를 누를 때만, 이름 일부와 개수만 받아요 (2026-12-16 문쌤)
 //   readScreen    : 교동이레일 '화면 찍어 연구소로' 사진을 바로 읽어 레일 1번에 글로 (2026-12-09 문쌤). 카드는 만들지 않고 ailab_captures/{번호}.read 에만 적어요
 //
@@ -25,6 +26,7 @@ import { getStorage } from 'firebase-admin/storage';
 import Anthropic from '@anthropic-ai/sdk';
 import sharp from 'sharp';
 import { ROOMS } from './rooms.js';
+import { handle as wifiHandle, sweep as wifiSweepRooms } from './wifishare.js';
 export { tyLivePush } from './tylive.js';   // 🏝 교무실 타이쿤 다이나믹 아일랜드
 
 initializeApp();
@@ -787,3 +789,11 @@ export const wifiReport = onRequest(
     }
   },
 );
+
+export const wifiShare = onRequest({ region: 'asia-northeast3', memory: '256MiB', timeoutSeconds: 30, maxInstances: 10 }, async (req, res) => {
+  if (req.method !== 'POST') return void res.status(405).json({ error: 'method' });
+  const ip = String(req.headers['x-forwarded-for'] || req.ip || '').split(',').pop().trim();     // 맨 뒤가 구글이 적은 진짜 주소
+  try { res.json(await wifiHandle(db, req.body || {}, { ip })); }
+  catch (e) { if (!e.status) logger.error('wifiShare failed', { error: e.message }); res.status(e.status || 500).json({ error: e.status ? e.message : '잠시 뒤에 다시 해 주세요.' }); }
+});
+export const wifiSweep = onSchedule({ schedule: '40 4 * * *', timeZone: 'Asia/Seoul', region: 'asia-northeast3' }, async () => { logger.info('wifiSweep', await wifiSweepRooms(db)); });
