@@ -76,6 +76,8 @@ async function start(){
       else if (hiddenAt && Date.now() - hiddenAt > GAP) countNow();
     });
   }
+  /* 설명서 맨 위(guide-top.js)처럼 화면이 직접 숫자를 보여 줄 때: 다 세고 나서 알려 줘요 (2026-12-17) */
+  const tell = v => { window.moontrVisit = v; window.dispatchEvent(new CustomEvent('moontr-visit', { detail: v })); };
   if (q.get('hide') === '1') return;
 
   /* 작은 알약: [오늘 · 누적] (+ 이용약관 링크) */
@@ -101,6 +103,7 @@ async function start(){
   /* 숫자는 나중에 채움 (못 읽으면 이용약관 링크만 남음) */
   const [t, n] = await Promise.all([getDoc(todayRef), getDoc(totalRef)]);
   const today = t.exists() ? t.data().n || 0 : 0, total = n.exists() ? n.data().n || 0 : 0;
+  tell({ today, total });
   el.setAttribute('aria-label', `오늘 방문 ${today}회, 누적 방문 ${total}회`);
   num.textContent = q.get('read') === '1' ? `읽은 수 ${total.toLocaleString()} · 오늘 ${today.toLocaleString()}` : `오늘 ${today.toLocaleString()} · 누적 ${total.toLocaleString()}`;   // &read=1: 가이드 · 매뉴얼은 '읽은 수' (2026-12-12)
 }

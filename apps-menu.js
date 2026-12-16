@@ -6,7 +6,7 @@
      - data-dark="1" = 어두운 설명서 (교무실 타이쿤)
    - 설명서 위쪽 띠(header.top)가 있으면 그 오른쪽 끝에, 없으면 화면 오른쪽 위에 떠요
    - 타이쿤 · 먼저 플래너 앱 안에서 설명서를 열면 안 보여요 (웹으로 볼 때만)
-   - 새 앱을 내면 APPS 에 한 줄만 더하면 모든 설명서 메뉴에 나와요. 스토어에 나온 앱만 넣어요
+   - 새 앱을 내면 APPS 에 한 줄만 더하면 모든 설명서 메뉴에 나와요 (설명서 맨 위는 guide-top.js 의 MORE 에도 한 줄). 스토어에 나온 앱만 넣어요
    ============================================================ */
 (function () {
   var M = 'https://moontr.site';
@@ -18,8 +18,10 @@
     { k:'dice', n:'똑똑한판', t:'똑봇과 하는 두뇌 놀이 20가지', u:'/dice/guide/', i:'/admin/app-dice.jpg', d:'2026-12-07' },
     { k:'guk', n:'1일1국', t:'냉장고 재료로 고르는 오늘의 국', u:'/guk/guide/', i:'/guk/icon-180.png', d:'2026-12-07' },
     { k:'trip', n:'여행한편', t:'사진첩에서 찾는 여행 일기', u:'/trip/guide/', i:'/trip/icon-180.png', d:'2026-12-12' },
-    { k:'cat', n:'고양이의 하루', t:'고양이가 반겨 주는 할 일 달력', u:'/cat/guide.html', i:'/cat/icon-180.png', d:'2026-12-14' }
+    { k:'cat', n:'고양이의 하루', t:'고양이가 반겨 주는 할 일 달력', u:'/cat/guide.html', i:'/cat/icon-180.png', d:'2026-12-14' },
+    { k:'wifi', n:'Wifi Analyzer', t:'시험 중 새 와이파이만 찾는 복도 감독 앱', u:'/wifi/guide/', i:'/wifi/icon-512.png', d:'2026-12-17' }
   ];
+  window.MOONTR_APPS = APPS;      // guide-top.js 도 같은 목록을 써요
   var me = document.currentScript || {}, ds = me.dataset || {}, now = ds.app || '';
   if (document.getElementById('appsMenu') || self !== top) return;   // 앱 안 창(iframe)으로 열린 설명서에서는 스토어 단추처럼 숨겨요
   var abs = function (p) { return /^http/.test(p) ? p : M + p; };
