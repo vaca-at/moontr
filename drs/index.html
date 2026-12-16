@@ -889,6 +889,9 @@
     #view-admin .sk-row > summary { display:flex; align-items:center; gap:8px; flex-wrap:wrap; cursor:pointer; list-style:none; }
     #view-admin .sk-row > summary::-webkit-details-marker { display:none; }
     #view-admin .sk-chip { font-size:12px; padding:2px 8px; border-radius:6px; background:#f3efe6; }
+    #view-admin .sk-officer { font-size:12px; font-weight:700; padding:2px 9px; border-radius:6px; background:#2f6f5e; color:#fff; }
+    #view-admin .sk-traits { flex-basis:100%; margin-top:0; }
+    #view-admin .sk-strong { font-size:11.5px; font-weight:700; padding:2px 9px; border-radius:999px; background:#dcefe8; color:#1f5546; border:1px solid #b5dccd; }
     #view-admin .sk-grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(260px, 1fr)); gap:10px; margin-top:10px; }
     #view-admin .sk-v { border:1.5px solid var(--line, #e5e0d6); border-radius:10px; padding:10px; display:flex; flex-direction:column; gap:6px; }
     #view-admin .sk-v.pick { border-color:var(--acc, #2f6f5e); box-shadow:0 0 0 2px var(--acc-soft, #dcefe8); }
@@ -3308,7 +3311,7 @@ function ad_renderReports() {
 /* ============================================================ */
 /* ✍️ 세특 (2026-12-14) — 동아리활동 특기사항을 학생마다 3가지 버전으로                */
 /*  재료: 학년 활동 기록 · 학생이 남긴 기록 · 봉사 참여 · 출석 · 연화제 부스 역할 · AI 활동 보고서   */
-/*  저장: drs_reports/setuk_학번 { v: [{ style, text }], pick, at, model } (보고서와 같은 곳, 규칙 그대로) */
+/*  저장: drs_reports/setuk_학번 { v: [{ style, text }], strengths, prev, pick, at, model } (보고서와 같은 곳, 규칙 그대로) */
 /* ============================================================ */
 // 연화제 부스 역할 — /drs/booth 의 SLOTS · ROLES 와 같게 (부스 화면을 고치면 여기도 같이)
 const BOOTH_SLOTS = [
@@ -3321,14 +3324,23 @@ const BOOTH_OFFICER = { '주연': '부장', '지수': '차장', '유빈': '1학�
 function boothRole(id) {
   const nm = String(nameOf(id) || ''), g = nm.slice(-2), out = [];
   BOOTH_SLOTS.forEach(sl => Object.keys(BOOTH_ZONE).forEach(z => { if ((sl[z] || []).includes(g)) out.push(`${sl.label} ${BOOTH_ZONE[z]}`); }));
-  return { slot: out.join(', '), officer: BOOTH_OFFICER[g] || '' };
+  // 임원은 학년도 맞아야 해요 (다른 학년에 이름이 같은 학생이 있어도 섞이지 않게): '1학년 …' 은 1학년, 나머지는 2학년
+  const of = BOOTH_OFFICER[g] || '', ofOk = of && (of.startsWith('1학년') ? '1' : '2') === String(id)[0];
+  return { slot: out.join(', '), officer: ofOk ? of : '' };
 }
+// 첫 문장에 넣을 임원 이름: '2학년 또래상담부 부장' · '또래상담부 1학년 부장'
+const officerTitle = of => !of ? '' : of.startsWith('1학년') ? `또래상담부 ${of}` : `2학년 또래상담부 ${of}`;
+// 세 가지 유형 (2026-12-16 바꿈: 예전 '역량 중심형' + '활동 사실형' 을 하나로 합치고 '대표 장면형' 을 새로)
 const SETUK_STYLES = [
   ['성장 서사형', '활동을 거치며 학생이 어떻게 달라졌는지 흐름으로'],
-  ['역량 중심형', '공감 · 소통 · 협업 · 책임감 같은 역량이 드러난 행동 위주로'],
-  ['활동 사실형', '맡은 역할과 참여 사실을 담백하고 짧게']
+  ['역량 · 활동 종합형', '맡은 역할과 참여한 활동을 빠짐없이 짚으면서, 활동마다 드러난 역량(공감 · 소통 · 협업 · 책임감 등)을 함께'],
+  ['대표 장면형', '이 학생을 가장 잘 보여 주는 활동 한두 가지만 골라, 무엇을 어떻게 했는지 깊이 있게']
 ];
-const SETUK_SCHEMA = { type: 'object', additionalProperties: false, required: ['versions'], properties: { versions: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['style', 'text'], properties: { style: { type: 'string' }, text: { type: 'string' } } } } } };
+const SETUK_SCHEMA = { type: 'object', additionalProperties: false, required: ['strengths', 'versions'], properties: {
+  strengths: { type: 'array', items: { type: 'string' } },
+  versions: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['style', 'text'], properties: { style: { type: 'string' }, text: { type: 'string' } } } } } };
+// 예전 유형으로 만든 세특인지 (글은 그대로 두고 '예전 유형' 이라고만 알려 줘요)
+const setukOld = D => !!D && !(D.v || []).every((x, i) => SETUK_STYLES[i] && x.style === SETUK_STYLES[i][0]);
 const neisBytes = t => { let b = 0; for (const ch of String(t || '')) b += ch === '\n' ? 2 : ch.charCodeAt(0) > 127 ? 3 : 1; return b; };
 let SETUK_MSG = '', SETUK_OPEN = '';
 function setukFacts(id) {
@@ -3341,24 +3353,32 @@ function setukFacts(id) {
   return L.join('\n');
 }
 function setukPrompt(id) {
+  const ot = officerTitle(boothRole(id).officer);
   return `${setukFacts(id)}
 
 위 학생의 '창의적 체험활동 · 동아리활동 특기사항(세특)'을 서로 다른 3가지 버전으로 써 줘. 담임 · 동아리 담당 교사가 학교생활기록부에 그대로 옮겨 쓸 글이야.
 버전(style 은 이 이름 그대로):
 ${SETUK_STYLES.map(([n, d], i) => `${i + 1}) ${n} — ${d}`).join('\n')}
 지킬 것:
-- 학생 이름 · '학생은' 같은 주어 없이 바로 행동으로 시작하고, 문장은 '~함.' '~임.' '~보임.' 처럼 생기부 말투로 끝내.
+${ot ? `- 이 학생은 동아리 임원이야. 세 버전 모두 첫 문장을 반드시 '${ot}으로 활동하며'로 시작하고, 그 한 문장 안에 기록에서 드러난 핵심 역량과 칭찬을 함께 담아 '~함.' '~돋보임.' 처럼 끝내. 칭찬은 기록에 근거가 있는 것으로 하고, 세 버전의 첫 문장 뒷부분은 서로 다르게 써.
+` : ''}- 학생 이름 · '학생은' 같은 주어 없이 ${ot ? '' : '바로 행동으로 시작하고, '}문장은 '~함.' '~임.' '~보임.' 처럼 생기부 말투로 끝내.
 - 동아리 이름은 '또래상담부'. 활동 보고서 · 학생 기록 · 봉사 참여 · 부스 역할 · 1388 이수처럼 이 학생에게 실제 근거가 있는 내용만 써. 기록에 없는 사건 · 숫자 · 날짜 · 대회 · 수상은 만들지 마.
-- 축제(연화제) 부스 역할과 봉사활동(캠페인) 참여가 기록에 있으면 반드시 넣어. 봉사 시간 숫자는 쓰지 마(생기부 특기사항에 쓰지 않음).
+- 축제(연화제) 부스 역할과 봉사활동(캠페인) 참여가 기록에 있으면 1) · 2) 에는 반드시 넣어(3) 은 고른 장면에 맞을 때만). 봉사 시간 숫자는 쓰지 마(생기부 특기사항에 쓰지 않음).
 - 교사가 관찰한 시선으로, 구체적인 행동 → 드러난 태도 · 역량 → 성장 순서가 보이게. 과장된 칭찬 · 뻔한 말(성실함, 적극적임만 반복)은 피해.
-- 1) · 2) 는 한글 350~480자, 3) 은 200~300자. 줄바꿈 없이 한 문단.
+- 세 버전 모두 띄어쓰기를 넣어 350~480자(500자를 절대 넘기지 마). 줄바꿈 없이 한 문단.
+- strengths 에는 이 학생에게서 잘 보이는 역량 · 강점을 기록에 근거해 3~4개, 하나에 12자 이내의 짧은 말로 써(예: '먼저 다가가는 배려'). 근거가 적으면 1~2개만.
 - 기록이 적은 학생은 참여 사실을 바탕으로 담백하게, 분량을 채우려고 지어내지 마.`;
 }
 async function setukMake(id, quiet) {
   const out = await aiCall(setukPrompt(id), SETUK_SCHEMA);
   const v = (out.versions || []).slice(0, 3).map((x, i) => ({ style: SETUK_STYLES[i][0], text: String(x.text || '').replace(/\s*\n+\s*/g, ' ').trim() }));
-  await db.collection('drs_reports').doc('setuk_' + id).set({ name: nameOf(id), v, pick: null, at: FV.serverTimestamp(), model: AI.model || 'claude-opus-5-5' });
-  REPORTS['setuk_' + id] = { name: nameOf(id), v, pick: null, at: null };
+  if (v.length < 3 || v.some(x => !x.text)) throw new Error('세 가지가 다 만들어지지 않았어요. 다시 해 보세요');
+  const strengths = (out.strengths || []).map(x => String(x).trim()).filter(Boolean).slice(0, 4);
+  // 다시 만들어도 바로 앞 글(고친 것 · 고른 것)은 prev 에 남겨 둬요
+  const O = REPORTS['setuk_' + id], prev = O && O.v ? { v: O.v, pick: O.pick == null ? null : O.pick } : null;
+  const D = { name: nameOf(id), v, strengths, prev, pick: null, model: AI.model || 'claude-opus-5-5' };
+  await db.collection('drs_reports').doc('setuk_' + id).set(Object.assign({}, D, { at: FV.serverTimestamp() }));
+  REPORTS['setuk_' + id] = Object.assign({}, D, { at: null });
 }
 function setukMsg(t, bad) { SETUK_MSG = t; const el = document.getElementById('sk-msg'); if (el) { el.textContent = t; el.className = 'result-msg' + (bad ? ' err' : ''); } }
 async function setukOne(id) {
@@ -3367,9 +3387,9 @@ async function setukOne(id) {
   try { await setukMake(id); setukMsg(`✓ ${nameOf(id)} 세특 3가지를 만들었어요. 하나를 골라 [이걸로]를 눌러 두세요`); } catch (e) { setukMsg('⚠️ ' + e.message, true); }
   AI_BUSY = false; ad_renderSetuk();
 }
-async function setukGrade(g) {
+async function setukGrade(g, old) {   // old = 예전 유형으로 만든 학생만 새 유형으로 (이미 고른 학생은 그대로)
   if (AI_BUSY) return;
-  const list = gradeStudents(g).filter(m => !REPORTS['setuk_' + m.id]);
+  const list = gradeStudents(g).filter(m => { const D = REPORTS['setuk_' + m.id]; return old ? D && setukOld(D) && D.pick == null : !D; });
   if (!list.length) return setukMsg(`${g}학년은 모두 만들어 두었어요. 다시 만들 학생은 그 줄의 [다시]를 눌러 주세요`);
   AI_BUSY = true; let ok = 0;
   for (const [i, m] of list.entries()) {
@@ -3390,8 +3410,8 @@ async function setukPick(id, i) {
 async function setukCopy(t) { try { await navigator.clipboard.writeText(t); setukMsg('📋 복사했어요. 나이스에 붙여 넣으세요'); } catch (e) { setukMsg('복사가 막혔어요. 글을 직접 골라 복사해 주세요', true); } }
 // 아직 안 고른 학생을 한꺼번에 같은 버전으로 (고른 학생은 그대로)
 async function setukPickAll(g, i) {
-  const L = gradeStudents(g).filter(m => { const D = REPORTS['setuk_' + m.id]; return D && D.pick == null && D.v[i]; });
-  if (!L.length) return setukMsg(`${g}학년에 아직 안 고른 학생이 없어요`);
+  const L = gradeStudents(g).filter(m => { const D = REPORTS['setuk_' + m.id]; return D && D.pick == null && D.v[i] && D.v[i].style === SETUK_STYLES[i][0]; });
+  if (!L.length) return setukMsg(`${g}학년에 '${SETUK_STYLES[i][0]}'으로 고를 학생이 없어요 (이미 골랐거나 예전 유형이에요)`);
   let n = 0;
   for (const m of L) { try { await db.collection('drs_reports').doc('setuk_' + m.id).set({ pick: i }, { merge: true }); REPORTS['setuk_' + m.id].pick = i; n++; } catch (e) {} }
   setukMsg(`✓ ${g}학년 ${n}명을 '${SETUK_STYLES[i][0]}'으로 골랐어요 (먼저 고른 학생은 그대로)`); ad_renderSetuk();
@@ -3406,27 +3426,34 @@ function ad_renderSetuk() {
   const box = document.getElementById('ad-setuk'); if (!box) return;
   const ago = ts => ts ? fmtAt(ts).replace(/^\d{4}\. /, '') : '방금';
   let h = `<div class="card"><h2>✍️ 동아리활동 세특 만들기</h2>
-    <p class="help" style="margin-top:0">학생이 남긴 기록 · <b>AI 활동 보고서</b> · <b>연화제 부스 역할</b> · <b>봉사활동 참여</b> · 출석 · 1388 이수를 모아, 학생마다 <b>3가지 버전</b>(${SETUK_STYLES.map(x => x[0]).join(' · ')})으로 써요. 마음에 드는 것을 고쳐 쓰고 <b>[이걸로]</b>를 눌러 두면, 학년마다 한꺼번에 표로 복사할 수 있어요.</p>
+    <p class="help" style="margin-top:0">학생이 남긴 기록 · <b>AI 활동 보고서</b> · <b>연화제 부스 역할</b> · <b>봉사활동 참여</b> · 출석 · 1388 이수를 모아, 학생마다 <b>3가지 버전</b>(${SETUK_STYLES.map(x => x[0]).join(' · ')})으로 써요. 마음에 드는 것을 고쳐 쓰고 <b>[이걸로]</b>를 눌러 두면, 학년마다 한꺼번에 표로 복사할 수 있어요. 임원은 첫 문장이 '부장으로 활동하며…'처럼 시작해요. <b>[다시]</b>를 눌러도 바로 앞 글은 '지난 글 보기'에 남아요.</p>
     <p class="help">Claude API 키는 📝 AI 활동 보고서 탭에서 넣은 것을 같이 써요${AI.key ? '' : ' — <b style="color:#b3261e">아직 키가 없어요</b>'}. 글자 수 아래 바이트는 나이스 기준(한글 3바이트)이고, 동아리 특기사항은 500자(1,500바이트)까지예요.</p>
     <div id="sk-msg" class="result-msg">${esc(SETUK_MSG)}</div></div>`;
   ['1', '2'].forEach(g => {
     const S = gradeStudents(g), made = S.filter(m => REPORTS['setuk_' + m.id]).length, picked = S.filter(m => { const D = REPORTS['setuk_' + m.id]; return D && D.pick != null; }).length;
+    const olds = S.filter(m => { const D = REPORTS['setuk_' + m.id]; return D && setukOld(D) && D.pick == null; }).length;
     h += `<div class="card"><h2>${g === '1' ? '🐣' : '🌿'} ${g}학년 · ${S.length}명 <span class="muted" style="font-size:13px; font-weight:500">세특 ${made}명 · 고름 ${picked}명</span></h2>
       <div class="row" style="gap:6px; flex-wrap:wrap"><button class="btn small" ${AI_BUSY ? 'disabled' : ''} onclick="setukGrade('${g}')">✍️ 아직 없는 학생 모두 만들기</button>
+        ${olds ? `<button class="btn small" ${AI_BUSY ? 'disabled' : ''} onclick="setukGrade('${g}', true)">🔄 예전 유형 ${olds}명 새 유형으로 다시</button>` : ''}
         <button class="btn small secondary" onclick="setukCopyGrade('${g}')">📋 고른 세특 표로 복사</button>
         <span class="muted" style="font-size:12.5px; align-self:center">안 고른 학생 모두</span>${SETUK_STYLES.map((x, i) => `<button class="btn small secondary" onclick="setukPickAll('${g}', ${i})">${x[0]}</button>`).join('')}</div>
       ${S.map(m => {
-        const D = REPORTS['setuk_' + m.id], ns = NOTES.filter(n => n.sid === m.id).length, br = boothRole(m.id);
+        const D = REPORTS['setuk_' + m.id], myN = NOTES.filter(n => n.sid === m.id), ns = myN.length, br = boothRole(m.id);
         const hrs = volActs().filter(a => (a.ids || []).includes(m.id)).reduce((s, a) => s + (Number(a.hours) || 0), 0);
-        const chips = [`기록 ${ns}개`, `봉사 ${hrs}시간`, br.slot ? '부스 ' + br.slot.split(' ')[0] : '부스 역할 없음', REPORTS['s_' + m.id] ? '보고서 있음' : '보고서 없음'].concat(br.officer ? [br.officer] : []);
+        const chips = [`기록 ${ns}개`, `봉사 ${hrs}시간`, br.slot ? '부스 ' + br.slot.split(' ')[0] : '부스 역할 없음', REPORTS['s_' + m.id] ? '보고서 있음' : '보고서 없음'];
+        // 잘 보이는 역량: 기록 속 낱말로 저절로 (앞 4개, 숫자 = 보인 기록 수) + 세특을 만들 때 AI 가 찾은 강점
+        const cc = compCounts(myN.map(n => n.text)), comps = compChips(compTop(cc, 4), { onlyOn: true, counts: cc });
+        const strong = ((D && D.strengths) || []).map(x => `<span class="sk-strong">${esc(x)}</span>`).join('');
         return `<details class="sk-row" ${SETUK_OPEN === m.id ? 'open' : ''} ontoggle="if(this.open)SETUK_OPEN='${m.id}'">
-          <summary><b>${m.id} ${esc(m.name)}</b>${chips.map(c => `<span class="sk-chip">${esc(c)}</span>`).join('')}
-            <span style="flex:1"></span>${D ? `<span class="badge ok">${D.pick != null ? '고름 · ' + esc(D.v[D.pick].style) : '3가지 · ' + ago(D.at)}</span>` : '<span class="muted" style="font-size:12.5px">아직</span>'}
-            <button class="btn small${D ? ' secondary' : ''}" ${AI_BUSY ? 'disabled' : ''} onclick="event.preventDefault();setukOne('${m.id}')">✍️ ${D ? '다시' : '3가지 만들기'}</button></summary>
+          <summary><b>${m.id} ${esc(m.name)}</b>${br.officer ? `<span class="sk-officer">${esc(br.officer)}</span>` : ''}${chips.map(c => `<span class="sk-chip">${esc(c)}</span>`).join('')}
+            <span style="flex:1"></span>${D ? `<span class="badge ok">${D.pick != null ? '고름 · ' + esc(D.v[D.pick].style) : '3가지 · ' + ago(D.at)}</span>${setukOld(D) ? '<span class="badge no" title="[다시]를 누르면 새 유형 3가지로 써요">예전 유형</span>' : ''}` : '<span class="muted" style="font-size:12.5px">아직</span>'}
+            <button class="btn small${D ? ' secondary' : ''}" ${AI_BUSY ? 'disabled' : ''} onclick="event.preventDefault();setukOne('${m.id}')">✍️ ${D ? '다시' : '3가지 만들기'}</button>
+            ${comps || strong ? `<span class="sk-traits comps sm">${strong}${comps}</span>` : ''}</summary>
           ${D ? `<div class="sk-grid">${D.v.map((x, i) => `<div class="sk-v ${D.pick === i ? 'pick' : ''}"><div class="row" style="justify-content:space-between; align-items:center"><b>${i + 1}. ${esc(x.style)}</b>
               <span class="muted" style="font-size:12px">${[...x.text].length}자 · ${neisBytes(x.text).toLocaleString()}바이트${neisBytes(x.text) > 1500 ? ' <b style="color:#b3261e">넘침</b>' : ''}</span></div>
               <textarea id="sk_${m.id}_${i}" onchange="setukEdit('${m.id}', ${i}, this.value)">${esc(x.text)}</textarea>
               <div class="row" style="gap:6px"><button class="btn small ${D.pick === i ? '' : 'secondary'}" onclick="setukPick('${m.id}', ${i})">${D.pick === i ? '✓ 고름' : '이걸로'}</button><button class="btn small secondary" onclick="setukCopy(document.getElementById('sk_${m.id}_${i}').value)">📋 복사</button></div></div>`).join('')}</div>` : ''}
+          ${D && D.prev && D.prev.v ? `<details style="margin-top:8px"><summary class="muted" style="font-size:12.5px; cursor:pointer">지난 글 보기 (다시 만들기 전)</summary><div class="sk-facts">${D.prev.v.map((x, i) => `<b>${esc(x.style)}${D.prev.pick === i ? ' ✓ 골랐던 글' : ''}</b>\n${esc(x.text)}`).join('\n\n')}</div></details>` : ''}
           <details style="margin-top:8px"><summary class="muted" style="font-size:12.5px; cursor:pointer">AI 에 보내는 재료 보기</summary><div class="sk-facts">${esc(setukFacts(m.id))}</div></details>
         </details>`;
       }).join('')}</div>`;
