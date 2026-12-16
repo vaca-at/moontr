@@ -896,6 +896,37 @@
     #view-admin .sk-v { border:1.5px solid var(--line, #e5e0d6); border-radius:10px; padding:10px; display:flex; flex-direction:column; gap:6px; }
     #view-admin .sk-v.pick { border-color:var(--acc, #2f6f5e); box-shadow:0 0 0 2px var(--acc-soft, #dcefe8); }
     #view-admin .sk-v textarea { width:100%; min-height:210px; box-sizing:border-box; font:inherit; font-size:14px; line-height:1.6; border:1px solid #e5e0d6; border-radius:8px; padding:8px; resize:vertical; }
+    /* 📖 크게 펼쳐 읽고 엮기 */
+    #skr { position:fixed; inset:0; z-index:2147483100; background:#e4e7e6; display:flex; flex-direction:column; color:#1d2422; }
+    #skr button { font:inherit; font-size:14px; padding:8px 13px; border:1px solid #cdd5d2; border-radius:8px; background:#fff; color:#1d2422; cursor:pointer; white-space:nowrap; }
+    #skr button:disabled { opacity:.35; cursor:default; }
+    #skr .skr-top { display:flex; align-items:center; gap:8px; flex-wrap:wrap; padding:10px 16px; padding-top:max(10px, env(safe-area-inset-top)); background:#fff; border-bottom:1px solid #d5dcd9; font-size:17px; }
+    #skr .skr-of { font-size:12px; padding:2px 8px; border-radius:6px; background:#2f6f5e; color:#fff; }
+    #skr .skr-n { font-size:13px; color:#66726e; }
+    #skr .skr-body { flex:1; min-height:0; display:grid; grid-template-columns:minmax(0, 1.65fr) minmax(320px, 1fr); }
+    #skr .skr-doc { overflow:auto; padding:24px; }
+    #skr .skr-paper { max-width:820px; margin:0 auto; background:#fff; padding:40px 48px; box-shadow:0 2px 12px rgba(0,0,0,.12); line-height:1.9; word-break:keep-all; }
+    #skr .skr-tip { margin:0 0 20px; font-size:14px; color:#66726e; }
+    #skr section + section { margin-top:34px; padding-top:26px; border-top:1px solid #dfe5e2; }
+    #skr h3 { margin:0 0 10px; font-size:17px; display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+    #skr h3 small, #skr h3 span { font-size:13px; font-weight:500; color:#66726e; }
+    #skr h3 button { margin-left:auto; font-size:13px; padding:5px 10px; font-weight:500; }
+    #skr section p { margin:0; }
+    #skr .skr-s { cursor:pointer; border-radius:4px; padding:2px 1px; -webkit-box-decoration-break:clone; box-decoration-break:clone; }
+    #skr .skr-s:hover, #skr .skr-s:focus-visible { background:#eef3f1; outline:none; box-shadow:0 2px 0 #2f6f5e; }
+    #skr .skr-s.on { background:#cfe9df; }
+    #skr .skr-mine { display:flex; flex-direction:column; min-height:0; padding:24px 20px 20px; background:#fff; border-left:1px solid #d5dcd9; }
+    #skr .skr-mine textarea { flex:1; min-height:120px; width:100%; box-sizing:border-box; font-family:inherit; line-height:1.8; padding:14px; border:1px solid #cdd5d2; border-radius:8px; resize:none; word-break:keep-all; color:#1d2422; background:#fff; }
+    #skr h3 span.over { color:#b3261e; font-weight:700; }
+    #skr .skr-btns { display:flex; gap:8px; margin-top:12px; flex-wrap:wrap; }
+    #skr .skr-btns .skr-go { background:#2f6f5e; border-color:#2f6f5e; color:#fff; font-weight:700; flex:1; }
+    #skr .skr-msg { min-height:20px; margin-top:8px; font-size:13px; color:#2f6f5e; }
+    @media (max-width:860px) {
+      #skr .skr-body { grid-template-columns:minmax(0, 1fr); grid-template-rows:minmax(0, 1.4fr) minmax(0, 1fr); }
+      #skr .skr-doc { padding:10px; } #skr .skr-paper { padding:20px 18px; }
+      #skr .skr-mine { border-left:0; border-top:1px solid #d5dcd9; padding:12px 14px max(10px, env(safe-area-inset-bottom)); }
+      #skr .skr-mine textarea { min-height:60px; }
+    }
     #view-admin .sk-facts { white-space:pre-wrap; font-size:12.5px; background:#faf8f3; border-radius:8px; padding:8px 10px; max-height:260px; overflow:auto; margin-top:8px; }
   </style>
 </head>
@@ -3340,7 +3371,7 @@ const SETUK_SCHEMA = { type: 'object', additionalProperties: false, required: ['
   strengths: { type: 'array', items: { type: 'string' } },
   versions: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['style', 'text'], properties: { style: { type: 'string' }, text: { type: 'string' } } } } } };
 // 예전 유형으로 만든 세특인지 (글은 그대로 두고 '예전 유형' 이라고만 알려 줘요)
-const setukOld = D => !!D && !(D.v || []).every((x, i) => SETUK_STYLES[i] && x.style === SETUK_STYLES[i][0]);
+const setukOld = D => !!D && !(D.v || []).slice(0, 3).every((x, i) => SETUK_STYLES[i] && x.style === SETUK_STYLES[i][0]);
 const neisBytes = t => { let b = 0; for (const ch of String(t || '')) b += ch === '\n' ? 2 : ch.charCodeAt(0) > 127 ? 3 : 1; return b; };
 let SETUK_MSG = '', SETUK_OPEN = '';
 function setukFacts(id) {
@@ -3449,7 +3480,7 @@ function ad_renderSetuk() {
             <span style="flex:1"></span>${D ? `<span class="badge ok">${D.pick != null ? '고름 · ' + esc(D.v[D.pick].style) : '3가지 · ' + ago(D.at)}</span>${setukOld(D) ? '<span class="badge no" title="[다시]를 누르면 새 유형 3가지로 써요">예전 유형</span>' : ''}` : '<span class="muted" style="font-size:12.5px">아직</span>'}
             <button class="btn small${D ? ' secondary' : ''}" ${AI_BUSY ? 'disabled' : ''} onclick="event.preventDefault();setukOne('${m.id}')">✍️ ${D ? '다시' : '3가지 만들기'}</button>
             ${comps || strong ? `<span class="sk-traits comps sm">${strong}${comps}</span>` : ''}</summary>
-          ${D ? `<div class="sk-grid">${D.v.map((x, i) => `<div class="sk-v ${D.pick === i ? 'pick' : ''}"><div class="row" style="justify-content:space-between; align-items:center"><b>${i + 1}. ${esc(x.style)}</b>
+          ${D ? `<button class="btn small" style="margin-top:10px" onclick="skr_open('${m.id}')">📖 크게 펼쳐 읽고 엮기</button><div class="sk-grid">${D.v.map((x, i) => `<div class="sk-v ${D.pick === i ? 'pick' : ''}"><div class="row" style="justify-content:space-between; align-items:center"><b>${i + 1}. ${esc(x.style)}</b>
               <span class="muted" style="font-size:12px">${[...x.text].length}자 · ${neisBytes(x.text).toLocaleString()}바이트${neisBytes(x.text) > 1500 ? ' <b style="color:#b3261e">넘침</b>' : ''}</span></div>
               <textarea id="sk_${m.id}_${i}" onchange="setukEdit('${m.id}', ${i}, this.value)">${esc(x.text)}</textarea>
               <div class="row" style="gap:6px"><button class="btn small ${D.pick === i ? '' : 'secondary'}" onclick="setukPick('${m.id}', ${i})">${D.pick === i ? '✓ 고름' : '이걸로'}</button><button class="btn small secondary" onclick="setukCopy(document.getElementById('sk_${m.id}_${i}').value)">📋 복사</button></div></div>`).join('')}</div>` : ''}
@@ -3458,8 +3489,96 @@ function ad_renderSetuk() {
         </details>`;
       }).join('')}</div>`;
   });
-  keepTyping(box, () => { box.innerHTML = h; });
+  // 지금 쓰고 있는 칸만 지켜요 (keepTyping 은 첫 글칸의 예전 글을 되살려서 [다시] 뒤에 옛글이 보일 수 있어요)
+  const a = document.activeElement, t = a && a.tagName === 'TEXTAREA' && a.id && box.contains(a) ? { id: a.id, v: a.value, s: a.selectionStart } : null;
+  box.innerHTML = h;
+  const el = t && document.getElementById(t.id);
+  if (el) { el.value = t.v; el.focus(); try { el.setSelectionRange(t.s, t.s); } catch (e) {} }
 }
+
+/* ----- 📖 크게 펼쳐 읽고 엮기: 세 글을 한 장에 크게 이어 보고, 문장을 누르면 '내가 엮은 글'에 담겨요 -----
+   저장: 같은 문서의 v[3] = { style: '내가 엮은 글', text } · [이 글로 정하기] 를 누르면 pick = 3 (표로 복사에도 이 글이 들어가요) */
+const SKR_MINE = '내가 엮은 글';
+let SKR = null, skrTimer = 0, skrFont = 20;
+try { skrFont = Number(localStorage.getItem('drs-skr-font')) || 20; } catch (e) {}
+const skrSents = t => String(t || '').replace(/([^\d\s][.!?])\s+/g, '$1\n').split('\n').map(x => x.trim()).filter(Boolean);
+const skrList = () => gradeStudents(SKR.id[0]).filter(m => REPORTS['setuk_' + m.id]);
+const skrMine = id => { const D = REPORTS['setuk_' + id]; return (D && D.v && D.v[3] && D.v[3].text) || ''; };
+function skr_open(id) {
+  let el = document.getElementById('skr');
+  if (!el) { el = document.createElement('div'); el.id = 'skr'; document.body.appendChild(el); }
+  SKR = { id, text: skrMine(id), dirty: false };
+  document.body.style.overflow = 'hidden'; skr_draw(); document.getElementById('skrDoc').scrollTop = 0;
+}
+function skr_draw() {
+  const id = SKR.id, D = REPORTS['setuk_' + id], L = skrList(), at = L.findIndex(m => m.id === id), br = boothRole(id);
+  document.getElementById('skr').innerHTML = `<div class="skr-top">
+      <button onclick="skr_go(-1)" ${at > 0 ? '' : 'disabled'}>‹ 이전</button>
+      <b>${esc(id)} ${esc(nameOf(id))}${br.officer ? ` <span class="skr-of">${esc(br.officer)}</span>` : ''}</b><span class="skr-n">${at + 1} / ${L.length}</span>
+      <button onclick="skr_go(1)" ${at < L.length - 1 ? '' : 'disabled'}>다음 ›</button>
+      <span style="flex:1"></span>
+      <button onclick="skr_font(-2)" title="글자 작게">가 −</button><button onclick="skr_font(2)" title="글자 크게">가 +</button>
+      <button class="skr-x" onclick="skr_close()">✕ 닫기</button></div>
+    <div class="skr-body"><div class="skr-doc" id="skrDoc"><div class="skr-paper" style="font-size:${skrFont}px">
+        <p class="skr-tip">문장을 누르면 '내가 엮은 글'에 담기고, 다시 누르면 빠져요.</p>
+        ${D.v.slice(0, 3).map((x, i) => `<section><h3>${i + 1}. ${esc(x.style)} <small>${[...x.text].length}자</small><button onclick="skr_all(${i})">이 글 통째로 담기</button></h3>
+          <p>${skrSents(x.text).map((t, k) => `<span class="skr-s" role="button" tabindex="0" data-i="${i}" data-k="${k}" onclick="skr_tap(${i}, ${k})" onkeydown="if(event.key==='Enter'){event.preventDefault();skr_tap(${i}, ${k})}">${esc(t)}</span>`).join(' ')}</p></section>`).join('')}
+      </div></div>
+      <div class="skr-mine"><h3>✍️ ${SKR_MINE} <span id="skrCount"></span></h3>
+        <textarea id="skrText" style="font-size:${Math.max(15, skrFont - 2)}px" placeholder="왼쪽에서 마음에 드는 문장을 눌러 담고, 여기서 바로 고쳐 쓰세요" oninput="skr_set(this.value)"></textarea>
+        <div class="skr-btns"><button class="skr-go" id="skrPick" onclick="skr_pick()"></button><button onclick="skr_copy()">📋 복사</button><button onclick="skr_put('')">비우기</button></div>
+        <span id="skrMsg" class="skr-msg" role="status"></span></div></div>`;
+  document.getElementById('skrText').value = SKR.text; skr_mark();
+}
+// 담긴 문장 색칠 · 글자 수 · 정하기 단추
+function skr_mark() {
+  const D = REPORTS['setuk_' + SKR.id];
+  document.querySelectorAll('#skr .skr-s').forEach(el => el.classList.toggle('on', SKR.text.includes(skrSents(D.v[el.dataset.i].text)[el.dataset.k])));
+  const b = neisBytes(SKR.text), c = document.getElementById('skrCount');
+  c.textContent = `${[...SKR.text].length}자 · ${b.toLocaleString()} / 1,500바이트${b > 1500 ? ' 넘침' : ''}`; c.className = b > 1500 ? 'over' : '';
+  document.getElementById('skrPick').textContent = D.pick === 3 ? '✓ 이 글로 정했어요' : '이 글로 정하기';
+}
+function skr_set(t) {
+  SKR.text = t; SKR.dirty = true; skr_mark(); skr_msg('');
+  clearTimeout(skrTimer); skrTimer = setTimeout(() => skr_save(), 900);
+}
+function skr_put(t) { document.getElementById('skrText').value = t; skr_set(t); }
+function skr_tap(i, k) {
+  const t = skrSents(REPORTS['setuk_' + SKR.id].v[i].text)[k], has = SKR.text.includes(t);
+  skr_put((has ? SKR.text.replace(t, () => '') : SKR.text.trim() + ' ' + t).replace(/ {2,}/g, ' ').trim());
+}
+function skr_all(i) { skr_put(REPORTS['setuk_' + SKR.id].v[i].text); }
+function skr_msg(t, bad) { const el = document.getElementById('skrMsg'); if (el) { el.textContent = t; el.style.color = bad ? '#b3261e' : ''; } }
+// 저절로 저장 (pick 을 주면 고른 글도 함께). 글을 비우면 네 번째 글을 없애요
+async function skr_save(pick) {
+  clearTimeout(skrTimer); if (!SKR || (!SKR.dirty && pick === undefined)) return true;
+  const S = SKR, id = S.id, D = REPORTS['setuk_' + id], text = S.text.trim(), v = D.v.slice(0, 3);
+  if (text) v.push({ style: SKR_MINE, text });
+  const p = pick !== undefined ? pick : (!text && D.pick === 3 ? null : D.pick == null ? null : D.pick);
+  S.dirty = false;
+  try { await db.collection('drs_reports').doc('setuk_' + id).set({ v, pick: p, editedAt: FV.serverTimestamp() }, { merge: true }); D.v = v; D.pick = p; if (SKR === S) { skr_mark(); skr_msg('저장했어요'); } return true; }
+  catch (e) { S.dirty = true; if (SKR === S) skr_msg('저장하지 못했어요: ' + e.message, true); return false; }
+}
+async function skr_pick() {
+  if (!SKR.text.trim()) return skr_msg('먼저 문장을 담아 주세요', true);
+  const D = REPORTS['setuk_' + SKR.id]; await skr_save(D.pick === 3 ? null : 3);
+}
+async function skr_copy() { try { await navigator.clipboard.writeText(SKR.text.trim()); skr_msg('복사했어요. 나이스에 붙여 넣으세요'); } catch (e) { skr_msg('복사가 막혔어요. 글을 직접 골라 복사해 주세요', true); } }
+async function skr_go(n) { const L = skrList(), m = L[L.findIndex(x => x.id === SKR.id) + n]; if (m && await skr_save()) skr_open(m.id); }
+function skr_font(n) {
+  skrFont = Math.min(32, Math.max(14, skrFont + n)); try { localStorage.setItem('drs-skr-font', skrFont); } catch (e) {}
+  document.querySelector('#skr .skr-paper').style.fontSize = skrFont + 'px'; document.getElementById('skrText').style.fontSize = Math.max(15, skrFont - 2) + 'px';
+}
+async function skr_close() {
+  if (!SKR || !await skr_save()) return;   // 저장이 안 되면 닫지 않아요 (글을 잃지 않게)
+  SETUK_OPEN = SKR.id; SKR = null; document.getElementById('skr').remove(); document.body.style.overflow = ''; ad_renderSetuk();
+}
+document.addEventListener('keydown', e => {
+  if (!SKR || e.isComposing) return;
+  if (e.key === 'Escape') skr_close();
+  else if (e.target.tagName !== 'TEXTAREA' && e.key === 'ArrowLeft') skr_go(-1);
+  else if (e.target.tagName !== 'TEXTAREA' && e.key === 'ArrowRight') skr_go(1);
+});
 
 /* ============================================================ */
 /* 교사용 관리보드                                                 */
