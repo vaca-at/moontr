@@ -896,6 +896,19 @@
     #view-admin .sk-v { border:1.5px solid var(--line, #e5e0d6); border-radius:10px; padding:10px; display:flex; flex-direction:column; gap:6px; }
     #view-admin .sk-v.pick { border-color:var(--acc, #2f6f5e); box-shadow:0 0 0 2px var(--acc-soft, #dcefe8); }
     #view-admin .sk-v textarea { width:100%; min-height:210px; box-sizing:border-box; font:inherit; font-size:14px; line-height:1.6; border:1px solid #e5e0d6; border-radius:8px; padding:8px; resize:vertical; }
+    /* ⏳ AI 진행 띠 */
+    #aj { position:fixed; left:50%; bottom:max(16px, env(safe-area-inset-bottom)); transform:translateX(-50%); z-index:70; width:min(620px, calc(100vw - 136px)); box-sizing:border-box; background:#fff; color:#1d2422; border:1px solid #b9cec6; border-radius:12px; padding:13px 16px; box-shadow:0 8px 28px rgba(20,50,40,.22); font-size:14px; }
+    #aj .aj-line { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+    #aj .aj-line b { font-size:15.5px; } #aj .aj-n { font-weight:700; color:#2f6f5e; }
+    #aj .aj-t { margin-left:auto; font-size:13px; color:#55625d; font-variant-numeric:tabular-nums; }
+    #aj .aj-bar { height:9px; border-radius:5px; background:#e3ebe8; overflow:hidden; margin:10px 0 8px; }
+    #aj .aj-bar i { display:block; height:100%; width:0; background:#2f6f5e; border-radius:5px; transition:width .5s linear; }
+    #aj .aj-sub { font-size:12.5px; color:#55625d; word-break:keep-all; }
+    #aj.done { border-color:#2f6f5e; } #aj.bad { border-color:#b3261e; } #aj.bad b { color:#b3261e; }
+    #aj button { margin-left:auto; font:inherit; font-size:13px; padding:5px 12px; border:1px solid #cdd5d2; border-radius:8px; background:#fff; color:#1d2422; cursor:pointer; }
+    .aj-now { display:inline-block; font-size:12px; font-weight:700; padding:3px 9px; border-radius:6px; background:#2f6f5e; color:#fff; white-space:nowrap; font-variant-numeric:tabular-nums; }
+    .aj-wait { display:inline-block; font-size:12px; padding:3px 9px; border-radius:6px; border:1px solid #cdd5d2; color:#55625d; white-space:nowrap; }
+    @media (max-width:600px) { #aj { width:calc(100vw - 24px); bottom:max(70px, env(safe-area-inset-bottom)); } #aj .aj-t { margin-left:0; flex-basis:100%; } }
     /* 📖 크게 펼쳐 읽고 엮기 */
     #skr { position:fixed; inset:0; z-index:2147483100; background:#e4e7e6; display:flex; flex-direction:column; color:#1d2422; }
     #skr button { font:inherit; font-size:14px; padding:8px 13px; border:1px solid #cdd5d2; border-radius:8px; background:#fff; color:#1d2422; cursor:pointer; white-space:nowrap; }
@@ -3081,6 +3094,48 @@ function aiSaveSettings() {
 }
 function ad_aiMsg(t, bad) { AI_MSG = t; const el = document.getElementById('ai-msg'); if (el) { el.textContent = t; el.className = 'result-msg' + (bad ? ' err' : ''); } }
 
+/* ----- ⏳ AI 진행 띠: 누구 것을 · 몇 번째 · 몇 초째 만드는지 화면 아래에 (어느 탭에서나 보여요) -----
+   aiJob(종류, 이름들, 몇 번째, 학번들) 로 시작 · 다음 학생, aiJobEnd(끝난 말, 잘못됐는지) 로 끝.
+   AI 는 얼마나 썼는지 알려 주지 않아서, 막대는 이 브라우저에서 걸렸던 평균 시간으로 어림해요 */
+const AJ_KIND = { setuk: ['✍️', '세특 3가지', 60], report: ['🤖', '활동 보고서', 90], common: ['🤖', '공통 문구', 90] };
+let AJ = null, ajTimer = 0, ajHide = 0;
+function ajAvg(k, sec) {
+  let a = {}; try { a = JSON.parse(localStorage.getItem('drs-ai-avg') || '{}') || {}; } catch (e) {}
+  if (sec) { a[k] = Math.round(a[k] ? a[k] * .6 + sec * .4 : sec); try { localStorage.setItem('drs-ai-avg', JSON.stringify(a)); } catch (e) {} }
+  return a[k] || AJ_KIND[k][2];
+}
+const ajTime = s => s < 60 ? `${Math.max(1, Math.round(s))}초` : `${Math.floor(s / 60)}분${Math.round(s % 60) ? ' ' + Math.round(s % 60) + '초' : ''}`;
+function aiJob(kind, names, i, ids) {
+  AJ = { kind, names, i, ids: ids || [], t0: Date.now() };
+  clearTimeout(ajHide); clearInterval(ajTimer); ajTimer = setInterval(ajTick, 500);
+  let el = document.getElementById('aj'); if (!el) { el = document.createElement('div'); el.id = 'aj'; document.body.appendChild(el); }
+  const n = names.length, [ic, what] = AJ_KIND[kind];
+  el.className = ''; el.innerHTML = `<div class="aj-line" role="status"><b>${ic} ${esc(names[i])} · ${what} 만드는 중</b>${n > 1 ? `<span class="aj-n">${i + 1} / ${n}명</span>` : ''}<span class="aj-t" id="ajT" aria-hidden="true"></span></div>
+    <div class="aj-bar"><i id="ajBar"></i></div>
+    <div class="aj-sub">${n > i + 1 ? `다음: ${esc(names.slice(i + 1, i + 4).join(', '))}${n > i + 4 ? ` 외 ${n - i - 4}명` : ''} · ` : ''}창을 닫지 마세요. 그동안 이미 만든 글은 읽고 고칠 수 있어요.</div>`;
+  ajTick();
+}
+function ajTick() {
+  if (!AJ) return; const t = document.getElementById('ajT'), b = document.getElementById('ajBar'); if (!t || !b) return;
+  const e = (Date.now() - AJ.t0) / 1000, avg = ajAvg(AJ.kind), n = AJ.names.length, left = avg * (n - AJ.i) - Math.min(e, avg);
+  const part = e < avg ? e / avg * .9 : .9 + .08 * (1 - avg / e);   // 다 되기 전에는 끝까지 차지 않게
+  b.style.width = ((AJ.i + part) / n * 100).toFixed(1) + '%';
+  t.textContent = `${ajTime(e)}째 · ${e > avg && n - AJ.i === 1 ? '조금 더 걸리고 있어요' : `약 ${ajTime(left)} 남음`}`;
+  document.querySelectorAll('.aj-sec').forEach(x => { x.textContent = ajTime(e) + '째'; });
+}
+function ajStepOk() { if (AJ) ajAvg(AJ.kind, (Date.now() - AJ.t0) / 1000); }
+function aiJobEnd(msg, bad) {
+  clearInterval(ajTimer); AJ = null; const el = document.getElementById('aj'); if (!el) return;
+  el.className = bad ? 'bad' : 'done';
+  el.innerHTML = `<div class="aj-line" role="status"><b>${bad ? '⚠️' : '✓'} ${esc(msg)}</b><button onclick="document.getElementById('aj').remove()">닫기</button></div>`;
+  if (!bad) ajHide = setTimeout(() => { if (!AJ) el.remove(); }, 8000);   // 잘못된 안내는 직접 닫을 때까지 남겨요
+}
+// 학생 줄에 붙이는 표시: 지금 만드는 학생 · 기다리는 학생
+function ajBadge(kind, id) {
+  if (!AJ || AJ.kind !== kind) return ''; const k = AJ.ids.indexOf(id);
+  return k < AJ.i ? '' : k === AJ.i ? `<span class="aj-now">만드는 중 <span class="aj-sec">${ajTime((Date.now() - AJ.t0) / 1000)}째</span></span>` : `<span class="aj-wait">대기 ${k - AJ.i}번째</span>`;
+}
+
 // Claude 에 한 번 묻기 (JSON 모양으로 받기)
 async function aiCall(user, schema) {
   if (!AI.key) throw new Error('먼저 위에 Claude API 키를 넣고 [저장]을 눌러 주세요');
@@ -3197,13 +3252,13 @@ ${studentFacts(id)}
 async function aiCommon(g) {
   if (AI_BUSY) return;
   if (REPORTS['common_' + g] && !confirm(`${g}학년 공통 문구를 새로 만들까요? (지금 글은 바뀌어요)`)) return;
-  AI_BUSY = true; ad_aiMsg(`🤖 ${g}학년 공통 문구를 쓰는 중이에요… (1~2분)`); ad_renderReports();
+  AI_BUSY = true; aiJob('common', [g + '학년'], 0); ad_aiMsg(`🤖 ${g}학년 공통 문구를 쓰는 중이에요… (1~2분)`); ad_renderReports();
   try {
     const out = await aiCall(commonPrompt(g), COMMON_SCHEMA);
     await saveCommon(g, out.sections);
     ad_aiMsg(`✓ ${g}학년 공통 문구를 만들었어요`);
   } catch (e) { ad_aiMsg('⚠️ ' + e.message, true); }
-  AI_BUSY = false; ad_renderReports();
+  AI_BUSY = false; aiJobEnd(AI_MSG.replace(/^(✓|⚠️)\s*/, ''), AI_MSG.startsWith('⚠️')); ad_renderReports();
 }
 async function saveCommon(g, sections) {
   await db.collection('drs_reports').doc('common_' + g).set({ sections, at: FV.serverTimestamp(), model: AI.model });
@@ -3221,8 +3276,8 @@ async function aiStudent(id) {
   const n = NOTES.filter(x => x.sid === id).length;
   if (!n && !confirm(`${nameOf(id)} 학생은 남긴 기록이 없어요. 참여 기록만으로 짧게 만들까요?`)) return;
   if (REPORTS['s_' + id] && !confirm(`${nameOf(id)} 보고서를 새로 만들까요? (고친 글도 바뀌어요)`)) return;
-  AI_BUSY = true; ad_aiMsg(`🤖 ${nameOf(id)} 보고서를 쓰는 중이에요… (1~2분)`); ad_renderReports();
-  try { await aiStudentCore(id); ad_aiMsg(`✓ ${nameOf(id)} 보고서를 만들었어요`); } catch (e) { ad_aiMsg('⚠️ ' + e.message, true); }
+  AI_BUSY = true; aiJob('report', [nameOf(id)], 0, [id]); ad_aiMsg(`🤖 ${nameOf(id)} 보고서를 쓰는 중이에요… (1~2분)`); ad_renderReports();
+  try { await aiStudentCore(id); ajStepOk(); ad_aiMsg(`✓ ${nameOf(id)} 보고서를 만들었어요`); aiJobEnd(`${nameOf(id)} 보고서를 만들었어요`); } catch (e) { ad_aiMsg('⚠️ ' + e.message, true); aiJobEnd(`${nameOf(id)}: ${e.message}`, true); }
   AI_BUSY = false; ad_renderReports();
 }
 async function aiGrade(g, onlyNew) {
@@ -3230,12 +3285,13 @@ async function aiGrade(g, onlyNew) {
   const list = gradeStudents(g).filter(m => NOTES.some(n => n.sid === m.id) && (!onlyNew || !REPORTS['s_' + m.id]));
   if (!list.length) { alert(onlyNew ? '새로 만들 학생이 없어요 (기록이 있는 학생은 모두 만들었어요).' : '기록을 남긴 학생이 없어요.'); return; }
   if (!confirm(`${g}학년 ${list.length}명의 보고서를 차례로 만들까요?\n한 명에 1~2분쯤 걸려요. 이 창을 닫지 마세요.`)) return;
-  AI_BUSY = true; let ok = 0;
+  AI_BUSY = true; let ok = 0; const miss = [];
   for (let i = 0; i < list.length; i++) {
+    aiJob('report', list.map(m => m.name), i, list.map(m => m.id));
     ad_aiMsg(`🤖 ${i + 1}/${list.length} · ${list[i].name} 보고서를 쓰는 중이에요…`); ad_renderReports();
-    try { await aiStudentCore(list[i].id); ok++; } catch (e) { ad_aiMsg(`⚠️ ${list[i].name}: ${e.message}`, true); }
+    try { await aiStudentCore(list[i].id); ok++; ajStepOk(); } catch (e) { miss.push(list[i].name); ad_aiMsg(`⚠️ ${list[i].name}: ${e.message}`, true); }
   }
-  AI_BUSY = false; ad_aiMsg(`✓ ${g}학년 ${ok}/${list.length}명 보고서를 만들었어요`); ad_renderReports();
+  AI_BUSY = false; ad_aiMsg(`✓ ${g}학년 ${ok}/${list.length}명 보고서를 만들었어요`); aiJobEnd(`${g}학년 ${ok} / ${list.length}명 보고서를 만들었어요${miss.length ? ' · 못 만든 학생: ' + miss.join(', ') : ''}`, !!miss.length); ad_renderReports();
 }
 
 // 한 학생의 A4 보고서 (1쪽 공통 · 2쪽 나의 활동 · 3쪽 돌아보며)
@@ -3331,7 +3387,7 @@ function ad_renderReports() {
           <td>${PINS[m.id] ? `<span title="비밀번호를 정했어요">🔒</span> <button class="btn-link" style="font-size:11.5px" onclick="pinReset('${m.id}')">초기화</button>` : '<span class="muted" title="아직 비밀번호를 안 정했어요">—</span>'}</td>
           <td>${ns.length ? `<button class="btn small secondary" onclick="viewNotes('${m.id}')">${ns.length}개 · ${ns.reduce((s, n) => s + String(n.text).length, 0).toLocaleString()}자</button>` : '<span class="muted">0</span>'}</td>
           <td><div class="comps sm">${(() => { const cc = compCounts(ns.map(n => n.text)); return compChips(compTop(cc, 3), { onlyOn: true, counts: cc }); })()}</div></td>
-          <td>${R ? `<span class="badge ok">${ago(R.at)}</span>${stale ? ' <span class="badge no" title="보고서를 만든 뒤 새 기록이 있어요">새 기록</span>' : ''}` : '<span class="muted">—</span>'}</td>
+          <td>${R ? `<span class="badge ok">${ago(R.at)}</span>${stale ? ' <span class="badge no" title="보고서를 만든 뒤 새 기록이 있어요">새 기록</span>' : ''}` : '<span class="muted">—</span>'} ${ajBadge('report', m.id)}</td>
           <td style="text-align:right">${R ? `<button class="btn small secondary" onclick="viewReport('${m.id}')">📄 보기</button><button class="btn small secondary" onclick="editReport('${m.id}')">✎</button>` : ''}<button class="btn small" ${AI_BUSY ? 'disabled' : ''} onclick="aiStudent('${m.id}')">🤖</button></td></tr>`;
       }).join('')}</table></div></div>`;
   });
@@ -3410,12 +3466,13 @@ async function setukMake(id, quiet) {
   const D = { name: nameOf(id), v, strengths, prev, pick: null, model: AI.model || 'claude-opus-5-5' };
   await db.collection('drs_reports').doc('setuk_' + id).set(Object.assign({}, D, { at: FV.serverTimestamp() }));
   REPORTS['setuk_' + id] = Object.assign({}, D, { at: null });
+  if (SKR && SKR.id === id) skr_draw();   // 크게 보기로 열어 둔 학생이면 새 글로 바꿔 보여요
 }
 function setukMsg(t, bad) { SETUK_MSG = t; const el = document.getElementById('sk-msg'); if (el) { el.textContent = t; el.className = 'result-msg' + (bad ? ' err' : ''); } }
 async function setukOne(id) {
   if (AI_BUSY) return;
-  AI_BUSY = true; SETUK_OPEN = id; setukMsg(`✍️ ${nameOf(id)} 세특 3가지를 쓰는 중이에요… (1분 안팎)`); ad_renderSetuk();
-  try { await setukMake(id); setukMsg(`✓ ${nameOf(id)} 세특 3가지를 만들었어요. 하나를 골라 [이걸로]를 눌러 두세요`); } catch (e) { setukMsg('⚠️ ' + e.message, true); }
+  AI_BUSY = true; SETUK_OPEN = id; aiJob('setuk', [nameOf(id)], 0, [id]); setukMsg(`✍️ ${nameOf(id)} 세특 3가지를 쓰는 중이에요… (1분 안팎)`); ad_renderSetuk();
+  try { await setukMake(id); ajStepOk(); aiJobEnd(`${nameOf(id)} 세특 3가지를 만들었어요`); setukMsg(`✓ ${nameOf(id)} 세특 3가지를 만들었어요. 하나를 골라 [이걸로]를 눌러 두세요`); } catch (e) { setukMsg('⚠️ ' + e.message, true); aiJobEnd(`${nameOf(id)}: ${e.message}`, true); }
   AI_BUSY = false; ad_renderSetuk();
 }
 async function setukGrade(g, old) {   // old = 예전 유형으로 만든 학생만 새 유형으로 (이미 고른 학생은 그대로)
@@ -3424,10 +3481,11 @@ async function setukGrade(g, old) {   // old = 예전 유형으로 만든 학생
   if (!list.length) return setukMsg(`${g}학년은 모두 만들어 두었어요. 다시 만들 학생은 그 줄의 [다시]를 눌러 주세요`);
   AI_BUSY = true; let ok = 0;
   for (const [i, m] of list.entries()) {
+    aiJob('setuk', list.map(x => x.name), i, list.map(x => x.id));
     setukMsg(`✍️ ${g}학년 ${i + 1} / ${list.length} · ${m.name} 세특을 쓰는 중이에요…`); ad_renderSetuk();
-    try { await setukMake(m.id); ok++; } catch (e) { setukMsg(`⚠️ ${m.name}: ${e.message}`, true); break; }
+    try { await setukMake(m.id); ok++; ajStepOk(); } catch (e) { setukMsg(`⚠️ ${m.name}: ${e.message}`, true); aiJobEnd(`${ok}명까지 만들고 ${m.name} 차례에서 멈췄어요: ${e.message}`, true); break; }
   }
-  AI_BUSY = false; if (ok === list.length) setukMsg(`✓ ${g}학년 ${ok}명 세특을 만들었어요`); ad_renderSetuk();
+  AI_BUSY = false; if (ok === list.length) { setukMsg(`✓ ${g}학년 ${ok}명 세특을 만들었어요`); aiJobEnd(`${g}학년 ${ok}명 세특을 만들었어요`); } ad_renderSetuk();
 }
 async function setukEdit(id, i, val) {
   const D = REPORTS['setuk_' + id]; if (!D) return;
@@ -3477,7 +3535,7 @@ function ad_renderSetuk() {
         const strong = ((D && D.strengths) || []).map(x => `<span class="sk-strong">${esc(x)}</span>`).join('');
         return `<details class="sk-row" ${SETUK_OPEN === m.id ? 'open' : ''} ontoggle="if(this.open)SETUK_OPEN='${m.id}'">
           <summary><b>${m.id} ${esc(m.name)}</b>${br.officer ? `<span class="sk-officer">${esc(br.officer)}</span>` : ''}${chips.map(c => `<span class="sk-chip">${esc(c)}</span>`).join('')}
-            <span style="flex:1"></span>${D ? `<span class="badge ok">${D.pick != null ? '고름 · ' + esc(D.v[D.pick].style) : '3가지 · ' + ago(D.at)}</span>${setukOld(D) ? '<span class="badge no" title="[다시]를 누르면 새 유형 3가지로 써요">예전 유형</span>' : ''}` : '<span class="muted" style="font-size:12.5px">아직</span>'}
+            <span style="flex:1"></span>${ajBadge('setuk', m.id)}${D ? `<span class="badge ok">${D.pick != null ? '고름 · ' + esc(D.v[D.pick].style) : '3가지 · ' + ago(D.at)}</span>${setukOld(D) ? '<span class="badge no" title="[다시]를 누르면 새 유형 3가지로 써요">예전 유형</span>' : ''}` : '<span class="muted" style="font-size:12.5px">아직</span>'}
             <button class="btn small${D ? ' secondary' : ''}" ${AI_BUSY ? 'disabled' : ''} onclick="event.preventDefault();setukOne('${m.id}')">✍️ ${D ? '다시' : '3가지 만들기'}</button>
             ${comps || strong ? `<span class="sk-traits comps sm">${strong}${comps}</span>` : ''}</summary>
           ${D ? `<button class="btn small" style="margin-top:10px" onclick="skr_open('${m.id}')">📖 크게 펼쳐 읽고 엮기</button><div class="sk-grid">${D.v.map((x, i) => `<div class="sk-v ${D.pick === i ? 'pick' : ''}"><div class="row" style="justify-content:space-between; align-items:center"><b>${i + 1}. ${esc(x.style)}</b>
@@ -3493,6 +3551,8 @@ function ad_renderSetuk() {
   const a = document.activeElement, t = a && a.tagName === 'TEXTAREA' && a.id && box.contains(a) ? { id: a.id, v: a.value, s: a.selectionStart } : null;
   box.innerHTML = h;
   const el = t && document.getElementById(t.id);
+  // 쓰던 글을 되돌려 놓으면 브라우저가 '바뀜'을 몰라서, 칸을 떠날 때 직접 저장해요
+  if (el && el.value !== t.v) el.addEventListener('blur', () => el.onchange && el.onchange(), { once: true });
   if (el) { el.value = t.v; el.focus(); try { el.setSelectionRange(t.s, t.s); } catch (e) {} }
 }
 
