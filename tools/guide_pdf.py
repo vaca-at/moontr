@@ -30,6 +30,13 @@ if __name__=='__main__':
     for k in sys.argv[1:] or G:
         # 늦게 불러오는 그림까지 담으려고 loading=lazy 를 빼고 찍어요
         p=f'{T}/{G[k]}'; h=open(p,encoding='utf8').read().replace('loading="lazy"','').replace("loading='lazy'",''); open(p,'w',encoding='utf8').write(h)
-        subprocess.run([CH,'--headless=new','--disable-gpu','--no-pdf-header-footer','--virtual-time-budget=25000','--window-size=1100,1400',f'--print-to-pdf={O}/{k}.pdf',f'http://127.0.0.1:{s.server_port}/{G[k]}'],capture_output=True,timeout=120)
+        # 가끔 사진을 덜 불러온 채 찍혀요 → 크기가 같은 것이 두 번 나올 때까지(많아야 5번) 찍고 가장 큰 것을 써요
+        best,seen=b'',[]
+        for _ in range(5):
+            t=f'{T}/{k}.pdf'; subprocess.run([CH,'--headless=new','--disable-gpu','--no-pdf-header-footer','--virtual-time-budget=25000','--window-size=1100,1400',f'--print-to-pdf={t}',f'http://127.0.0.1:{s.server_port}/{G[k]}'],capture_output=True,timeout=120)
+            b=open(t,'rb').read(); best=max(best,b,key=len); n=round(len(b)/2000)
+            if n in seen and n==round(len(best)/2000): break
+            seen.append(n)
+        open(f'{O}/{k}.pdf','wb').write(best)
         print(k,round(os.path.getsize(f'{O}/{k}.pdf')/1e6,2),'MB',flush=True)
     shutil.rmtree(T)
