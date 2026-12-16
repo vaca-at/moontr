@@ -12,8 +12,8 @@ const bad = (status, message) => Object.assign(new Error(message), { status });
 
 export function cleanSession(s) {
   if (!s || !/^[0-9A-Fa-f-]{36}$/.test(s.id || '')) return null;
-  const seen = (Array.isArray(s.seen) ? s.seen : []).slice(0, 400).map((x) => ({ name: cut(x?.name, 60), first: num(x?.first), last: num(x?.last), ...(x?.bars ? { bars: Math.min(3, Math.max(1, Math.round(num(x.bars)))) } : {}), ...(x?.near ? { near: num(x.near) } : {}) })).filter((x) => x.name);
-  return { id: s.id.toUpperCase(), start: num(s.start), end: num(s.end), learn: s.learn === true, sweeps: Math.round(num(s.sweeps)), old: s.old === true, seen };
+  const seen = (Array.isArray(s.seen) ? s.seen : []).slice(0, 400).map((x) => ({ name: cut(x?.name, 60), first: num(x?.first), last: num(x?.last), ...(x?.bars ? { bars: Math.min(3, Math.max(1, Math.round(num(x.bars)))) } : {}), ...(x?.near ? { near: num(x.near) } : {}), ...(num(x?.dbm) < 0 ? { dbm: Math.max(-120, Math.round(num(x.dbm))) } : {}) })).filter((x) => x.name);
+  return { id: s.id.toUpperCase(), start: num(s.start), end: num(s.end), learn: s.learn === true, sweeps: Math.round(num(s.sweeps)), old: s.old === true, ...(s.fine === true ? { fine: true } : {}), seen };
 }
 export function cleanExams(l) {
   return (Array.isArray(l) ? l : []).slice(0, 20).filter((e) => /^[0-9A-Fa-f-]{36}$/.test(e?.id || '')).map((e) => ({
