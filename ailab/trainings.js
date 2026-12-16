@@ -7,6 +7,8 @@
 // 이 파일은 연구소 화면(app.js)과 에이전트 도구(tools/lab.mjs)가 함께 써요.
 
 export const TRAININGS = [
+  { key: 'aischool26', name: '2026 AI · 디지털 활용 연구학교 성과공유회', when: '2026-12-16', host: '서울특별시교육청',
+    re: /연구학교\s*성과\s*공유회|교실을\s*바꾸는\s*선택들/ },
   { key: 'devday', name: '교사 개발자의 날', when: '2026-12-15', host: '',
     re: /교사\s*개발자의\s*날|ada3verse|AI\s*신호등/i },
   { key: 'aiedap', name: '2026 AIEDAP 마스터교원 신규연수', when: '2026-11-21', host: '아이에답',
