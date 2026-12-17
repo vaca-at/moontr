@@ -19,7 +19,7 @@
     { k:'guk', n:'1일1국', t:'냉장고 재료로 고르는 오늘의 국', u:'/guk/guide/', i:'/guk/icon-180.png', d:'2026-12-07' },
     { k:'trip', n:'여행한편', t:'사진첩에서 찾는 여행 일기', u:'/trip/guide/', i:'/trip/icon-180.png', d:'2026-12-12' },
     { k:'cat', n:'고양이의 하루', t:'고양이가 반겨 주는 할 일 달력', u:'/cat/guide.html', i:'/cat/icon-180.png', d:'2026-12-14' },
-    { k:'wifi', n:'Wifi Analyzer', t:'시험 중 새 와이파이만 찾는 복도 감독 앱', u:'/wifi/guide/', i:'/wifi/icon-512.png', d:'2026-12-17' }
+    { k:'wifi', n:'Wifi Analyzer', t:'시험 중 새 와이파이만 찾는 복도 감독 앱', u:'/wifi/guide/', i:'/wifi/icon-512.png', d:'2026-12-18' }
   ];
   window.MOONTR_APPS = APPS;      // guide-top.js 도 같은 목록을 써요
   var me = document.currentScript || {}, ds = me.dataset || {}, now = ds.app || '';
@@ -37,8 +37,12 @@
     '#appsMenu .am-b:hover,#appsMenu .am-b[aria-expanded=true]{box-shadow:0 4px 16px rgba(20,28,45,.18)}',
     '#appsMenu .am-b:focus-visible,#appsMenu a:focus-visible,#appsMenu .am-x:focus-visible{outline:3px solid #4C8DFF;outline-offset:2px}',
     '#appsMenu .am-s{display:flex}#appsMenu .am-s img{width:26px;height:26px;border-radius:7px;border:2px solid var(--am-bg);margin-left:-9px;display:block}#appsMenu .am-s img:first-child{margin-left:0}',
-    '#appsMenu .am-m{display:none;width:20px;height:20px}',
-    '#appsMenu .am-v{width:10px;height:10px;transition:transform .2s}#appsMenu .am-b[aria-expanded=true] .am-v{transform:rotate(180deg)}',
+    /* 2026-12-18 문쌤: 위에 앱 목록이 있는 줄 모르니 '아래로 펼쳐요'가 보이게 = 글자 '다른 앱 8개' + 동그라미 속 ⌄ (처음 열어 보기 전까지 살짝 아래로 콩콩) */
+    '#appsMenu .am-w b{font-weight:800;color:var(--am-new)}',
+    '#appsMenu .am-c{display:flex;align-items:center;justify-content:center;width:24px;height:24px;margin-right:-6px;border-radius:50%;background:var(--am-ink);color:var(--am-bg);flex:none}',
+    '#appsMenu .am-v{width:11px;height:11px;transition:transform .2s}#appsMenu .am-b[aria-expanded=true] .am-v{transform:rotate(180deg)}',
+    '#appsMenu.hint .am-c{animation:amNudge 1.6s ease-in-out .8s 4}',
+    '@keyframes amNudge{0%,40%,100%{transform:none}15%{transform:translateY(4px)}28%{transform:translateY(-1px)}}',
     '#appsMenu .am-p{position:absolute;right:0;top:calc(100% + 10px);width:560px;max-width:calc(100vw - 32px);max-height:calc(100vh - 90px);overflow:auto;background:var(--am-bg);color:var(--am-ink);border:1px solid var(--am-line);border-radius:22px;padding:20px 14px 14px;box-shadow:0 22px 60px rgba(20,28,45,.26);transform-origin:calc(100% - 60px) 0;animation:amIn .2s cubic-bezier(.2,.9,.3,1.1)}',
     '#appsMenu .am-p[hidden]{display:none}',
     '@keyframes amIn{from{opacity:0;transform:translateY(-8px) scale(.97)}}',
@@ -55,7 +59,7 @@
     '#appsMenu .am-d{display:block;margin-top:2px;font-size:13px;font-weight:400;line-height:1.4;color:var(--am-sub)}',
     '#appsMenu .am-new{font-size:11.5px;font-weight:800;color:var(--am-new)}',
     '@media (max-width:600px){',
-    '#appsMenu .am-b{width:38px;height:38px;padding:0;justify-content:center}#appsMenu .am-w,#appsMenu .am-v,#appsMenu .am-s{display:none}#appsMenu .am-m{display:block}header.top{gap:7px!important}',
+    '#appsMenu .am-b{height:38px;gap:6px;padding:0 10px 0 13px;font-size:13.5px}#appsMenu .am-s{display:none}#appsMenu .am-k{display:none}#appsMenu .am-c{width:22px;height:22px;margin-right:-5px}header.top{gap:7px!important}',
     '#appsMenu .am-p{position:fixed;left:0;right:0;top:auto;bottom:0;width:auto;max-width:none;max-height:82vh;border-radius:24px 24px 0 0;padding:20px 12px calc(env(safe-area-inset-bottom,0px) + 16px);box-shadow:0 0 0 100vmax rgba(10,14,24,.45);animation-name:amUp}',
     '@keyframes amUp{from{transform:translateY(40px);opacity:0}}',
     '#appsMenu .am-x{display:block}#appsMenu .am-g{grid-template-columns:1fr;gap:0}#appsMenu .am-g img{width:48px;height:48px}',
@@ -66,10 +70,9 @@
 
   var box = document.createElement('div'); box.id = 'appsMenu'; if (ds.dark) box.className = 'dark';
   var rest = APPS.filter(function (a) { return a.k !== now; }), face = rest.slice(-3).reverse();   // 단추 그림 = 요즘 나온 앱 셋
-  box.innerHTML = '<button type="button" class="am-b" aria-expanded="false" aria-controls="amP" aria-label="다른 앱 구경하기"><span class="am-s">'
-    + face.map(function (a) { return '<img src="' + abs(a.i) + '" alt="">'; }).join('') + '</span><span class="am-w">다른 앱 구경</span>'
-    + '<svg class="am-m" viewBox="0 0 20 20" aria-hidden="true"><rect x="1" y="1" width="8" height="8" rx="2.6" fill="#F0805A"/><rect x="11" y="1" width="8" height="8" rx="2.6" fill="#22A37F"/><rect x="1" y="11" width="8" height="8" rx="2.6" fill="#4C8DFF"/><rect x="11" y="11" width="8" height="8" rx="2.6" fill="#FF7FA8"/></svg>'
-    + '<svg class="am-v" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.5 3.2 5 6.8l3.5-3.6"/></svg></button>'
+  box.innerHTML = '<button type="button" class="am-b" aria-expanded="false" aria-controls="amP" aria-label="다른 앱 ' + rest.length + '개 펼쳐 보기"><span class="am-s">'
+    + face.map(function (a) { return '<img src="' + abs(a.i) + '" alt="">'; }).join('') + '</span><span class="am-w">다른 앱 <b>' + rest.length + '</b>개<span class="am-k"> 더 보기</span></span>'
+    + '<span class="am-c"><svg class="am-v" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.5 3.2 5 6.8l3.5-3.6"/></svg></span></button>'
     + '<div class="am-p" id="amP" hidden><div class="am-h">함께 둘러볼 앱<button type="button" class="am-x" aria-label="닫기">✕</button></div><ul class="am-g">'
     + APPS.slice().reverse().map(function (a) {
         var cur = a.k === now;
@@ -82,7 +85,9 @@
     if (top && innerWidth <= 600) { top.style.backdropFilter = top.style.webkitBackdropFilter = on ? 'none' : ''; }
     if (top) top.style.zIndex = on ? '2147483001' : '';
   }
-  btn.addEventListener('click', function () { open(pan.hidden); });
+  // 한 번도 안 열어 봤으면 ⌄ 가 아래로 콩콩 (한 번 열면 이 기기에서는 그만)
+  var KEY = 'moontrAppsOpened'; try { if (!localStorage.getItem(KEY)) box.classList.add('hint'); } catch (e) { box.classList.add('hint'); }
+  btn.addEventListener('click', function () { open(pan.hidden); box.classList.remove('hint'); try { localStorage.setItem(KEY, '1'); } catch (e) {} });
   box.querySelector('.am-x').addEventListener('click', function () { open(false); btn.focus(); });
   // 바깥(휴대폰에서는 어두운 곳)을 누르거나 Esc 를 누르면 닫혀요
   document.addEventListener('click', function (e) { if (!pan.hidden && !box.contains(e.target)) open(false); });

@@ -19,7 +19,7 @@
     guk:    { c:'#2C6A4C', id:'6844034840', g:'음식 및 음료' },
     trip:   { c:'#1B7F69', id:'6845864228', g:'여행' },
     cat:    { c:'#2E7F96', id:'6846738340', g:'생산성' },
-    wifi:   { c:'#1C7896', id:'6847946077', g:'유틸리티', soon:1 }      // 앱스토어에 나오면 저절로 '받기' 로 바뀌어요
+    wifi:   { c:'#1C7896', id:'6847946077', g:'유틸리티' }      // 2026-12-18 출시 (soon:1 = 아직 심사 중인 앱, 앱스토어에 나오면 저절로 '받기' 로 바뀌어요)
   };
   var app = (window.MOONTR_APPS || []).filter(function (a) { return a.k === k; })[0], more = MORE[k];
   if (!app || !more || document.getElementById('gTop')) return;
