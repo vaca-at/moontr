@@ -310,7 +310,7 @@
     .tile .go { margin-left:auto; color:#a7b4af; font-size:16px; line-height:1; }
     .sheet.pop { max-width:560px; font-family:'Pretendard Variable', Pretendard, 'Malgun Gothic', sans-serif; color:var(--ink); letter-spacing:-0.01em; }
     .sheet.pop h3 { margin-bottom:14px; }
-    .admin-badge { font-size:12px; font-weight:700; color:#8a5a00; background:#fff1c2; padding:5px 10px; border-radius:999px; white-space:nowrap; cursor:default; }
+    .admin-badge { font-size:12px; font-weight:700; color:#8a5a00; background:#fff1c2; padding:5px 10px; border-radius:999px; white-space:nowrap; cursor:pointer; }
     .ib { border:none; background:none; color:#9aa8a3; cursor:pointer; font-size:13px; padding:4px 6px; border-radius:7px; flex:none; }
     .ib:hover { background:var(--soft); color:var(--ink); }
     .addrow { display:flex; gap:8px; margin-top:12px; align-items:center; }
@@ -945,6 +945,12 @@
       #skr .skr-mine { border-left:0; border-top:1px solid #d5dcd9; padding:12px 14px max(10px, env(safe-area-inset-bottom)); }
       #skr .skr-mine textarea { min-height:150px; }
     }
+    /* 기록을 안 남긴 학생에게 넣을 공통 문구 */
+    #view-admin .skb { margin-top:14px; padding:14px; border:1.5px solid #cfdad6; border-radius:12px; background:#f6f9f8; }
+    #view-admin .skb h3 { margin:0 0 4px; font-size:16px; }
+    #view-admin .skb .sk-v { background:#fff; } #view-admin .skb .sk-v textarea { min-height:170px; }
+    #view-admin .skb-st { display:flex; align-items:center; gap:8px; flex-wrap:wrap; padding:9px 0; border-top:1px solid #dfe7e4; }
+    #view-admin .skb-st .skb-b { margin-left:auto; display:flex; gap:6px; flex-wrap:wrap; }
     #view-admin .sk-facts { white-space:pre-wrap; font-size:12.5px; background:#faf8f3; border-radius:8px; padding:8px 10px; max-height:260px; overflow:auto; margin-top:8px; }
   </style>
 </head>
@@ -960,7 +966,7 @@
   <div class="topbar"><div class="topbar-in">
     <a class="brand" href="?"><span class="logo">🤝</span>또래상담부 <small>2026</small></a>
     <div class="spacer"></div>
-    <span id="st-adminBadge" class="admin-badge" style="display:none;" title="관리자 구글 계정으로 들어와 있어서 할 일 · 출석부 · 정산 · 서류를 고칠 수 있어요">✏️ 관리자 모드</span>
+    <a id="st-adminBadge" class="admin-badge" href="/drs/admin/" style="display:none; text-decoration:none;" title="누르면 관리보드로 가요. 지금 관리자 구글 계정이라 이 화면에서도 할 일 · 출석부 · 정산 · 서류를 고칠 수 있어요">✏️ 관리자 모드 ›</a>
     <div id="st-loginArea" class="login-inline">
       <input type="text" id="st-loginId" placeholder="학번 / 폰 뒷자리" inputmode="numeric" maxlength="5" aria-label="학번 또는 전화번호 뒷자리">
       <button class="btn small" onclick="st_doLogin()">입장</button>
@@ -3102,7 +3108,7 @@ function ad_aiMsg(t, bad) { AI_MSG = t; const el = document.getElementById('ai-m
 /* ----- ⏳ AI 진행 띠: 누구 것을 · 몇 번째 · 몇 초째 만드는지 화면 아래에 (어느 탭에서나 보여요) -----
    aiJob(종류, 이름들, 몇 번째, 학번들) 로 시작 · 다음 학생, aiJobEnd(끝난 말, 잘못됐는지) 로 끝.
    AI 는 얼마나 썼는지 알려 주지 않아서, 막대는 이 브라우저에서 걸렸던 평균 시간으로 어림해요 */
-const AJ_KIND = { setuk: ['✍️', '세특 3가지', 60], report: ['🤖', '활동 보고서', 90], common: ['🤖', '공통 문구', 90] };
+const AJ_KIND = { setuk: ['✍️', '세특 3가지', 60], report: ['🤖', '활동 보고서', 90], common: ['🤖', '공통 문구', 90], blank: ['✍️', '세특 공통 문구', 60] };
 let AJ = null, ajTimer = 0, ajHide = 0;
 function ajAvg(k, sec) {
   let a = {}; try { a = JSON.parse(localStorage.getItem('drs-ai-avg') || '{}') || {}; } catch (e) {}
@@ -3468,7 +3474,7 @@ const SETUK_SCHEMA = { type: 'object', additionalProperties: false, required: ['
   strengths: { type: 'array', items: { type: 'string' } },
   versions: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['style', 'text'], properties: { style: { type: 'string' }, text: { type: 'string' } } } } } };
 // 예전 유형으로 만든 세특인지 (글은 그대로 두고 '예전 유형' 이라고만 알려 줘요)
-const setukOld = D => !!D && !(D.v || []).slice(0, 3).every((x, i) => SETUK_STYLES[i] && x.style === SETUK_STYLES[i][0]);
+const setukOld = D => !!D && !/^공통 문구/.test(((D.v || [])[0] || {}).style || '') && !(D.v || []).slice(0, 3).every((x, i) => SETUK_STYLES[i] && x.style === SETUK_STYLES[i][0]);
 const neisBytes = t => { let b = 0; for (const ch of String(t || '')) b += ch === '\n' ? 2 : ch.charCodeAt(0) > 127 ? 3 : 1; return b; };
 let SETUK_MSG = '', SETUK_OPEN = '';
 function setukFacts(id) {
@@ -3525,7 +3531,7 @@ async function setukGrade(g, how) {
   if (AI_BUSY) return;
   if (how === 'all' && SK_SURE !== g) { SK_SURE = g; clearTimeout(skSureT); skSureT = setTimeout(() => { SK_SURE = ''; ad_renderSetuk(); }, 6000); return ad_renderSetuk(); }
   SK_SURE = ''; clearTimeout(skSureT);
-  const list = gradeStudents(g).filter(m => { const D = REPORTS['setuk_' + m.id]; return how === 'all' ? true : how === 'old' ? D && setukOld(D) && D.pick == null : !D; });
+  const list = gradeStudents(g).filter(m => { const D = REPORTS['setuk_' + m.id]; return how === 'all' ? !(D && D.common) : how === 'old' ? D && setukOld(D) && D.pick == null : !D; });
   if (!list.length) return setukMsg(`${g}학년은 모두 만들어 두었어요. 다시 만들 학생은 그 줄의 [다시]를 눌러 주세요`);
   AI_BUSY = true; setukMsg(`✍️ ${g}학년 ${list.length}명 세특을 세 명씩 함께 쓰는 중이에요…`);
   const R = await aiPool('setuk', list, id => setukMake(id, how === 'all'), ad_renderSetuk);
@@ -3569,9 +3575,10 @@ function ad_renderSetuk() {
     h += `<div class="card"><h2>${g === '1' ? '🐣' : '🌿'} ${g}학년 · ${S.length}명 <span class="muted" style="font-size:13px; font-weight:500">세특 ${made}명 · 고름 ${picked}명</span></h2>
       <div class="row" style="gap:6px; flex-wrap:wrap"><button class="btn small" ${AI_BUSY ? 'disabled' : ''} onclick="setukGrade('${g}')">✍️ 아직 없는 학생 모두 만들기</button>
         ${olds ? `<button class="btn small" ${AI_BUSY ? 'disabled' : ''} onclick="setukGrade('${g}', 'old')">🔄 예전 유형 ${olds}명 새 유형으로 다시</button>` : ''}
-        ${made ? `<button class="btn small secondary" ${SK_SURE === g ? 'style="background:#b3261e;border-color:#b3261e;color:#fff"' : ''} ${AI_BUSY ? 'disabled' : ''} onclick="setukGrade('${g}', 'all')">${SK_SURE === g ? `한 번 더 누르면 ${S.length}명 글을 모두 덮고 새로 써요` : '🔁 모두 새로 만들기'}</button>` : ''}
+        ${made ? `<button class="btn small secondary" ${SK_SURE === g ? 'style="background:#b3261e;border-color:#b3261e;color:#fff"' : ''} ${AI_BUSY ? 'disabled' : ''} onclick="setukGrade('${g}', 'all')">${SK_SURE === g ? `한 번 더 누르면 ${S.filter(m => !(REPORTS['setuk_' + m.id] || {}).common).length}명 글을 모두 덮고 새로 써요` : '🔁 모두 새로 만들기'}</button>` : ''}
         <button class="btn small secondary" onclick="setukCopyGrade('${g}')">📋 고른 세특 표로 복사</button>
         <span class="muted" style="font-size:12.5px; align-self:center">안 고른 학생 모두</span>${SETUK_STYLES.map((x, i) => `<button class="btn small secondary" onclick="setukPickAll('${g}', ${i})">${x[0]}</button>`).join('')}</div>
+      ${skb_html(g)}
       ${S.map(m => {
         const D = REPORTS['setuk_' + m.id], myN = NOTES.filter(n => n.sid === m.id), ns = myN.length, br = boothRole(m.id);
         const hrs = volActs().filter(a => (a.ids || []).includes(m.id)).reduce((s, a) => s + (Number(a.hours) || 0), 0);
@@ -3600,6 +3607,82 @@ function ad_renderSetuk() {
   // 쓰던 글을 되돌려 놓으면 브라우저가 '바뀜'을 몰라서, 칸을 떠날 때 직접 저장해요
   if (el && el.value !== t.v) el.addEventListener('blur', () => el.onchange && el.onchange(), { once: true });
   if (el) { el.value = t.v; el.focus(); try { el.setSelectionRange(t.s, t.s); } catch (e) {} }
+}
+
+/* ----- 보고서(기록)를 안 쓴 학생에게 넣을 공통 문구 (2026-12-17 문쌤) -----
+   안 쓴 학생 = 남긴 기록이 0개이고 활동 보고서도 없는 학생. 학년이 함께한 활동만으로 문구 3가지를 제안해요
+   저장: drs_reports/blank_1 · blank_2 { v: [글 3개], at }. 넣으면 그 학생 세특의 '최종 세특'(v[3], pick 3)이 되고 common = 1 · 2 · 3 을 남겨요 */
+const SKB_SCHEMA = { type: 'object', additionalProperties: false, required: ['texts'], properties: { texts: { type: 'array', items: { type: 'string' } } } };
+const skbList = g => gradeStudents(g).filter(m => !NOTES.some(n => n.sid === m.id) && !REPORTS['s_' + m.id]);
+// 임원이면 첫머리에 직책을 붙여요
+const skbText = (id, t) => { const ot = officerTitle(boothRole(id).officer); return (ot ? `${ot}으로 활동하며 ` : '') + String(t || '').trim(); };
+function skbPrompt(g) {
+  return `${gradeFacts(g)}
+
+위는 ${g}학년 부원이 함께한 동아리 활동 기록이야. 활동 소감이나 보고서를 내지 않아 개인 기록이 없는 학생의 '동아리활동 특기사항'에 넣을 공통 문구를 서로 다른 3가지로 써 줘. 교사가 하나를 골라 학생에게 맞는지 확인하고 고쳐 쓸 글이야.
+지킬 것:
+- ${g}학년 모임에서 함께한 활동이 무엇이었고 무엇을 익히는 활동이었는지만 써. 누가 읽어도 특정 학생만의 일로 보이는 행동 · 말 · 소감 · 성장 · 성격은 지어내지 마.
+- 봉사활동(캠페인), 연화제 부스의 맡은 역할, 1388 이수, 임원은 학생마다 다르니 쓰지 마.
+- '뛰어남', '돋보임', '탁월함', '주도함' 처럼 근거 없는 칭찬을 쓰지 마. '~활동에 참여함.' '~을 익힘.' '~을 연습함.' 처럼 담백하게.
+- 세 글은 앞세우는 활동과 문장 짜임을 서로 다르게 해서, 같은 동아리의 여러 학생에게 나누어 넣어도 똑같아 보이지 않게 해.
+- 학생 이름 · '학생은' 같은 주어 없이 바로 활동으로 시작하고, 생기부 말투(~함. ~임. ~익힘.)로 끝내. 동아리 이름은 '또래상담부'.
+- 날짜 · 횟수 · 시간 · 금액 숫자는 쓰지 마. 줄바꿈 없이 한 문단, 띄어쓰기를 넣어 200~300자.`;
+}
+async function skb_make(g) {
+  if (AI_BUSY) return;
+  AI_BUSY = true; aiJob('blank', [g + '학년'], 0); setukMsg(`✍️ ${g}학년 공통 문구 3가지를 쓰는 중이에요…`); ad_renderSetuk();
+  try {
+    const v = ((await aiCall(skbPrompt(g), SKB_SCHEMA)).texts || []).slice(0, 3).map(t => String(t).replace(/\s*\n+\s*/g, ' ').trim());
+    if (v.length < 3 || v.some(t => !t)) throw new Error('세 가지가 다 만들어지지 않았어요. 다시 해 보세요');
+    await db.collection('drs_reports').doc('blank_' + g).set({ v, at: FV.serverTimestamp() });
+    REPORTS['blank_' + g] = { v, at: null };
+    ajStepOk(); aiJobEnd(`${g}학년 공통 문구 3가지를 썼어요`); setukMsg(`✓ ${g}학년 공통 문구 3가지를 썼어요. 읽어 보고 학생에게 넣어 주세요`);
+  } catch (e) { setukMsg('⚠️ ' + e.message, true); aiJobEnd(`${g}학년 공통 문구: ${e.message}`, true); }
+  AI_BUSY = false; ad_renderSetuk();
+}
+async function skb_edit(g, i, val) {
+  const B = REPORTS['blank_' + g]; if (!B) return; const v = B.v.map((t, k) => k === i ? String(val).trim() : t);
+  B.v = v;   // 고치자마자 [넣기]를 눌러도 새 글이 들어가게 먼저 바꿔 둬요 (저장은 누른 단추가 사라지지 않게 조금 뒤에)
+  await new Promise(r => setTimeout(r, 300));
+  try { await db.collection('drs_reports').doc('blank_' + g).set({ v }, { merge: true }); ad_renderSetuk(); } catch (e) { setukMsg('⚠️ 저장하지 못했어요: ' + e.message, true); }
+}
+// 한 학생의 최종 세특 칸에 넣기. 앞에 있던 글은 '지난 글 보기'에 남아요
+async function skbPut(id, i) {
+  const B = REPORTS['blank_' + id[0]], O = REPORTS['setuk_' + id], text = skbText(id, B.v[i]); if (!String(B.v[i] || '').trim()) throw new Error('문구가 비어 있어요');
+  const mine = O && O.v && O.v.length >= 3 && !/^공통 문구/.test(O.v[0].style);   // AI 로 만든 세 글이 있으면 그대로 두어요
+  const v = (mine ? O.v.slice(0, 3) : B.v.map((t, k) => ({ style: `공통 문구 ${k + 1}`, text: skbText(id, t) }))).concat({ style: SKR_FIN, text });
+  const D = { name: nameOf(id), v, pick: 3, common: i + 1 };
+  if (O && O.v) D.prev = { v: O.v, pick: O.pick == null ? null : O.pick };
+  await db.collection('drs_reports').doc('setuk_' + id).set(Object.assign({}, D, O ? {} : { at: FV.serverTimestamp() }, { editedAt: FV.serverTimestamp() }), { merge: true });
+  REPORTS['setuk_' + id] = Object.assign({}, O, D);
+}
+async function skb_put(id, i) {
+  try { await skbPut(id, i); setukMsg(`✓ ${nameOf(id)} 최종 세특에 공통 문구 ${i + 1}을 넣었어요. 아래 이름을 열어 고칠 수 있어요`); } catch (e) { setukMsg('⚠️ 넣지 못했어요: ' + e.message, true); }
+  ad_renderSetuk();
+}
+// 아직 고른 글이 없는 학생에게 1 · 2 · 3 을 돌아가며 (이미 고른 학생은 그대로)
+async function skb_all(g) {
+  const L = skbList(g).filter(m => { const D = REPORTS['setuk_' + m.id]; return !D || D.pick == null; }), miss = [];
+  if (!L.length) return setukMsg(`${g}학년은 모두 글이 정해져 있어요. 바꿀 학생은 그 줄의 번호를 눌러 주세요`);
+  for (const [k, m] of L.entries()) { try { await skbPut(m.id, k % 3); } catch (e) { miss.push(m.name); } }
+  setukMsg(miss.length ? `⚠️ 넣지 못한 학생: ${miss.join(', ')}` : `✓ ${g}학년 ${L.length}명에게 공통 문구를 돌아가며 넣었어요`, !!miss.length); ad_renderSetuk();
+}
+function skb_html(g) {
+  if (notesState !== 'ok' || reportsState !== 'ok') return '';   // 기록을 다 불러오기 전에는 모두 '안 쓴 학생'으로 보여서 기다려요
+  const L = skbList(g), B = REPORTS['blank_' + g], dis = AI_BUSY ? 'disabled' : '';
+  if (!L.length) return `<div class="skb"><h3>보고서를 안 쓴 학생</h3><span class="muted">${g}학년은 모두 기록을 남겼어요.</span></div>`;
+  return `<div class="skb"><h3>보고서를 안 쓴 학생 ${L.length}명에게 넣을 공통 문구</h3>
+    <p class="help" style="margin:0 0 10px">남긴 기록이 하나도 없는 학생이에요. ${g}학년이 함께한 활동만으로 문구 3가지를 제안해요. <b>그 학생이 실제로 참여한 활동인지 확인하고</b>, 봉사 · 부스처럼 학생마다 다른 내용은 넣은 뒤에 덧붙여 주세요.</p>
+    <div class="row" style="gap:6px; flex-wrap:wrap"><button class="btn small ${B ? 'secondary' : ''}" ${dis} onclick="skb_make('${g}')">${B ? '문구 3가지 다시 제안받기' : '문구 3가지 제안받기'}</button>
+      ${B ? `<button class="btn small" ${dis} onclick="skb_all('${g}')">글이 없는 학생에게 1 · 2 · 3 돌아가며 넣기</button>` : ''}</div>
+    ${B ? `<div class="sk-grid">${B.v.map((t, i) => `<div class="sk-v"><div class="row" style="justify-content:space-between; align-items:center"><b>공통 문구 ${i + 1}</b><span class="muted" style="font-size:12px">${[...t].length}자 · ${neisBytes(t).toLocaleString()}바이트</span></div>
+      <textarea id="skb_${g}_${i}" aria-label="공통 문구 ${i + 1}" onchange="skb_edit('${g}', ${i}, this.value)">${esc(t)}</textarea>
+      <div class="row"><button class="btn small secondary" onclick="setukCopy(document.getElementById('skb_${g}_${i}').value)">📋 복사</button></div></div>`).join('')}</div>` : ''}
+    <div style="margin-top:12px">${L.map(m => {
+      const D = REPORTS['setuk_' + m.id], br = boothRole(m.id), hrs = volActs().filter(a => (a.ids || []).includes(m.id)).reduce((s, a) => s + (Number(a.hours) || 0), 0), att = meetingDates().filter(d => dayIds(d).has(m.id)).length;
+      const st = D && D.common && D.pick === 3 ? `공통 문구 ${D.common} 넣음` : D && D.pick != null ? '다른 글을 골라 둠' : D ? '고른 글 없음' : '아직 없음';
+      return `<div class="skb-st"><b>${m.id} ${esc(m.name)}</b>${br.officer ? `<span class="sk-officer">${esc(br.officer)}</span>` : ''}<span class="sk-chip">봉사 ${hrs}시간</span><span class="sk-chip">${br.slot ? '부스 ' + esc(br.slot.split(' ')[0]) : '부스 역할 없음'}</span>${att ? `<span class="sk-chip">출석체크 ${att}번</span>` : ''}<span class="muted" style="font-size:12.5px">${st}</span>
+        ${B ? `<span class="skb-b">${B.v.map((t, i) => `<button class="btn small ${D && D.common === i + 1 && D.pick === 3 ? '' : 'secondary'}" ${dis} onclick="skb_put('${m.id}', ${i})">${i + 1}번 넣기</button>`).join('')}</span>` : ''}</div>`; }).join('')}</div></div>`;
 }
 
 /* ----- 📖 크게 펼쳐 읽고 초안 쓰기: 세 글을 한 장에 크게 이어 보고 문장을 고르면, AI 가 고른 문장들을 자연스러운 한 편의 '초안'으로 써요 -----
