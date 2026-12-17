@@ -399,6 +399,20 @@ export default {
         const reply = res.content.filter((b) => b.type === 'text').map((b) => b.text).join('').trim();
         return json(req, { reply: reply.slice(0, 800) });
       }
+      // ── 🤝 또래상담부 DRS (관리자만, 2026-12-17): 활동 보고서 · 세특 · 공통 문구. 화면(drs/index.html aiCall)이 부탁 글과 답 모양(schema)을 보내요
+      if (url.pathname === '/drs') {
+        const who = await verifyFirebase(String(req.headers.get('Authorization') || '').replace(/^Bearer\s+/i, ''));
+        if (!who || !ADMIN_EMAILS.includes(who.email)) return json(req, { error: '관리자 로그인이 풀렸어요. 새로고침해서 다시 로그인해 주세요' }, 401);
+        const ask = clean(body.user, 60000), schema = body.schema;
+        if (!ask || !schema || typeof schema !== 'object' || JSON.stringify(schema).length > 5000) return json(req, { error: '보낸 내용이 비었거나 모양이 맞지 않아요' }, 400);
+        const res = await client.beta.messages.create({
+          model: MODEL, max_tokens: 16000, output_config: { effort: 'high', format: { type: 'json_schema', schema } }, ...FALLBACK,
+          system: clean(body.system, 3000), messages: [{ role: 'user', content: ask }],
+        });
+        if (res.stop_reason === 'refusal') return json(req, { error: 'AI 가 이 요청을 거절했어요. 기록 내용을 확인해 주세요' }, 422);
+        if (res.stop_reason === 'max_tokens') return json(req, { error: '글이 너무 길어 중간에 끊겼어요. 다시 만들어 보세요' }, 422);
+        return json(req, { text: res.content.filter((b) => b.type === 'text').map((b) => b.text).join('') });
+      }
       // ── 선생님: 일괄 출력용 학생 한 명 (잘한 점 · 격려 · 예상 세특) ──
       if (url.pathname === '/report') {
         const who = await verifyFirebase(String(req.headers.get('Authorization') || '').replace(/^Bearer\s+/i, ''));
