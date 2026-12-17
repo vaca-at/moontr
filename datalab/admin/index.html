@@ -643,18 +643,42 @@ const SK = { run: false, done: 0, total: 0 };
 const skDraft = (m) => A.out[m.key] ?? m.seteuk ?? m.seteukAi ?? (m.fb && m.fb.seteuk) ?? "";
 const skState = (m) => A.out[m.key] != null && A.out[m.key] !== (m.seteuk ?? "") ? "edit" : m.seteuk ? "ok" : skDraft(m) ? "ai" : "none";
 const skList = () => inBan().filter((m) => topicsOf(m).length || algoOf(m).length);
-async function skMakeAll(list) {
+// 한 명 만들기: 서버가 바쁘면(429 등) 몇 초 쉬고 한 번 더 해 봐요
+async function skOne(m) {
+  for (let i = 0; ; i++) {
+    try { const j = await callAdminAI("/seteuk", { evidence: evidence(m) }); await db.collection("datalab_members").doc(m.key).update({ seteukAi: j.text, seteukAiAt: Date.now() }); m.seteukAi = j.text; return; }
+    catch (e) { if (i >= 1) throw e; await new Promise((r) => setTimeout(r, 4000)); }
+  }
+}
+async function skMakeAll(list, n = 3) {
   SK.run = true; SK.done = 0; SK.total = list.length; A.msg = ""; render();
-  const fails = [], q = list.slice();
-  const worker = async () => { while (q.length) { const m = q.shift(); try { const j = await callAdminAI("/seteuk", { evidence: evidence(m) }); await db.collection("datalab_members").doc(m.key).update({ seteukAi: j.text, seteukAiAt: Date.now() }); m.seteukAi = j.text; } catch (e) { fails.push(m.sid + " (" + e.message + ")"); } SK.done++; render(); } };
-  await Promise.all([worker(), worker(), worker()]);
-  SK.run = false; A.msg = fails.length ? `만들지 못한 학생: ${fails.join(", ")} — 다시 눌러 주세요` : `${list.length}명의 세특 초안을 만들었어요. 읽고 고친 뒤 [저장]을 눌러 확정해요`; render();
+  const fails = [], q = list.slice(), stay = (e) => { e.preventDefault(); e.returnValue = ""; };
+  addEventListener("beforeunload", stay);   // 만드는 동안 창을 닫으려 하면 한 번 물어봐요
+  const worker = async () => { while (q.length) { const m = q.shift(); try { await skOne(m); } catch (e) { fails.push(`${m.ban ? m.ban + "반 " : ""}${m.sid} (${e.message})`); } SK.done++; render(); } };
+  await Promise.all(Array.from({ length: n }, worker));
+  removeEventListener("beforeunload", stay);
+  SK.run = false; A.msg = fails.length ? `만들지 못한 학생 ${fails.length}명: ${fails.join(", ")} — 같은 단추를 다시 누르면 남은 학생만 만들어요` : `${list.length}명의 세특 초안을 만들었어요. 읽고 고친 뒤 [저장]을 눌러 확정해요`; render();
+}
+/* 대왕 단추 (2026-12-18): 고른 반과 상관없이 모든 반 · 데이터 실험실 + 알고리즘 실험실을 한 번에.
+   확정한 글(저장)과 지금 고치는 글은 건드리지 않고, 초안이 없거나 AI 초안만 있는 학생을 최신 기록으로 새로 써요.
+   다시 누르면 이번에 만든 학생(오늘 만든 AI 초안)은 건너뛰고 남은 학생만 만들어요 */
+const SK_DAY = () => new Date(new Date().toDateString()).getTime();
+const skKingList = () => A.members.filter((m) => (topicsOf(m).length || algoOf(m).length) && !m.seteuk && A.out[m.key] == null && !(m.seteukAi && (m.seteukAiAt || 0) >= SK_DAY()))
+  .sort((a, b) => String(a.ban).localeCompare(String(b.ban), "ko", { numeric: true }) || a.sid.localeCompare(b.sid));
+async function skKing() {
+  const L = skKingList(); if (!L.length) { A.msg = "새로 만들 학생이 없어요 (모두 확정했거나 오늘 초안을 만들었어요)"; return render(); }
+  const none = L.filter((m) => !skDraft(m)).length, bansN = new Set(L.map((m) => m.ban)).size;
+  if (!confirm(`모든 반(${bansN}개 반) ${L.length}명의 세특 초안을 한 번에 만들까요?\n\n· 초안이 없는 학생 ${none}명은 새로 만들고\n· 예전 AI 초안만 있는 학생 ${L.length - none}명은 최신 탐구 기록으로 다시 써요\n· [저장]해서 확정한 글과 지금 고치는 글은 그대로 둬요\n\n데이터 실험실과 알고리즘 실험실 기록이 함께 들어가요. 다섯 명씩 함께 써서 100명에 5분쯤 걸려요. 끝날 때까지 이 창을 켜 두세요.`)) return;
+  await skMakeAll(L, 5);
 }
 function seteukView() {
   const L = skList(), cnt = { ok: 0, ai: 0, edit: 0, none: 0 }; L.forEach((m) => cnt[skState(m)]++);
   const need = L.filter((m) => skState(m) === "none"), over = L.filter((m) => nbytes(skDraft(m)) > 1500).length;
   const tag = { ok: `<span class="note" style="color:#1d7a4f;font-weight:700">✓ 확정</span>`, ai: `<span class="note" style="color:#a15c00;font-weight:700">AI 초안 · 아직 저장 전</span>`, edit: `<span class="note" style="color:#a15c00;font-weight:700">고치는 중 · 저장 전</span>`, none: `<span class="note">아직 없음</span>` };
+  const K = skKingList();
   return `<div class="bar-h"><div><h1>세특</h1><p>제출 · 진행한 탐구 기록만 근거로 초안을 만들어요. 학번 · 이름은 AI에 보내지 않아요. [저장]한 글이 확정이고, 학생 기록에 함께 저장돼요.</p></div><div class="ctl">${banSel()}</div></div>
+  <div class="box" style="border:2px solid var(--ink);display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap"><div><h2 style="margin:0 0 4px">모든 반 세특 한 번에 만들기</h2><p class="note" style="margin:0">고른 반과 상관없이 모든 반 · 데이터 실험실 + 알고리즘 실험실 기록으로 초안을 만들어요. 확정한 글과 고치는 글은 그대로 두고, 오늘 이미 만든 학생은 건너뛰어요.</p></div>
+    <button class="btn b" style="font-size:16px;padding:12px 22px" data-act="skKing" ${SK.run || A.busy || !K.length ? "disabled" : ""}>${SK.run ? `만드는 중 ${SK.done}/${SK.total}` : K.length ? `모든 반 ${K.length}명 만들기` : "모두 만들었어요"}</button></div>
   <div class="box"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><p style="margin:0;font-size:14px">${A.ban ? esc(A.ban) + "반" : "모든 반"} 탐구한 학생 <b>${L.length}명</b> · 확정 <b>${cnt.ok}</b> · 초안 <b>${cnt.ai + cnt.edit}</b> · 없음 <b>${cnt.none}</b>${over ? ` · <b style="color:#b3261e">1,500바이트 넘침 ${over}</b>` : ""}</p>
     <div class="ctl"><button class="btn b sm" data-act="skAll" ${SK.run || A.busy || !need.length ? "disabled" : ""}>${SK.run ? `만드는 중 ${SK.done}/${SK.total}` : `초안 없는 학생 모두 만들기 (${need.length}명)`}</button><button class="btn sm" data-act="skSaveAll" ${SK.run || !(cnt.ai + cnt.edit) ? "disabled" : ""}>초안 모두 저장 (${cnt.ai + cnt.edit}명)</button><button class="btn w sm" data-act="skCopy">📋 표로 복사 (학번 · 세특)</button></div></div>
     <p class="note" style="margin-top:6px">초안 하나에 몇 초씩, 세 명씩 함께 써요 (반 하나 약 1~2분). 표 복사는 확정한 글을, 확정이 없으면 초안을 넣어요 — 엑셀 · 구글 시트에 붙여 넣고 나이스로 옮겨요.</p></div>
@@ -765,6 +789,7 @@ document.addEventListener("click", async (e) => {
     A.busy = false; return render();
   }
   if (a === "saveSeteuk") { const txt = skDraft(m), at = Date.now(); await db.collection("datalab_members").doc(v).update({ seteuk: txt, seteukAt: at }); m.seteuk = txt; m.seteukAt = at; delete A.out[v]; A.msg = `${m.sid} 세특을 저장했어요`; return render(); }
+  if (a === "skKing") return skKing();
   if (a === "skAll") return skMakeAll(skList().filter((x) => skState(x) === "none"));
   if (a === "skSaveAll") {
     const L = skList().filter((x) => ["ai", "edit"].includes(skState(x)) && skDraft(x).trim()); let n = 0;
