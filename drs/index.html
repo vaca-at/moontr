@@ -3117,8 +3117,40 @@ function aiJob(kind, names, i, ids) {
     <div class="aj-sub">${n > i + 1 ? `다음: ${esc(names.slice(i + 1, i + 4).join(', '))}${n > i + 4 ? ` 외 ${n - i - 4}명` : ''} · ` : ''}창을 닫지 마세요. 그동안 이미 만든 글은 읽고 고칠 수 있어요.</div>`;
   ajTick();
 }
+/* 여럿을 세 명씩 함께 만들기 (2026-12-17): 한 명이 안 돼도 나머지는 계속, 처음부터 · 잇달아 세 명이 안 되면(키 · 크레딧 문제) 멈춰요
+   돌려주는 값 { ok: 만든 수, miss: ['이름 (까닭)'], stop } */
+async function aiPool(kind, list, make, draw) {
+  const q = list.slice(), miss = []; let ok = 0, bad = 0, stop = false;
+  aiJob(kind, list.map(m => m.name), 0, list.map(m => m.id)); AJ.now = {}; AJ.done = 0; AJ.start = Date.now(); ajGroup(); draw();
+  const work = async () => {
+    while (q.length && !stop) {
+      const m = q.shift(), t = Date.now(); AJ.now[m.id] = { t, name: m.name }; ajGroup(); draw();
+      try { await make(m.id); ok++; bad = 0; ajAvg(kind, (Date.now() - t) / 1000); }
+      catch (e) { miss.push(`${m.name} (${e.message})`); if (++bad >= 3) stop = true; }
+      delete AJ.now[m.id]; AJ.done++; ajGroup(); draw();
+    }
+  };
+  await Promise.all([work(), work(), work()]);
+  return { ok, miss, stop };
+}
+function ajGroup() {
+  const el = document.getElementById('aj'); if (!el || !AJ || !AJ.now) return;
+  const n = AJ.names.length, [ic, what] = AJ_KIND[AJ.kind], now = Object.values(AJ.now).map(x => x.name), wait = n - AJ.done - now.length;
+  el.innerHTML = `<div class="aj-line" role="status"><b>${ic} ${esc(now.join(' · ') || '마무리')} · ${what} 만드는 중</b><span class="aj-n">${AJ.done} / ${n}명 끝</span><span class="aj-t" id="ajT" aria-hidden="true"></span></div>
+    <div class="aj-bar"><i id="ajBar"></i></div>
+    <div class="aj-sub">${wait > 0 ? `기다리는 학생 ${wait}명 · ` : ''}세 명씩 함께 만들어요. 창을 닫지 마세요. 그동안 이미 만든 글은 읽고 고칠 수 있어요.</div>`;
+  ajTick();
+}
+function ajTickGroup(t, b) {
+  const n = AJ.names.length, avg = ajAvg(AJ.kind), T = Date.now(), runs = Object.values(AJ.now).map(x => (T - x.t) / 1000);
+  const part = runs.reduce((a, e) => a + Math.min(.9, e / avg * .9), 0), left = (n - AJ.done - part) * avg / Math.min(3, Math.max(1, n - AJ.done));
+  b.style.width = ((AJ.done + part) / n * 100).toFixed(1) + '%';
+  t.textContent = `${ajTime((T - AJ.start) / 1000)}째 · 약 ${ajTime(left)} 남음`;
+  document.querySelectorAll('.aj-sec[data-id]').forEach(x => { const r = AJ.now[x.dataset.id]; if (r) x.textContent = ajTime((T - r.t) / 1000) + '째'; });
+}
 function ajTick() {
   if (!AJ) return; const t = document.getElementById('ajT'), b = document.getElementById('ajBar'); if (!t || !b) return;
+  if (AJ.now) return ajTickGroup(t, b);
   const e = (Date.now() - AJ.t0) / 1000, avg = ajAvg(AJ.kind), n = AJ.names.length, left = avg * (n - AJ.i) - Math.min(e, avg);
   const part = e < avg ? e / avg * .9 : .9 + .08 * (1 - avg / e);   // 다 되기 전에는 끝까지 차지 않게
   b.style.width = ((AJ.i + part) / n * 100).toFixed(1) + '%';
@@ -3135,6 +3167,10 @@ function aiJobEnd(msg, bad) {
 // 학생 줄에 붙이는 표시: 지금 만드는 학생 · 기다리는 학생
 function ajBadge(kind, id) {
   if (!AJ || AJ.kind !== kind) return ''; const k = AJ.ids.indexOf(id);
+  if (AJ.now) {   // 세 명씩 함께
+    const r = AJ.now[id]; if (r) return `<span class="aj-now">만드는 중 <span class="aj-sec" data-id="${id}">${ajTime((Date.now() - r.t) / 1000)}째</span></span>`;
+    const w = k - AJ.done - Object.keys(AJ.now).length; return k < 0 || w < 0 ? '' : `<span class="aj-wait">대기 ${w + 1}번째</span>`;
+  }
   return k < AJ.i ? '' : k === AJ.i ? `<span class="aj-now">만드는 중 <span class="aj-sec">${ajTime((Date.now() - AJ.t0) / 1000)}째</span></span>` : `<span class="aj-wait">대기 ${k - AJ.i}번째</span>`;
 }
 
@@ -3286,14 +3322,14 @@ async function aiGrade(g, onlyNew) {
   if (AI_BUSY) return;
   const list = gradeStudents(g).filter(m => NOTES.some(n => n.sid === m.id) && (!onlyNew || !REPORTS['s_' + m.id]));
   if (!list.length) { alert(onlyNew ? '새로 만들 학생이 없어요 (기록이 있는 학생은 모두 만들었어요).' : '기록을 남긴 학생이 없어요.'); return; }
-  if (!confirm(`${g}학년 ${list.length}명의 보고서를 차례로 만들까요?\n한 명에 1~2분쯤 걸려요. 이 창을 닫지 마세요.`)) return;
-  AI_BUSY = true; let ok = 0; const miss = [];
-  for (let i = 0; i < list.length; i++) {
-    aiJob('report', list.map(m => m.name), i, list.map(m => m.id));
-    ad_aiMsg(`🤖 ${i + 1}/${list.length} · ${list[i].name} 보고서를 쓰는 중이에요…`); ad_renderReports();
-    try { await aiStudentCore(list[i].id); ok++; ajStepOk(); } catch (e) { miss.push(list[i].name); ad_aiMsg(`⚠️ ${list[i].name}: ${e.message}`, true); }
-  }
-  AI_BUSY = false; ad_aiMsg(`✓ ${g}학년 ${ok}/${list.length}명 보고서를 만들었어요`); aiJobEnd(`${g}학년 ${ok} / ${list.length}명 보고서를 만들었어요${miss.length ? ' · 못 만든 학생: ' + miss.join(', ') : ''}`, !!miss.length); ad_renderReports();
+  if (!confirm(`${g}학년 ${list.length}명의 보고서를 만들까요?\n세 명씩 함께 만들어 약 ${Math.ceil(list.length / 3) * 2}분 안쪽이에요. 이 창을 닫지 마세요.`)) return;
+  AI_BUSY = true; let R = { ok: 0, miss: [] };
+  try {
+    if (!REPORTS['common_' + g]) { aiJob('common', [g + '학년'], 0); ad_renderReports(); await ensureCommon(g); }   // 공통 문구는 한 번만 먼저 (세 명이 저마다 만들지 않게)
+    R = await aiPool('report', list, aiStudentCore, ad_renderReports);
+  } catch (e) { R.miss.push(`공통 문구 (${e.message})`); }
+  AI_BUSY = false; const msg = `${g}학년 ${R.ok} / ${list.length}명 보고서를 만들었어요${R.stop ? ' · 잇달아 안 돼서 멈췄어요' : ''}${R.miss.length ? ' · 못 만든 학생: ' + R.miss.join(', ') : ''}`;
+  ad_aiMsg((R.miss.length ? '⚠️ ' : '✓ ') + msg, !!R.miss.length); aiJobEnd(msg, !!R.miss.length); ad_renderReports();
 }
 
 // 한 학생의 A4 보고서 (1쪽 공통 · 2쪽 나의 활동 · 3쪽 돌아보며)
@@ -3481,13 +3517,10 @@ async function setukGrade(g, old) {   // old = 예전 유형으로 만든 학생
   if (AI_BUSY) return;
   const list = gradeStudents(g).filter(m => { const D = REPORTS['setuk_' + m.id]; return old ? D && setukOld(D) && D.pick == null : !D; });
   if (!list.length) return setukMsg(`${g}학년은 모두 만들어 두었어요. 다시 만들 학생은 그 줄의 [다시]를 눌러 주세요`);
-  AI_BUSY = true; let ok = 0;
-  for (const [i, m] of list.entries()) {
-    aiJob('setuk', list.map(x => x.name), i, list.map(x => x.id));
-    setukMsg(`✍️ ${g}학년 ${i + 1} / ${list.length} · ${m.name} 세특을 쓰는 중이에요…`); ad_renderSetuk();
-    try { await setukMake(m.id); ok++; ajStepOk(); } catch (e) { setukMsg(`⚠️ ${m.name}: ${e.message}`, true); aiJobEnd(`${ok}명까지 만들고 ${m.name} 차례에서 멈췄어요: ${e.message}`, true); break; }
-  }
-  AI_BUSY = false; if (ok === list.length) { setukMsg(`✓ ${g}학년 ${ok}명 세특을 만들었어요`); aiJobEnd(`${g}학년 ${ok}명 세특을 만들었어요`); } ad_renderSetuk();
+  AI_BUSY = true; setukMsg(`✍️ ${g}학년 ${list.length}명 세특을 세 명씩 함께 쓰는 중이에요…`);
+  const R = await aiPool('setuk', list, id => setukMake(id), ad_renderSetuk);
+  AI_BUSY = false; const msg = `${g}학년 ${R.ok} / ${list.length}명 세특을 만들었어요${R.stop ? ' · 잇달아 안 돼서 멈췄어요' : ''}${R.miss.length ? ' · 못 만든 학생: ' + R.miss.join(', ') : ''}`;
+  setukMsg((R.miss.length ? '⚠️ ' : '✓ ') + msg, !!R.miss.length); aiJobEnd(msg, !!R.miss.length); ad_renderSetuk();
 }
 async function setukEdit(id, i, val) {
   const D = REPORTS['setuk_' + id]; if (!D) return;
