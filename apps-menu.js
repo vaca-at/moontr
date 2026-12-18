@@ -50,6 +50,7 @@
     '#appsMenu .am-x{display:none;margin-left:auto;width:36px;height:36px;border:0;border-radius:50%;background:var(--am-hov);color:var(--am-ink);font:400 18px/1 sans-serif;cursor:pointer}',
     '#appsMenu .am-g{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin:0;padding:0;list-style:none}',
     '#appsMenu .am-g li{margin:0;min-width:0}',
+    '#appsMenu .am-all{display:block;margin:10px 4px 0;padding:12px;border-radius:14px;background:var(--am-hov);color:var(--am-ink);font-size:14.5px;font-weight:800;text-align:center;text-decoration:none}',   /* 2026-12-19 설명서 모음 /guide 로 가는 길 */
     '#appsMenu .am-g a{display:flex;align-items:center;gap:13px;padding:10px;border-radius:16px;color:inherit;text-decoration:none;transition:background .15s}',
     '#appsMenu .am-g a:hover,#appsMenu .am-g a[aria-current]{background:var(--am-hov)}',
     '#appsMenu .am-g img{width:54px;height:54px;border-radius:13px;flex:none;display:block;box-shadow:0 3px 9px rgba(20,28,45,.16);transition:transform .2s}',
@@ -77,7 +78,7 @@
     + APPS.slice().reverse().map(function (a) {
         var cur = a.k === now;
         return '<li><a href="' + abs(a.u) + '"' + (cur ? ' aria-current="page"' : '') + '><img src="' + abs(a.i) + '" alt="" loading="lazy"><span class="am-t"><span class="am-n">' + a.n + (isNew(a.d) && !cur ? '<span class="am-new">새 앱</span>' : '') + '</span><span class="am-d">' + (cur ? '지금 보는 앱이에요' : a.t) + '</span></span></a></li>';
-      }).join('') + '</ul></div>';
+      }).join('') + '</ul><a class="am-all" href="' + M + '/guide/' + (now ? '#' + now : '') + '">설명서 모음에서 한눈에 보기 ›</a></div>';
   var btn = box.querySelector('.am-b'), pan = box.querySelector('.am-p'), top = document.querySelector('header.top');
   function open(on) {
     pan.hidden = !on; btn.setAttribute('aria-expanded', String(on));

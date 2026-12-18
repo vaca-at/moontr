@@ -74,6 +74,20 @@
     'img{max-width:100%}a{text-decoration:none!important}}'
   ].join('\n');
   document.head.appendChild(css); document.documentElement.classList.add('gt-' + k);
+  // 📚 설명서 모음(/guide, 2026-12-19) 안에서 열릴 때 (?hub=1): 위 띠 · 큰 소개 칸 · 머리말을 숨기고, 차례는 작은 칩 한 줄(옆으로 밀기)로 위에 붙여 본문이 바로 보이게
+  if (/[?&]hub=1/.test(location.search)) {
+    var hc = document.createElement('style');
+    hc.textContent = 'header.top,.band,.px,.aw,.hero,#gTop,.first,#appsMenu,.cta,.foot,main>h1,main>.lead{display:none!important}'
+      + 'main,.in{padding-top:6px!important;margin-top:0!important}'
+      + '.toc{display:flex!important;flex-wrap:nowrap!important;gap:6px!important;overflow-x:auto;scrollbar-width:none;position:sticky;top:0;z-index:20;margin:0 0 6px!important;padding:10px 2px!important;grid-template-columns:none!important;list-style:none!important}'
+      + '.toc::-webkit-scrollbar{display:none}.toc li{flex:none;margin:0!important;list-style:none}'
+      + '.toc a{flex:none;display:flex!important;align-items:center;gap:5px;white-space:nowrap;height:auto!important;min-height:0!important;font-family:-apple-system,"Apple SD Gothic Neo",sans-serif!important;font-size:13.5px!important;font-weight:700!important;line-height:1.2!important;padding:7px 12px!important;border-radius:999px!important;border-width:1px!important}'
+      + '.toc a span,.toc a i{font-size:12px!important;min-width:0!important;width:auto!important;height:auto!important}'
+      + 'main>section:first-of-type,.sec:first-of-type,#secs>:first-child{margin-top:4px!important}';
+    document.head.appendChild(hc); document.documentElement.classList.add('gt-hub');
+    var tocBg = function () { var t = document.querySelector('.toc'); if (t) t.style.background = getComputedStyle(document.body).backgroundColor; };
+    tocBg(); setTimeout(tocBg, 300);
+  }
 
   var S = function (p) { return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + p + '</svg>'; };
   var I = { link:S('<path d="M10 14a4 4 0 0 0 5.700.300l3-3a4 4 0 0 0-5.700-5.700l-1.200 1.200"/><path d="M14 10a4 4 0 0 0-5.700-.300l-3 3a4 4 0 0 0 5.700 5.700l1.200-1.200"/>'), share:S('<path d="M12 15V3.500M8 7l4-4 4 4"/><path d="M7 11H5.500v9.500h13V11H17"/>'), down:S('<path d="M12 3.500V15M8 11.500l4 4 4-4"/><path d="M4.500 20.500h15"/>'), print:S('<path d="M7 8.500V3.500h10v5"/><path d="M7 17.500H4.500v-9h15v9H17"/><path d="M7 14h10v6.500H7z"/>') };
