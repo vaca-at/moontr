@@ -149,7 +149,7 @@ function life(n) {
   return SOON.has(n) ? 3 : 7;
 }
 function hit(s, q) {
-  q = q.replace(/ /g, ''); if (!q) return true;
+  q = q.replace(/ /g, '').replace(/오뎅/g, '어묵'); if (!q) return true;   // 오뎅이라고 적어도 (2026-12-18)
   const n = s.name.replace(/ /g, ''), cut = q.replace(/(국|탕|찌개)$/, '');
   return n.includes(q) || (cut && n.includes(cut)) || s.ing.some((i) => i.fresh && i.base.replace(/ /g, '').includes(cut || q));
 }
