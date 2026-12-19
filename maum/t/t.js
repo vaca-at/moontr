@@ -46,7 +46,6 @@
       return '<div class="qc" id="q' + n + '"><p class="qt"><em>' + (n + 1) + '</em>' + (it.type === 'pick' ? '' : esc(it.text)) + '</p>' + body + '</div>';
     }).join('');
     h += '<button class="go" data-a="done">' + (st.i < keys.length - 1 ? '다음: ' + esc(TESTS[keys[st.i + 1]].n) : '결과 보기') + '</button>'
-      + '<p class="fine">로그인 없이 · 답과 결과는 어디에도 저장하지 않아요</p>'
       + (many ? '<div class="one">' + ALL.map(function (k) { return '<a href="?t=' + k + '">' + esc(TESTS[k].n) + '만</a>'; }).join('') + '</div>' : '<div class="one"><a href="./">네 가지 한 번에 하기</a></div>');
     $v.innerHTML = h;
   }
@@ -119,7 +118,7 @@
     var sum = prof ? prof.text.split('.')[0] + '.' : V[ks[0]].f.hero.text.split('.')[0] + '.';
     // 알록달록 결과 카드 (2026-12-19): 앱 그림 그대로 = 손 흔드는 캐릭터(card/me) · 섬 그림(card/b0), 검사마다 앱 포스터 색
     var h = top() + '<div class="pop"><img class="isl" src="../card/b' + PIC + '.webp" alt=""><img class="me" src="../card/me.webp" alt="">'
-      + '<div class="pt"><small>' + (mine ? '나의 마음한편 결과' : '친구가 보낸 마음한편 결과') + '</small><h1>' + esc(title) + '</h1><p>' + esc(sum) + '</p></div></div>'
+      + '<div class="pt"><small>' + (mine ? '나의 결과' : '친구가 보낸 결과') + '</small><h1>' + esc(title) + '</h1><p>' + esc(sum) + '</p></div></div>'
       + '<div class="ptiles">' + ks.map(function (k) { return '<div class="pti" style="background:' + TESTS[k].bg + ';color:' + TESTS[k].fg + '"><small>' + esc(TESTS[k].n) + '</small><b>' + esc(V[k].big) + '</b><span>' + esc(V[k].small) + '</span><p>' + esc(desc(k, r, V[k])) + '</p></div>'; }).join('') + '</div>';
     if (mine) h += '<div class="send"><h3>친구에게 보내기</h3><p class="k">사진만 보내거나, 아래 글을 그대로 또는 고쳐서 사진과 함께 보내요.</p>'
       + '<textarea id="msg" rows="4">' + esc(msgOf(title)) + '</textarea>'
@@ -204,7 +203,7 @@
       rr(40, 40, W - 80, 520, 48, '#FFF7EE');
       if (isl) g.drawImage(isl, 560, 70, 480, 480);
       if (me) g.drawImage(me, 690, 150, 255, 340);
-      g.fillStyle = '#C9765E'; g.font = '700 32px ' + S; g.fillText('나의 마음한편 결과', 90, 130);
+      g.fillStyle = '#C9765E'; g.font = '700 32px ' + S; g.fillText('나의 결과', 90, 130);
       g.fillStyle = '#1F2328'; g.font = '84px ' + U; wrap(title, 90, 240, 520, 96);
       g.fillStyle = '#4A5058'; g.font = '500 32px ' + S; wrap(sum, 90, 470, 480, 46);
       if (ks.length === 1) {   // 검사 하나만 (2026-12-19): 그 검사 색 판을 넓게 + 점수 막대
@@ -239,7 +238,7 @@
       g.fillStyle = '#8A6F5E'; g.font = '700 30px ' + S; g.textAlign = 'center'; g.fillText(addr(), W / 2, H - 50); g.textAlign = 'left';
       return new Promise(function (ok) { c.toBlob(ok, 'image/png'); });
     }).then(function (b) {
-      var f = new File([b], '마음한편 결과.png', { type: 'image/png' });
+      var f = new File([b], '내 결과.png', { type: 'image/png' });
       if (navigator.canShare && navigator.canShare({ files: [f] })) return navigator.share(text ? { files: [f], text: text } : { files: [f] }).catch(function () {});
       var a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = f.name; a.click();
       if (text && navigator.clipboard) navigator.clipboard.writeText(text).then(function () { toast('사진을 저장하고 글을 복사했어요'); }); else toast('사진을 저장했어요');
