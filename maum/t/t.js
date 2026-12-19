@@ -16,7 +16,9 @@
   // 공유 모양 (네모 위로 화살표, 아이폰 공유 그림과 같은 꼴)
   var SHARE = '<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 14.5V3.5M8 7.5l4-4 4 4"/><path d="M8.5 10.5H6.5v10h11v-10h-2"/></svg>';
   var PIC = Math.floor(Math.random() * 8);   // 섬 그림 여덟 장 중 하나
-  function msgOf(title) { return '제 마음한편 검사 결과를 공유합니다! 저는 \'' + title + '\'래요.\n너도 해 보고 알려 줄래? 로그인 없이 9분이면 돼.\n'; }
+  // 보낼 글 (2026-12-19 문쌤 고름: 3안 · 차분하게, '마음한편' 이름은 빼고)
+  function msgOf(title) { return '저를 돌아보는 테스트를 해 봤어요. 저는 \'' + title + '\'래요.\n짧게 끝나니 시간 날 때 한번 해 보세요. 어떤 결과가 나왔는지도 궁금해요.\n'; }
+  var SH_T = '';
   var qs = new URLSearchParams(location.search), one = qs.get('t'), keys = TESTS[one] ? [one] : ALL;
   var st = null, res = {};
 
@@ -66,8 +68,8 @@
   // 검사 하나 끝 → 그 결과 팝업 + 공유하기 + 이어서 할까요 (2026-12-19 문쌤)
   function sheet(k) {
     KEEP = { r: res, mine: true };
-    var w = view(k, res), f = w.f, x = TESTS[k], last = st.i >= keys.length - 1, nx = last ? null : TESTS[keys[st.i + 1]], bars = '';
-    if (k === 'mbti') f.sections.forEach(function (s) { if (s.h === '네 가지 고르기') s.items.forEach(function (a) { bars += '<div class="axis"><div class="ab"><' + (a.leftOn ? 'b' : 'span') + '>' + esc(a.left) + '</' + (a.leftOn ? 'b' : 'span') + '><' + (a.leftOn ? 'span' : 'b') + '>' + esc(a.right) + '</' + (a.leftOn ? 'span' : 'b') + '></div><div class="bar"><div class="tr"><u style="width:' + Math.max(3, a.value) + '%"></u></div></div></div>'; }); });
+    var w = view(k, res), f = w.f, x = TESTS[k]; SH_T = k === 'mbti' ? res.mbti.code + ' · ' + f.nickname : f.nickname; var last = st.i >= keys.length - 1, nx = last ? null : TESTS[keys[st.i + 1]], bars = '';
+    if (k === 'mbti') f.sections.forEach(function (s) { if (s.h === '네 가지 고르기') s.items.forEach(function (a) { bars += '<div class="axis"><div class="ab"><' + (a.leftOn ? 'b' : 'span') + '>' + esc(a.left) + ' ' + a.value + '%</' + (a.leftOn ? 'b' : 'span') + '><' + (a.leftOn ? 'span' : 'b') + '>' + (100 - a.value) + '% ' + esc(a.right) + '</' + (a.leftOn ? 'span' : 'b') + '></div>' + two(a) + '</div>'; }); });
     else if (k === 'attach') bars = bar('관계 불안', res.attach.scores[0], MR.bandName(res.attach.scores[0])) + bar('거리 두기', res.attach.scores[1], MR.bandName(res.attach.scores[1]));
     else { var names = Object.keys(MR.R), base = k === 'temper' ? 0 : 4; res[k].scores.forEach(function (v, j) { bars += bar(names[base + j], v, MR.bandName(v)); }); }
     var h = '<div class="sheet" id="sheet"><div class="sbox"><p class="k">' + (keys.length > 1 ? (st.i + 1) + '단계 결과 · ' : '') + esc(x.n) + '</p>'
@@ -118,11 +120,11 @@
     // 알록달록 결과 카드 (2026-12-19): 앱 그림 그대로 = 손 흔드는 캐릭터(card/me) · 섬 그림(card/b0), 검사마다 앱 포스터 색
     var h = top() + '<div class="pop"><img class="isl" src="../card/b' + PIC + '.webp" alt=""><img class="me" src="../card/me.webp" alt="">'
       + '<div class="pt"><small>' + (mine ? '나의 마음한편 결과' : '친구가 보낸 마음한편 결과') + '</small><h1>' + esc(title) + '</h1><p>' + esc(sum) + '</p></div></div>'
-      + '<div class="ptiles">' + ks.map(function (k) { return '<div class="pti" style="background:' + TESTS[k].bg + ';color:' + TESTS[k].fg + '"><small>' + esc(TESTS[k].n) + '</small><b>' + esc(V[k].big) + '</b><span>' + esc(V[k].small) + '</span></div>'; }).join('') + '</div>';
-    if (mine) h += '<div class="send"><h3>친구에게 보내기</h3><p class="k">글은 그대로 보내도 되고, 고쳐서 보내도 돼요. 결과 사진과 함께 가요.</p>'
+      + '<div class="ptiles">' + ks.map(function (k) { return '<div class="pti" style="background:' + TESTS[k].bg + ';color:' + TESTS[k].fg + '"><small>' + esc(TESTS[k].n) + '</small><b>' + esc(V[k].big) + '</b><span>' + esc(V[k].small) + '</span><p>' + esc(desc(k, r, V[k])) + '</p></div>'; }).join('') + '</div>';
+    if (mine) h += '<div class="send"><h3>친구에게 보내기</h3><p class="k">사진만 보내거나, 아래 글을 그대로 또는 고쳐서 사진과 함께 보내요.</p>'
       + '<textarea id="msg" rows="4">' + esc(msgOf(title)) + '</textarea>'
-      + '<div class="duo"><button class="s" data-a="img">사진 저장</button><button class="p" data-a="sendimg">' + SHARE + '사진이랑 같이 보내기</button></div>'
-      + '<button class="txt" data-a="sendtxt">글과 링크만 보내기</button></div>';
+      + '<div class="duo"><button class="s" data-a="img">사진만 보내기</button><button class="p" data-a="sendimg">' + SHARE + '글과 사진 보내기</button></div>'
+      + '</div>';
     else h += '<button class="go" data-a="me" style="margin-top:14px">나도 해 보기</button>';
     ks.forEach(function (k) { h += detail(k, V[k], r, mine); });
     h += '<a class="app" href="' + STORE + '" target="_blank" rel="noopener"><img src="' + ICON + '" alt=""><div><b>마음한편 앱에서 더 보기</b><span>친구 · 가족과 결과를 맞춰 닮은 점 · 다른 점, 9가지 마음 유형 · 행동 스타일까지</span></div></a>'
@@ -138,7 +140,7 @@
     if (k === 'mbti') {
       h += '<p>' + esc(f.hero.text) + '</p>';
       f.sections.forEach(function (s) { if (s.type !== 'box') return;
-        if (s.h === '네 가지 고르기') s.items.forEach(function (a) { h += '<div class="axis"><small>' + esc(a.title) + '</small><div class="ab"><' + (a.leftOn ? 'b' : 'span') + '>' + esc(a.left) + '</' + (a.leftOn ? 'b' : 'span') + '><' + (a.leftOn ? 'span' : 'b') + '>' + esc(a.right) + '</' + (a.leftOn ? 'span' : 'b') + '></div><div class="bar"><div class="tr"><u style="width:' + Math.max(3, a.value) + '%"></u></div></div></div>'; });
+        if (s.h === '네 가지 고르기') s.items.forEach(function (a) { h += '<div class="axis"><small>' + esc(a.title) + '</small><div class="ab"><' + (a.leftOn ? 'b' : 'span') + '>' + esc(a.left) + ' ' + a.value + '%</' + (a.leftOn ? 'b' : 'span') + '><' + (a.leftOn ? 'span' : 'b') + '>' + (100 - a.value) + '% ' + esc(a.right) + '</' + (a.leftOn ? 'span' : 'b') + '></div>' + two(a) + '</div>'; });
         else if (s.h === '이럴 때 빛나요' || s.h === '이것만 살펴 줘요') h += '<div class="vt"><b>' + esc(s.h) + '</b><br>' + esc(s.items.map(function (i) { return i.text; }).join(' ')) + '</div>'; });
     } else if (k === 'attach') {
       h += '<p>' + esc(f.hero.text) + '</p>' + bar('관계 불안', r.attach.scores[0], MR.bandName(r.attach.scores[0])) + bar('거리 두기', r.attach.scores[1], MR.bandName(r.attach.scores[1]));
@@ -162,6 +164,27 @@
     if (navigator.share) return navigator.share({ title: '마음한편 테스트', text: text, url: url }).catch(function () {});
     (navigator.clipboard ? navigator.clipboard.writeText(url) : Promise.reject()).then(function () { toast('링크를 복사했어요'); }, function () { prompt('이 주소를 복사해 주세요', url); });
   }
+  // 사진 아래 주소 = 친구가 할 테스트 주소 그대로 (하나만 했으면 ?t= 까지)
+  function addr() { return 'moontr.site/maum/t/' + (one ? '?t=' + one : ''); }
+  // 사진용 막대: 16유형 = 네 축 (고른 쪽 글자), 기질 · 성격 = 척도, 가까운 사이 = 두 축
+  function bars(k, r, f) {
+    if (k === 'mbti') { var o = []; f.sections.forEach(function (s) { if (s.h === '네 가지 고르기') s.items.forEach(function (a) { o.push({ l: a.left + ' ' + a.value + '%', r: (100 - a.value) + '% ' + a.right, v: a.value, two: true, on: a.leftOn }); }); }); return o; }
+    if (k === 'attach') return [{ l: '관계 불안', r: MR.bandName(r.attach.scores[0]) + ' · ' + r.attach.scores[0], v: r.attach.scores[0] }, { l: '거리 두기', r: MR.bandName(r.attach.scores[1]) + ' · ' + r.attach.scores[1], v: r.attach.scores[1] }];
+    var names = Object.keys(MR.R), base = k === 'temper' ? 0 : 4;
+    return r[k].scores.map(function (v, j) { return { l: names[base + j], r: MR.bandName(v) + ' · ' + v, v: v }; });
+  }
+  // 두 쪽 막대 (2026-12-19 문쌤): E 가 적으면 I 쪽이 다른 색으로 채워져요. 고른 쪽 진하게 · 반대쪽 연하게
+  function two(a) { var v = Math.max(0, Math.min(100, a.value));
+    // 앱 SplitBar 와 같게: 고른 쪽 = 강조색, 반대쪽 = 옅은 회색, 가운데 50 자리에 세로선
+    return '<div class="two"><u class="' + (a.leftOn ? 'on' : '') + '" style="width:' + v + '%"></u><u class="' + (a.leftOn ? '' : 'on') + '" style="width:' + (100 - v) + '%"></u><i></i></div>'; }
+  // 결과 칸마다 짧은 설명 (2026-12-19 문쌤): 16유형 · 가까운 사이 = 결과 글 첫 문장, 기질 · 성격 = 가장 큰 것의 '이럴 때 빛나요'
+  function desc(k, r, vw) {
+    var first = function (t) { t = String(t || ''); var m = t.match(/^.*?(요|다)[.!]/); return (m ? m[0] : t).trim(); };
+    if (k === 'mbti') return first(vw.f.hero.text);
+    if (k === 'attach') { var t = vw.f.hero.text.split('. '); return first(t[1] || t[0]); }
+    var x = r[k], top = 0; x.scores.forEach(function (v, j) { if (v > x.scores[top]) top = j; });
+    var rd = MR.of(Object.keys(MR.R)[(k === 'temper' ? 0 : 4) + top], x.scores[top]); return first(rd && rd.g);
+  }
   function load(src) { return new Promise(function (ok) { var i = new Image(); i.onload = function () { ok(i); }; i.onerror = function () { ok(null); }; i.src = src; }); }
   function image(text) {
     var r = KEEP.r, ks = ALL.filter(function (k) { return r[k]; }), V = {}; ks.forEach(function (k) { V[k] = view(k, r); });
@@ -170,23 +193,50 @@
     var c = document.createElement('canvas'), W = 1080, H = 1350, g = c.getContext('2d'); c.width = W; c.height = H;
     var U = '"UNZ", "Apple SD Gothic Neo", sans-serif', S = '-apple-system, "Apple SD Gothic Neo", sans-serif';
     function rr(x, y, w, h, rad, col) { g.fillStyle = col; g.beginPath(); g.roundRect(x, y, w, h, rad); g.fill(); }
+    function lines(t, x, y, maxW, lh, max) { var out = [], line = '';
+      t.split(' ').forEach(function (w) { if (line && g.measureText(line + w).width > maxW) { out.push(line); line = ''; } line += w + ' '; }); out.push(line);
+      if (out.length > max) { out = out.slice(0, max); out[max - 1] = out[max - 1].trim().slice(0, -1) + '…'; }
+      out.forEach(function (l, j) { g.fillText(l.trim(), x, y + j * lh); }); }
     function wrap(t, x, y, maxW, lh) { var line = ''; t.split(' ').forEach(function (w) { if (line && g.measureText(line + w).width > maxW) { g.fillText(line, x, y); y += lh; line = ''; } line += w + ' '; }); g.fillText(line, x, y); return y; }
     return Promise.all([document.fonts.load('80px UNZ'), load('../card/b' + PIC + '.webp'), load('../card/me.webp')]).then(function (L) {
       var isl = L[1], me = L[2];
       g.fillStyle = '#FBEBDD'; g.fillRect(0, 0, W, H);
-      rr(40, 40, W - 80, 560, 48, '#FFF7EE');
+      rr(40, 40, W - 80, 520, 48, '#FFF7EE');
       if (isl) g.drawImage(isl, 560, 70, 480, 480);
       if (me) g.drawImage(me, 690, 150, 255, 340);
       g.fillStyle = '#C9765E'; g.font = '700 32px ' + S; g.fillText('나의 마음한편 결과', 90, 130);
       g.fillStyle = '#1F2328'; g.font = '84px ' + U; wrap(title, 90, 240, 520, 96);
       g.fillStyle = '#4A5058'; g.font = '500 32px ' + S; wrap(sum, 90, 470, 480, 46);
-      var tw = (W - 80 - 20) / 2, th = 300;
-      ks.forEach(function (k, i) { var x = 40 + (i % 2) * (tw + 20), y = 630 + Math.floor(i / 2) * (th + 20), t = TESTS[k];
+      if (ks.length === 1) {   // 검사 하나만 (2026-12-19): 그 검사 색 판을 넓게 + 점수 막대
+        var k1 = ks[0], t1 = TESTS[k1], rows = bars(k1, r, V[k1].f), px = 40, py = 630, pw = W - 80, ph = H - 630 - 110;
+        rr(px, py, pw, ph, 44, t1.bg); g.fillStyle = t1.fg;
+        g.globalAlpha = .8; g.font = '700 30px ' + S; g.fillText(t1.n, px + 50, py + 76); g.globalAlpha = 1;
+        g.font = '64px ' + U; g.fillText(V[k1].big, px + 50, py + 166);
+        var gap = Math.min(96, (ph - 230) / rows.length), y0 = py + 236;
+        rows.forEach(function (o, j) { var y = y0 + j * gap;
+          var lw8 = o.two ? (o.on ? '800 ' : '500 ') : '700 ', rw8 = o.two ? (o.on ? '500 ' : '800 ') : '700 ';
+          g.globalAlpha = o.two && !o.on ? .6 : .95; g.font = lw8 + '27px ' + S; g.textAlign = 'left'; g.fillText(o.l, px + 50, y);
+          g.globalAlpha = o.two && o.on ? .6 : .95; g.font = rw8 + '27px ' + S; g.textAlign = 'right'; g.fillText(o.r, px + pw - 50, y); g.textAlign = 'left'; g.globalAlpha = 1;
+          if (o.two) { var bw = pw - 100, lw = bw * o.v / 100;   // 두 쪽: 고른 쪽 진하게, 반대쪽 연하게
+            var dim = 'rgba(0,0,0,.2)';
+            if (lw > 3) rr(px + 50, y + 16, lw - 3, 16, 8, o.on ? t1.fg : dim);
+            if (bw - lw > 3) rr(px + 50 + lw + 3, y + 16, bw - lw - 3, 16, 8, o.on ? dim : t1.fg);
+            g.globalAlpha = .7; rr(px + 50 + bw / 2 - 1.5, y + 10, 3, 28, 1.5, t1.fg); g.globalAlpha = 1; return; }
+          g.globalAlpha = .22; rr(px + 50, y + 16, pw - 100, 16, 8, t1.fg); g.globalAlpha = 1;
+          rr(px + 50, y + 16, Math.max(16, (pw - 100) * o.v / 100), 16, 8, t1.fg); });
+        var left = py + ph - (y0 + rows.length * gap);   // 막대가 적어 남는 자리 = '해 볼 것' 한마디
+        if (left > 150) { var tip = ''; V[k1].f.sections.forEach(function (x) { if (x.h === '해 볼 것' && x.items[0]) tip = x.items[0].text; });
+          if (tip) { g.globalAlpha = .75; g.font = '700 26px ' + S; g.fillText('해 볼 것', px + 50, y0 + rows.length * gap + 30); g.globalAlpha = 1; g.font = '500 30px ' + S; wrap(tip, px + 50, y0 + rows.length * gap + 76, pw - 100, 44); } }
+      } else {
+      var tw = (W - 80 - 20) / 2, th = 330;
+      ks.forEach(function (k, i) { var x = 40 + (i % 2) * (tw + 20), y = 580 + Math.floor(i / 2) * (th + 20), t = TESTS[k];
         rr(x, y, tw, th, 40, t.bg); g.fillStyle = t.fg;
         g.globalAlpha = .8; g.font = '700 28px ' + S; g.fillText(t.n, x + 40, y + 66); g.globalAlpha = 1;
-        g.font = (V[k].big.length > 7 ? 50 : 70) + 'px ' + U; g.fillText(V[k].big, x + 40, y + 170);
-        g.globalAlpha = .85; g.font = '600 27px ' + S; g.fillText(V[k].small.length > 17 ? V[k].small.slice(0, 16) + '…' : V[k].small, x + 40, y + 240); g.globalAlpha = 1; });
-      g.fillStyle = '#8A6F5E'; g.font = '700 30px ' + S; g.textAlign = 'center'; g.fillText('moontr.site/maum/t  ·  로그인 없이 9분', W / 2, H - 50); g.textAlign = 'left';
+        g.font = (V[k].big.length > 7 ? 50 : 70) + 'px ' + U; g.fillText(V[k].big, x + 40, y + 158);
+        g.globalAlpha = .85; g.font = '600 27px ' + S; g.fillText(V[k].small.length > 17 ? V[k].small.slice(0, 16) + '…' : V[k].small, x + 40, y + 218); g.globalAlpha = 1;
+        g.font = '500 24px ' + S; g.globalAlpha = .9; lines(desc(k, r, V[k]), x + 40, y + 262, tw - 76, 34, 2); g.globalAlpha = 1; });
+      }
+      g.fillStyle = '#8A6F5E'; g.font = '700 30px ' + S; g.textAlign = 'center'; g.fillText(addr(), W / 2, H - 50); g.textAlign = 'left';
       return new Promise(function (ok) { c.toBlob(ok, 'image/png'); });
     }).then(function (b) {
       var f = new File([b], '마음한편 결과.png', { type: 'image/png' });
@@ -205,14 +255,13 @@
     if (b.dataset.q != null) return pick(b);
     switch (b.dataset.a) {
       case 'done': return finish();
-      case 'share': return send(link(true), '마음한편 테스트 결과예요. 로그인 없이 너도 해 봐');
+      case 'share': return send(link(true), msgOf(SH_T));
       case 'next': unsheet(); return begin(st.i + 1);
       case 'all': unsheet(); history.replaceState(null, '', '?' + (one ? 't=' + one + '&' : '') + 'r=' + enc(res)); return result(res, true);
       case 'img': return image();
       case 'sendimg': return image(msgText());
-      case 'sendtxt': return send(link(false), msgText());
       case 'link': return send(link(true), '나의 마음한편 테스트 결과예요');
-      case 'friend': return send(link(false), '로그인 없이 9분, 나는 어떤 사람일까? 해 보고 결과 보내 줘');
+      case 'friend': return send(link(false), '나는 어떤 사람일까? 해 보고 결과 보내 줘');
       case 'me': location.href = location.pathname; return;
     }
   });
