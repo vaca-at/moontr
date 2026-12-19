@@ -3182,14 +3182,14 @@
       if (!s.length) return null;
       var so = orderDesc(s);
       var tp = st.scales[Math.min(so[0], st.scales.length - 1)];
-      var at = null;
+      var atp = null;   // (2026-12-19) 'at' 이름이 날짜(at)와 겹쳐 결과가 멈추던 것 고침
       if (st.id === 'attach') {   // 가까운 사이 마음 스타일: 관계 불안 · 거리 두기 두 축 → 네 가지 (앱 SimpleTests.attachType 과 같게)
         var src = D.simple.filter(function (x) { return x.id === 'attach'; })[0];
-        var ha = s[0] >= 50, hv = s[1] >= 50; at = src.types[ha ? (hv ? 3 : 1) : (hv ? 2 : 0)];
+        var ha = s[0] >= 50, hv = s[1] >= 50; atp = src.types[ha ? (hv ? 3 : 1) : (hv ? 2 : 0)];
       }
-      hero(st.resultTitle, at ? at.name : tp.short, at ? at.short + '. ' + at.text : tp.text);
+      hero(st.resultTitle, atp ? atp.name : tp.short, atp ? atp.short + '. ' + atp.text : tp.text);
       again(st.scales.map(function (x) { return x.name; }));
-      box('해 볼 것', [txt(at ? at.tip : tp.tip)]);
+      box('해 볼 것', [txt(atp ? atp.tip : tp.tip)]);
       if (st.id === 'career' || st.id === 'interest') {   // 진로: 어울리는 직업 · 공부
         var ci = Math.min(so[0], D.careerJobs.length - 1);
         var citems = [{ k: 'chips', list: D.careerJobs[ci].slice() }, txt(D.careerStudy[ci])];
