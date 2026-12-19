@@ -29,9 +29,18 @@
 
   // ── 문항: 대문 없이 바로, 한 단계 문항을 위에서 아래로 쭉 (2026-12-19 문쌤)
   function begin(i) { var k = keys[i], s = T.start(TESTS[k].kind, { set: 0 }); st = { i: i, k: k, s: s, a: [] }; list(); scrollTo(0, 0); }
+  // 위 칩: 누르면 그 검사로 (네 가지 하는 중엔 그 검사만 하기로 옮겨 가요, 2026-12-19 문쌤 — 아래 흰 칩 대신)
   function tabs() {
-    return '<div class="tabs">' + keys.map(function (k, j) { var x = TESTS[k], on = j === st.i, done = j < st.i;
-      return '<span class="' + (on ? 'on' : done ? 'done' : '') + '"><i style="background:' + x.c + '">' + (keys.length > 1 ? j + 1 : x.tag) + '</i>' + esc(x.n.replace('가까운 사이 마음 스타일', '가까운 사이')) + '</span>'; }).join('') + '</div>';
+    var many = keys.length > 1, ks = ALL;
+    var h = many ? '' : '<button class="all" data-a="go" data-k="">네 가지 모두</button>';
+    return '<div class="tabs">' + h + ks.map(function (k, j) { var x = TESTS[k], on = k === st.k, done = many && j < st.i;
+      return '<button class="' + (on ? 'on' : done ? 'done' : '') + '" data-a="go" data-k="' + k + '"><i style="background:' + x.c + '">' + (many ? j + 1 : x.tag) + '</i>' + esc(x.n.replace('가까운 사이 마음 스타일', '가까운 사이')) + '</button>'; }).join('') + '</div>';
+  }
+  function jump(k) {
+    if (keys.length === 1 && k === st.k) return;   // 이 검사만 하는 중에 같은 칩
+    var busy = st.i > 0 || st.a.some(function (v) { return v != null; });
+    if (busy && !confirm(k ? '\'' + TESTS[k].n + '\'만 할까요? 지금까지 고른 답은 지워져요.' : '네 가지를 처음부터 할까요? 지금까지 고른 답은 지워져요.')) return;
+    location.href = location.pathname + (k ? '?t=' + k : '');
   }
   function list() {
     var s = st.s, x = TESTS[st.k], many = keys.length > 1, prev = st.i > 0 ? view(keys[st.i - 1], res) : null;
@@ -45,8 +54,8 @@
         body = '<div class="lik">' + o.map(function (op) { return '<button data-q="' + n + '" data-v="' + op.value + '" aria-label="' + esc(op.label) + '"><i></i></button>'; }).join('') + '</div><div class="ends"><span>매우 그렇다</span><span>전혀 아니다</span></div>'; }
       return '<div class="qc" id="q' + n + '"><p class="qt"><em>' + (n + 1) + '</em>' + (it.type === 'pick' ? '' : esc(it.text)) + '</p>' + body + '</div>';
     }).join('');
-    h += '<button class="go" data-a="done">' + (st.i < keys.length - 1 ? '다음: ' + esc(TESTS[keys[st.i + 1]].n) : '결과 보기') + '</button>'
-      + (many ? '<div class="one">' + ALL.map(function (k) { return '<a href="?t=' + k + '">' + esc(TESTS[k].n) + '만</a>'; }).join('') + '</div>' : '<div class="one"><a href="./">네 가지 한 번에 하기</a></div>');
+    h += '<button class="go" data-a="done">' + (st.i < keys.length - 1 ? '다음: ' + esc(TESTS[keys[st.i + 1]].n) : '결과 보기') + '</button>';
+
     $v.innerHTML = h;
   }
   function pick(b) {
@@ -254,6 +263,7 @@
     if (b.dataset.q != null) return pick(b);
     switch (b.dataset.a) {
       case 'done': return finish();
+      case 'go': return jump(b.getAttribute('data-k'));
       case 'share': return send(link(true), msgOf(SH_T));
       case 'next': unsheet(); return begin(st.i + 1);
       case 'all': unsheet(); history.replaceState(null, '', '?' + (one ? 't=' + one + '&' : '') + 'r=' + enc(res)); return result(res, true);
