@@ -74,6 +74,14 @@ a{color:inherit}
 .tc .k{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
 .tc .k span,.tl span{font-size:13.5px;font-weight:700;padding:4px 10px;border-radius:99px;background:#F6F0FF}
 .tc .f{font-size:13px;color:var(--sub)}
+.sc{margin:12px 0 4px;padding:0;list-style:none;border-top:1.5px solid var(--line)}
+.sc li{padding:9px 0;border-bottom:1px dashed #F3E6D2;font-size:14.5px;line-height:1.55}
+.sc li b{display:block;font-size:15.5px}
+.sc li em{font-style:normal;display:block;color:var(--sub)}
+.sc li span{display:block}
+.sc li span i{font-style:normal;font-size:12px;font-weight:800;padding:1px 7px;border-radius:99px;margin-right:5px;background:#FFE3D2;color:#9a4a33}
+.sc li span i.lo{background:#E6F4FF;color:#2b5d88}
+.rd{margin:8px 0 0;padding:10px 12px;border-radius:12px;background:#FFF8E9;font-size:14px}
 .tc img{width:150px;height:auto;border-radius:18px;border:4px solid #fff;box-shadow:0 0 0 1.5px var(--line),0 8px 18px rgba(122,83,48,.12)}
 .tw{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:22px;align-items:start}
 .tw .shots img{width:170px}
@@ -166,6 +174,23 @@ const CORE = [
   ["mind", "마음 결", "18문항 · 약 3분", "한 칸에 넣어 '어떤 사람'이라고 정하지 않고, 여섯 가지가 저마다 얼마나 있는지 봐요.", ["활발함", "너그러움", "섬세함", "꼼꼼함", "솔직함", "호기심"], "HEXACO 6요인 성격 모델의 틀"],
   ["disc", "행동 스타일", "16문항 · 약 3분", "같은 상황에서 어떻게 움직이는지, 네 가지 가운데 무엇을 자주 꺼내 쓰는지 봐요.", ["앞장서기", "어울리기", "받쳐 주기", "따져 보기"], "마스턴의 DISC 이론의 틀"],
 ];
+// 항목마다 무엇을 보는지 · 높으면 · 낮으면 (앱 결과 화면과 같은 글, tests.js 에서 읽어요). 글이 길면 첫 문장만
+const one = (t) => String(t || "").split(/(?<=[.!?])\s/)[0];
+function detail(k) {
+  const d = (window.MaumTests || {}).data || {}, raw = d.raw || {};
+  const row = (name, mean, hi, lo) => `<li><b>${esc(name)}</b>${mean ? `<em>${esc(mean)}</em>` : ""}${hi ? `<span><i>높으면</i>${esc(one(hi))}</span>` : ""}${lo ? `<span><i class="lo">낮으면</i>${esc(one(lo))}</span>` : ""}</li>`;
+  try {
+    if (k === "type16") return `<ul class="sc">${d.typeAxes.map((a) => `<li><b>${esc(a.title)}</b><span><i>${esc(a.first)}</i>${esc(a.firstName)}</span><span><i class="lo">${esc(a.second)}</i>${esc(a.secondName)}</span></li>`).join("")}</ul><p class="rd"><b>이렇게 읽어요</b> · 네 줄에서 더 가까운 쪽 글자를 모아 네 글자가 돼요. 결과에는 축마다 양쪽이 몇 %인지 나와요. 50%에 가까운 축은 그날 기분에 따라 바뀌기 쉬운 곳이에요.</p>`;
+    if (k === "temper" || k === "character") {
+      const R = k === "temper" ? [0, 1, 2, 3] : [4, 5, 6], A = raw;
+      return `<ul class="sc">${R.map((i) => row(d.temperNames[i], A.temperMeaning[i], A.temperHigh[i], A.temperLow[i])).join("")}</ul><p class="rd"><b>이렇게 읽어요</b> · 항목마다 0~100으로 나와요. 60 넘으면 그 힘이 큰 편, 40 아래면 반대쪽 강점이 있는 편이에요. 가장 큰 항목이 결과 제목이 돼요.</p>`;
+    }
+    if (k === "nine") return `<ul class="sc">${d.nineInfo.map((x, i) => `<li><b>${i + 1}번 ${esc(x.name)}</b><em>${esc(x.core)}</em></li>`).join("")}</ul><p class="rd"><b>이렇게 읽어요</b> · '2w3'은 2번이 바탕이고, 바로 옆 3번의 모습이 날개처럼 함께 있다는 뜻이에요. 결과에는 강점 · 지칠 때 모습 · 자라는 길이 함께 나와요.</p>`;
+    if (k === "mind") { const m = d.mind; return `<ul class="sc">${m.names.map((nm, i) => row(nm + " ↔ " + m.lowNames[i], raw.mindMeaning && raw.mindMeaning[i], m.high[i], m.low[i])).join("")}</ul><p class="rd"><b>이렇게 읽어요</b> · 여섯 가지가 저마다 얼마나 있는지 막대로 봐요. 가장 큰 결이 '햇살 결' 같은 이름이 되고, 낮은 쪽도 다른 이름의 강점으로 풀어 줘요.</p>`; }
+    if (k === "disc") return `<ul class="sc">${raw.discNames.map((nm, i) => row(nm, raw.discMeaning[i], raw.discHigh[i], raw.discLow[i])).join("")}</ul><p class="rd"><b>이렇게 읽어요</b> · 네 가지 가운데 가장 자주 꺼내 쓰는 것이 결과 이름이 돼요. 상황에 따라 다른 스타일을 꺼내 쓰는 것도 자연스러워요.</p>`;
+  } catch (e) {}
+  return "";
+}
 (() => {
   const M = window.MaumTests; let more = "";
   try {
@@ -184,7 +209,7 @@ const CORE = [
       <li><b>표준화된 검사나 진단이 아니에요.</b> 나와 주변 사람을 이해하는 활동이에요. 마음이 많이 힘들면 109 · 1388에 이야기해 주세요.</li>
     </ul><div class="shots two"><img src="/maum/guide/img/t-list.jpg" alt="테스트 화면: 사람 칩과 처음 해 볼 순서" loading="lazy" width="600" height="1305"><img src="/maum/guide/img/t-run.jpg" alt="검사 시작 화면: 무엇을 보는 검사인지 설명" loading="lazy" width="600" height="1305"></div></div>
     <h3>나를 알아보는 검사 6가지</h3>
-    ${CORE.map(([k, n, m, t, chips, f]) => `<div class="tc"><div><b class="n">${esc(n)}</b><div class="m">${esc(m)}</div><p>${esc(t)}</p><div class="k">${chips.map((c) => `<span>${esc(c)}</span>`).join("")}</div><div class="f">빌린 틀: ${esc(f)}</div></div><img src="/maum/guide/img/t-${k}.jpg" alt="${esc(n)} 결과 화면" loading="lazy" width="600" height="1305"></div>`).join("")}
+    ${CORE.map(([k, n, m, t, chips, f]) => `<div class="tc"><div><b class="n">${esc(n)}</b><div class="m">${esc(m)}</div><p>${esc(t)}</p><div class="k">${chips.map((c) => `<span>${esc(c)}</span>`).join("")}</div>${detail(k)}<div class="f">빌린 틀: ${esc(f)}</div></div><img src="/maum/guide/img/t-${k}.jpg" alt="${esc(n)} 결과 화면" loading="lazy" width="600" height="1305"></div>`).join("")}
     ${more}
     <p class="note">마음 테스트 가운데 양육 · 교실 · 일 · 진로 검사는 고른 모드(부모 · 교사 · 직장인 · 학생)에 맞춰 보여요.</p></section>`;
   const after = [...document.querySelectorAll("#secs .sec")].find((x) => x.querySelector("h2")?.textContent.includes("테스트"));
