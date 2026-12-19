@@ -164,7 +164,7 @@
     (navigator.clipboard ? navigator.clipboard.writeText(url) : Promise.reject()).then(function () { toast('링크를 복사했어요'); }, function () { prompt('이 주소를 복사해 주세요', url); });
   }
   // 사진 아래 주소 = 친구가 할 테스트 주소 그대로 (하나만 했으면 ?t= 까지)
-  function addr() { return 'moontr.site/maum/t/' + (one ? '?t=' + one : ''); }
+  function addr() { return 'moontr.site/maum/test/' + (one ? '?t=' + one : ''); }
   // 사진용 막대: 16유형 = 네 축 (고른 쪽 글자), 기질 · 성격 = 척도, 가까운 사이 = 두 축
   function bars(k, r, f) {
     if (k === 'mbti') { var o = []; f.sections.forEach(function (s) { if (s.h === '네 가지 고르기') s.items.forEach(function (a) { o.push({ l: a.left + ' ' + a.value + '%', r: (100 - a.value) + '% ' + a.right, v: a.value, two: true, on: a.leftOn }); }); }); return o; }
