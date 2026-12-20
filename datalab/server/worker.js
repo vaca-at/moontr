@@ -8,6 +8,7 @@
 //        사진은 저장하지 않아요. 휴대폰마다 하루 6번, 모두 합쳐 하루 300번까지
 //        POST /trip/chat  홈 AI 도우미 대화창 (2026-12-11): task 'brief' = 홈 첫 줄(휴대폰마다 하루 1번), 'chat' = 묻고 답하기(휴대폰마다 하루 10번)
 //        여행 요약(이름 · 날짜 · 장소 이름 · 종류 · 며칠째 · 시각 · 상태 · 개수)만 받아요. 사진 · 메모 · 개인정보는 받지 않아요
+//  ✏️ 수학한장: POST /math/grade 뽑은 종이 사진 → 번호마다 아이가 쓴 답 읽기 (math.js, 2026-12-20, 엄마아빠 로그인 · 한 가족 하루 15장)
 //  📒 먼저 플래너: POST /first/note 오늘의 AI 조언(한 사람 하루 1번) · POST /first/chat 쌤과 이야기(하루 10번), 먼저 플래너 로그인 확인 (first.js, 2026-12-11)
 //  학생은 학번을 보내지 않아요. 하루 사용 횟수만 알아보기 어려운 번호(who)로 세요 (Durable Object 'Quota')
 //  비밀값: ANTHROPIC_API_KEY  (npx wrangler@4 secret put ANTHROPIC_API_KEY)
@@ -15,7 +16,8 @@ import Anthropic from '@anthropic-ai/sdk';
 import { z } from 'zod/v4';   // SDK 의 zodOutputFormat 은 zod v4 문법이 필요해요
 import { zodOutputFormat } from '@anthropic-ai/sdk/helpers/zod';
 import { DurableObject } from 'cloudflare:workers';
-import { firstAI } from './first.js';   // 📒 먼저 플래너 AI 조언 (/first/note · /first/chat)
+import { firstAI } from './first.js';
+import { mathAI } from './math.js';   // ✏️ 수학한장 사진 채점 (/math/grade)
 
 const MODEL = 'claude-opus-5-5';
 // 안전 분류기가 드물게 거절하면 같은 요청을 알맞은 다른 모델로 다시 돌려요 (서버 쪽 대체, 베타)
@@ -366,6 +368,7 @@ export default {
     const client = new Anthropic({ apiKey: env.ANTHROPIC_API_KEY });
     try {
       if (url.pathname === '/trip') return await tripPlan(req, env, body);
+      if (url.pathname.startsWith('/math/')) return await mathAI(req, env, body, url.pathname, { json, MODEL, FALLBACK, verify: (t) => verifyFirebase(t, true) });
       if (url.pathname.startsWith('/first/')) return await firstAI(req, env, body, url.pathname, { json, MODEL, FALLBACK, verify: (t) => verifyFirebase(t, true) });
       if (url.pathname === '/trip/chat') return await tripChat(req, env, body);
       if (url.pathname === '/trip/cover') return await tripCover(req, env, body);

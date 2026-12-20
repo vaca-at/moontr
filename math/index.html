@@ -61,6 +61,12 @@ a{color:inherit}
 .unitline .ua{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px 10px;font-size:13.5px;color:#5E6478}.unitline .ua b{font-size:13.5px;color:var(--ink)}
 .ptr{position:fixed;left:50%;top:env(safe-area-inset-top,0px);z-index:60;display:flex;align-items:center;gap:8px;padding:8px 16px;border-radius:999px;background:rgba(43,48,80,.9);color:#fff;font:700 14px var(--sans,sans-serif);opacity:0;transform:translate(-50%,-60px);pointer-events:none;box-shadow:0 4px 14px rgba(0,0,0,.25)}
 .ptr.on{opacity:1}.ptr.go{background:#D9463B}.ptr i{font-style:normal;font-size:18px;display:inline-block;line-height:1}.ptr.spin i{animation:ptrSpin .8s linear infinite}@keyframes ptrSpin{to{transform:rotate(360deg)}}
+.stk2{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:3px;background:#fff;border:1.5px dashed #C9BFB2;border-radius:12px;padding:8px}
+.stk2 span{aspect-ratio:1;display:flex;align-items:center;justify-content:center}.stk2 span svg{width:118%;height:118%}
+.stk2 span.e{border:1.5px dashed #DDD3C6;border-radius:50%;transform:scale(.8)}
+@media (max-width:420px){.stk2{grid-template-columns:repeat(5,minmax(0,1fr))}}
+.photo .shoot{display:inline-flex;align-items:center;gap:10px;justify-content:center;font-size:19px;padding:14px 20px;width:100%;cursor:pointer}
+.photo .shoot.busy{opacity:.7;pointer-events:none}.photo .shoot.busy svg{animation:ptrSpin 1.2s linear infinite}
 .dong{display:flex;flex-direction:column;gap:8px;background:#fff;border:1.5px solid var(--ink);border-radius:14px;padding:12px}
 .dong .dtop{display:flex;gap:12px;align-items:center}
 .dong .coins{display:flex;align-items:center;gap:4px;font-size:15px}.dong .coins b{font-family:var(--unz);font-weight:400;font-size:22px}
@@ -657,7 +663,7 @@ function holdBtn(el, done){
   el.addEventListener("contextmenu", e => e.preventDefault());
 }
 
-/* --- 공책 (오늘 · 단계 길 · 한 장 뽑기 · 종이 채점 · 엄마아빠) --- */
+/* --- 공책 (단원 고르기 · 한 장 뽑기 · 홈 · AI 채점 · 엄마아빠) --- */
 /* 아래 메뉴 (다른 앱처럼): 왼쪽 두 개 · 가운데 홈 · 오른쪽 두 개 */
 const TABS = [["path", "단원 고르기"], ["print", "한 장 뽑기"], ["home", "홈"], ["paper", "AI 채점"], ["parent", "엄마아빠"]];
 const TICON = {
@@ -676,6 +682,13 @@ function renderBook(A){
 }
 const weekDays = () => { const d = new Date(), w = (d.getDay() + 6) % 7; return [...Array(7)].map((_, i) => new Date(d.getFullYear(), d.getMonth(), d.getDate() - w + i)); };
 const dayLog = (k, key) => (k.log || []).filter(l => l.d === key);
+/* 동글이 스티커판: 도장 받을 때마다(10문제 중 8개 넘게 · 화면이든 종이 사진 채점이든) 한 장씩, 20칸이 차면 새 판 */
+function stickerBoard(k){
+  const n = k.stamps || 0, full = Math.floor(n / 20), on = n % 20;
+  return `<div class="row" style="justify-content:space-between"><span class="unz" style="font-size:19px">동글이 스티커 ${n}장</span>${full ? `<span class="muted">다 채운 판 ${full}장</span>` : ""}</div>
+    <div class="stk2">${[...Array(20)].map((_, i) => { const j = full * 20 + i; return i < on ? `<span style="transform:rotate(${(j * 37 % 24) - 12}deg)">${face(FACES[(j * 5 + 3) % 8], 40)}</span>` : `<span class="e"></span>`; }).join("")}</div>
+    <span class="muted">10문제 중 8개 넘게 맞히면 한 장씩 붙어요. 종이는 사진 찍어 채점하면 붙어요.</span>`;
+}
 function homePages(k){
   const now = nowStep(k), d = new Date(), wk = ["일", "월", "화", "수", "목", "금", "토"];
   const today = dkey(), doneToday = dayLog(k, today).length > 0;
@@ -713,9 +726,7 @@ function homePages(k){
       <div class="week">${weekDays().map((x, i) => { const L = dayLog(k, dkey(x)), ok = L.reduce((a, l) => a + l.ok, 0), n = L.reduce((a, l) => a + l.n, 0), bg = ["var(--mint)", "var(--peach)", "var(--butter)", "var(--lav)", "var(--butter)", "var(--mint)", "var(--peach)"][i]; return `<div class="${dkey(x) === today ? "today" : ""}" style="background:${L.length ? bg : "#fff"};transform:rotate(${[-2, 1.5, 0, -1, 2, -1.5, 0][i]}deg)"><span class="unz" style="font-size:15px">${"월화수목금토일"[i]}</span><span class="o ${L.length ? "on" : ""}">${L.length ? `${ok}/${n}` : ""}</span></div>`; }).join("")}</div>
     </div>
     <div class="row" style="align-items:flex-start;gap:20px">
-      <div style="flex:1 1 200px;min-width:0;display:flex;flex-direction:column;gap:8px"><span class="unz" style="font-size:19px">스티커 ${k.stamps || 0}개</span>
-        <div class="stk">${[...Array(Math.max(8, Math.ceil((stk + 1) / 8) * 8))].map((_, i) => i < stk ? `<span style="background:${["var(--peach)", "var(--mint)", "var(--lav)", "var(--butter)"][i % 4]};border-radius:${["50%", "5px", "50% 50% 5px 50%"][i % 3]};transform:rotate(${(i * 7 % 15) - 7}deg)"></span>` : `<span style="border:2px dashed #C9CED9;border-radius:50%"></span>`).join("")}</div>
-        <span class="muted">10문제 중 8개 넘게 맞히면 한 장씩 붙어요</span></div>
+      <div style="flex:1 1 200px;min-width:0;display:flex;flex-direction:column;gap:8px">${stickerBoard(k)}</div>
       ${k.memo ? `<div class="memo" style="flex:0 1 210px"><b>엄마아빠 메모</b><br>${esc(k.memo)}</div>` : ""}
     </div>
   </section>`;
@@ -834,6 +845,7 @@ function renderResult(A){
     <div class="done-box">
       <h1>${n}문제 중 ${ok}개 맞았어요</h1>
       ${Q.good ? `<div class="bigstamp"><b>참 잘</b><b>했어요</b><span style="font-size:14px;margin-top:6px">${d.getMonth() + 1}.${d.getDate()} ${esc(k.name)}</span></div>` : `<div style="display:flex;flex-direction:column;align-items:center;gap:6px">${kface(k, 120)}<p class="unz" style="font-size:24px;margin:0">${n >= 10 ? "조금만 더! 8개를 넘으면 도장이에요" : "다시 풀기 끝! 잘했어요"}</p></div>`}
+      ${Q.good ? `<div class="earn">${face(FACES[(((k.stamps || 1) - 1) * 5 + 3) % 8], 40)}<b class="unz">동글이 스티커 한 장!</b><span class="muted">스티커판 ${(k.stamps || 0) % 20 || 20} / 20</span></div>` : ""}
       ${S.earn ? `<div class="earn">${coin(30)}<b class="unz">+${S.earn} 동전</b><span class="muted">모은 동전 ${k.coins || 0}개 · 메뉴에서 모자를 살 수 있어요</span></div>` : ""}
       <div class="cells">${Q.res.map((r, i) => `<span class="${r ? "" : "no"}">${i + 1}</span>`).join("")}</div>
       <p class="muted" style="margin:0">빨간 칸 = 맞음 · 까만 칸 = 다시 해 볼 문제</p>
@@ -901,7 +913,7 @@ function sheetHTML(sh, k, key){
     </div>
     <div class="grid" style="grid-template-columns:repeat(${cols},minmax(0,1fr));grid-template-rows:repeat(${rows},minmax(0,1fr))">${order.map(cell).join("")}</div>
     <div class="sf"><div class="seal">칭찬 도장<br>찍는 곳</div>
-      <div style="flex:1;min-width:0"><p class="unz" style="font-size:20px;margin:0">${key ? "엄마아빠용 답지예요" : "다 풀었으면 수학한장의 [종이 채점]에서 채점해요"}</p><p style="margin:2px 0 0;font-size:12px;color:#5E6478">종이 번호 ${sh.id} 를 골라 틀린 문제만 누르면 도장을 받아요.</p></div>
+      <div style="flex:1;min-width:0"><p class="unz" style="font-size:20px;margin:0">${key ? "엄마아빠용 답지예요" : "다 풀었으면 수학한장 [AI 채점]에서 사진 찍어 채점해요"}</p><p style="margin:2px 0 0;font-size:12px;color:#5E6478">종이 번호 ${sh.id} 를 고르고 사진을 찍으면 AI 가 채점하고 스티커를 붙여 줘요.</p></div>
       <div style="text-align:right;font-size:12px;color:#5E6478">맞힌 문제<br><span class="unz" style="font-size:26px;color:#2B3050">&nbsp;&nbsp;&nbsp;/ ${n}</span></div></div>
   </div>`;
 }
@@ -937,7 +949,7 @@ function printPages(k){
       <svg class="go" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="18" fill="#2B3050"/><path d="M15 11 l10 9 -10 9" fill="none" stroke="#fff" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
     </button>
     <button class="btn line small reseed" data-act="reseed"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 12a8 8 0 0 1 13.7-5.6M20 12a8 8 0 0 1-13.7 5.6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M18 2.5v4.6h-4.6M6 21.5v-4.6h4.6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>다른 문제로 바꾸기</button>
-    <p class="muted" style="margin:0">뽑은 종이는 [종이 채점]에 종이 번호로 남아요. 다 풀면 거기서 채점해요.</p>
+    <p class="muted" style="margin:0">뽑은 종이는 [AI 채점]에 종이 번호로 남아요. 다 풀면 사진을 찍어 채점해요.</p>
   </section><div class="rings"></div>
   <section class="page r"><b>미리 보기 · A4 한 장 · ${sh.n}문제</b><div class="preview" id="pv"><div class="scale" id="pvs">${sheetHTML(sh, k, false)}</div></div></section>`;
 }
@@ -956,12 +968,51 @@ async function doPrint(){
   }, 300);
 }
 
-/* --- 종이 채점 (사진 채점은 다음 판) --- */
+/* --- AI 채점 (사진 채점 + 틀린 문제 직접 누르기) --- */
+/* --- 📷 사진 채점 (AI 가 아이 손글씨 답을 읽고, 맞았는지는 정답과 견주어 앱이 정해요) ---
+   서버: moontr-datalab-ai /math/grade (datalab/server/math.js). 엄마아빠 로그인 필요, 한 가족 하루 15장 */
+const AI_URL = "https://moontr-datalab-ai.bellachord.workers.dev";
+function photoCard(sh){
+  const busy = S.aiBusy === sh.id, A = S.ai && S.ai.id === sh.id ? S.ai : null;
+  return `<div class="card tilt-l photo" style="background:#FBF7EC"><span class="tape" style="left:24px;top:-12px;background:var(--lav)"></span>
+    <b class="unz" style="font-size:22px">사진 찍어 AI 채점</b>
+    <p class="muted" style="margin:2px 0 10px">다 푼 종이(${sh.id})를 밝은 곳에서 종이 전체가 나오게 찍어요. AI 가 아이 답을 읽고 채점해요.</p>
+    ${user ? `<label class="btn shoot ${busy ? "busy" : ""}"><input type="file" id="photoIn" accept="image/*" capture="environment" hidden ${busy ? "disabled" : ""}>
+        <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path d="M4 8a2 2 0 0 1 2-2h2l1.5-2h5L16 6h2a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="12" cy="13" r="3.6" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+        <span>${busy ? "AI 가 읽는 중…" : A ? "다시 찍기" : "사진 찍기"}</span></label>
+      ${A && A.left != null ? `<small class="muted">오늘 남은 사진 채점 ${A.left}장</small>` : ""}`
+    : `<button class="btn" data-act="toGate">엄마아빠 로그인하고 사진 채점 쓰기</button><small class="muted">로그인 없이도 오른쪽에서 틀린 문제를 눌러 채점할 수 있어요.</small>`}
+  </div>`;
+}
+function shrink(file){   // 사진을 긴 쪽 1600px JPEG 로 줄여요 (보내는 양 줄이기)
+  return new Promise((ok, no) => { const url = URL.createObjectURL(file), im = new Image();
+    im.onload = () => { const r = Math.min(1, 1600 / Math.max(im.width, im.height)), c = document.createElement("canvas"); c.width = Math.round(im.width * r); c.height = Math.round(im.height * r);
+      c.getContext("2d").drawImage(im, 0, 0, c.width, c.height); URL.revokeObjectURL(url); ok(c.toDataURL("image/jpeg", .82).split(",")[1]); };
+    im.onerror = () => { URL.revokeObjectURL(url); no(new Error("img")); }; im.src = url; });
+}
+async function photoGrade(file){
+  const sh = D.sheets.find(s => s.id === S.paper); if (!sh || !file || !user) return;
+  S.aiBusy = sh.id; S.keepScroll = true; render();
+  try {
+    const img = await shrink(file), token = await user.getIdToken();
+    const r = await fetch(AI_URL + "/math/grade", { method:"POST", headers:{ "Content-Type":"application/json", Authorization:"Bearer " + token },
+      body:JSON.stringify({ img, mt:"image/jpeg", sheet:sh.id, items:sh.items.map(p => ({ q:p.q, choices:p.input === "choice" ? p.choices : null })) }) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok || !j.answers){ toast(j.error || "사진을 읽지 못했어요. 다시 찍어 주세요"); return; }
+    if (j.sheet && j.sheet !== sh.id && D.sheets.some(s => s.id === j.sheet)) toast(`사진 속 종이 번호가 ${j.sheet} 예요. 맞는 종이를 골랐는지 봐 주세요`);
+    const reads = {}; j.answers.forEach(a => reads[a.n - 1] = a);
+    S.marks = { id:sh.id, no:new Set(sh.items.map((p, i) => i).filter(i => !reads[i] || !isRight(sh.items[i], reads[i].read))) };
+    S.ai = { id:sh.id, reads, left:j.left };
+    const ok = sh.items.length - S.marks.no.size; play(ok >= sh.items.length * .8 ? "done" : "ok");
+    toast(`AI 채점: ${sh.items.length}문제 중 ${ok}개 맞았어요. 확인하고 '채점 끝'을 눌러요`);
+  } catch (e) { toast("인터넷이 잠깐 안 돼요. 다시 찍어 주세요"); }
+  finally { S.aiBusy = null; S.keepScroll = true; render(); }
+}
 function paperPages(k){
   const list = D.sheets.filter(s => s.kid === k.id).slice().reverse(), sel = list.find(s => s.id === S.paper) || list.find(s => !s.graded) || list[0];
   return `<section class="page l">
-    <h1>종이 채점</h1>
-    <div class="card tilt-l" style="background:#FBF7EC"><span class="tape" style="left:24px;top:-12px;background:var(--lav)"></span><b class="unz" style="font-size:21px">사진 찍어 채점은 곧 나와요</b><p class="muted" style="margin:4px 0 0">지금은 정답을 보면서 틀린 문제만 눌러요. 도장이랑 틀린 문제 다시 풀기는 똑같이 돼요.</p></div>
+    <h1>AI 채점</h1>
+    ${sel ? photoCard(sel) : ""}
     <div style="display:flex;flex-direction:column;gap:8px">${list.map(s => `<button class="opt ${sel && s.id === sel.id ? "on" : ""}" data-sheet="${s.id}"><span class="unz" style="font-size:19px;min-width:64px">${s.id}</span><span style="flex:1;min-width:0">${esc(s.title)} · ${s.n}문제<br><span class="muted">${new Date(s.at).getMonth() + 1}월 ${new Date(s.at).getDate()}일 뽑음</span></span><span class="unz" style="color:${s.graded ? "var(--red)" : "var(--sub)"};font-size:18px">${s.graded ? `${s.graded.ok}/${s.n}` : "채점 전"}</span></button>`).join("") || `<p class="muted">아직 뽑은 종이가 없어요. [한 장 뽑기]에서 뽑아 보세요.</p>`}</div>
   </section><div class="rings"></div>
   <section class="page r">${sel ? gradeBox(sel) : `<p class="muted">왼쪽에서 종이를 고르세요.</p>`}</section>`;
@@ -969,9 +1020,9 @@ function paperPages(k){
 function gradeBox(sh){
   S.paper = sh.id; if (!S.marks || S.marks.id !== sh.id) S.marks = { id:sh.id, no:new Set(sh.graded ? sh.graded.no : []) };
   return `<h2>${sh.id} · ${esc(sh.title)}</h2>
-    <p class="muted" style="margin:0">종이와 비교해서 <b>틀린 문제만</b> 눌러 주세요. 까맣게 바뀌어요.</p>
-    <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px">${sh.items.map((p, i) => { const no = S.marks.no.has(i); return `<button data-mark="${i}" style="text-align:left;border:2px solid ${no ? "var(--ink)" : "var(--red)"};background:${no ? "var(--ink)" : "#fff"};color:${no ? "#fff" : "var(--ink)"};border-radius:10px;padding:8px 10px;min-height:56px"><span style="opacity:.7;font-size:13px">${i + 1}.</span> <span class="unz" style="font-size:17px">${esc(p.q)}</span><br><b class="unz" style="font-size:19px;color:${no ? "#FFD7D2" : "var(--red)"}">${esc(p.a)}</b></button>`; }).join("")}</div>
-    <div class="row"><b class="unz" style="font-size:24px">${sh.items.length - S.marks.no.size} / ${sh.items.length}</b><button class="btn" data-act="gradeDone">${sh.graded ? "채점 다시 저장" : "채점 끝 · 도장 받기"}</button></div>`;
+    <p class="muted" style="margin:0">${S.ai && S.ai.id === sh.id ? "AI 가 읽은 아이 답이에요. <b>노란 칸</b>은 글씨가 흐려서 한 번 봐 주세요. 잘못 채점됐으면 눌러서 바꿔요." : "사진을 찍거나, 종이와 비교해서 <b>틀린 문제만</b> 눌러 주세요. 까맣게 바뀌어요."}</p>
+    <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px">${sh.items.map((p, i) => { const no = S.marks.no.has(i), R = S.ai && S.ai.id === sh.id ? S.ai.reads[i] : null, unsure = R && !R.sure; return `<button data-mark="${i}" style="text-align:left;border:${unsure ? "3px dashed #E2A93A" : `2px solid ${no ? "var(--ink)" : "var(--red)"}`};background:${no ? "var(--ink)" : unsure ? "#FFF6DA" : "#fff"};color:${no ? "#fff" : "var(--ink)"};border-radius:10px;padding:8px 10px;min-height:56px"><span style="opacity:.7;font-size:13px">${i + 1}.</span> <span class="unz" style="font-size:17px">${esc(p.q)}</span><br><b class="unz" style="font-size:19px;color:${no ? "#FFD7D2" : "var(--red)"}">${esc(p.a)}</b>${R ? `<span style="display:block;font-size:13px;opacity:.85">아이 답: <b>${R.read ? esc(R.read) : "(빈칸)"}</b>${unsure ? " · 확인해 주세요" : ""}</span>` : ""}</button>`; }).join("")}</div>
+    <div class="row"><b class="unz" style="font-size:24px">${sh.items.length - S.marks.no.size} / ${sh.items.length}</b><button class="btn" data-act="gradeDone">${sh.graded ? "채점 다시 저장" : "채점 끝 · 스티커 받기"}</button></div>`;
 }
 function gradeDone(){
   const k = kid(), sh = D.sheets.find(s => s.id === S.paper); if (!sh) return;
@@ -1182,6 +1233,7 @@ document.addEventListener("change", e => {
   if (id === "pKey") S.print.key = e.target.checked;
   if (id === "pGrade"){ S.print.g = +e.target.value; S.print.step = (gradeOf(S.print.g).steps[0] || {}).id; S.print.seed = 0; S.keepScroll = true; render(); }
   if (id === "pStep"){ S.print.step = e.target.value; S.print.seed = 0; S.keepScroll = true; render(); }
+  if (id === "photoIn"){ const f = e.target.files && e.target.files[0]; e.target.value = ""; if (f) photoGrade(f); return; }
   if (id === "pLv"){ S.print.lv = +e.target.value; S.print.seed = 0; S.keepScroll = true; render(); }
   if (id === "tapIn"){ D.tapSnd = e.target.checked; save(); }
 });
