@@ -1252,6 +1252,21 @@ service cloud.firestore {
       allow delete: if tripMe() && resource.data.owner == request.auth.uid;
     }
 
+    // 📒 DAKKU 다이어리 꾸미기 (아이폰 · 아이패드 앱, 2026-12-20): 로그인하면 다이어리를 계정에 두어 기기끼리 이어 써요
+    //    dakku_users/{로그인 번호} = { m: 쪽 순서 · 처음 정한 순서 · 즐겨찾기 글씨체 · 종이 설정(JSON 글), t: 고친 때 }
+    //    dakku_users/{로그인 번호}/pages/{쪽 번호} = { j: 쪽 하나(JSON 글), d: 펜 그림(바이트), t: 고친 때 }
+    //    본인 로그인만 읽고 써요. 관리자도 읽지 않아요.
+    match /dakku_users/{uid} {
+      allow read, delete: if request.auth != null && request.auth.uid == uid;
+      allow create, update: if request.auth != null && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['m', 't']) && request.resource.data.m is string;
+      match /pages/{pid} {
+        allow read, delete: if request.auth != null && request.auth.uid == uid;
+        allow create, update: if request.auth != null && request.auth.uid == uid
+          && request.resource.data.keys().hasOnly(['j', 'd', 't']) && request.resource.data.j is string;
+      }
+    }
+
     match /{document=**} { allow read, write: if false; }
   }
 }
