@@ -1089,6 +1089,20 @@ service cloud.firestore {
         && (!('use' in request.resource.data) || (request.resource.data.use is map && request.resource.data.use.size() <= 60))
         && (!('hrs' in request.resource.data) || (request.resource.data.hrs is map && request.resource.data.hrs.size() <= 24));
     }
+    // ✏️ 수학한장 (moontr.site/math, 2026-12-20): math_users = 가족 기록(본인만), math_stat = 가입 · 마지막 쓴 날 · 기기 · 아이 수(관리자는 이것만 셈)
+    match /math_users/{uid} {
+      allow read, delete: if request.auth != null && request.auth.uid == uid;
+      allow create, update: if request.auth != null && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['d', 'at', 'v'])
+        && request.resource.data.d is string && request.resource.data.d.size() < 1000000;
+    }
+    match /math_stat/{uid} {
+      allow read: if (request.auth != null && request.auth.uid == uid) || isTeacher();
+      allow delete: if request.auth != null && request.auth.uid == uid;
+      allow create, update: if request.auth != null && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['created', 'lastDay', 'plat', 'kinds', 'kids', 'days'])
+        && (!('days' in request.resource.data) || (request.resource.data.days is map && request.resource.data.days.size() <= 1000));
+    }
     // ✍️ 블로그 글쓰기 (moontr.site/blog, 2026-11-22): 관리자 한 사람이 쓰는 글 초안 (재료 · AI 글 · 고른 제목). 사진은 저장하지 않아요
     match /blog_posts/{id} {
       allow read, write: if isTeacher();
