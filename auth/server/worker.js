@@ -61,7 +61,7 @@ export default {
   async fetch(req, env) {
     if (req.method === "OPTIONS") return new Response(null, { headers: cors(req) });
     const url = new URL(req.url);
-    if (req.method !== "POST" || !["/kakao", "/merge", "/maum", "/maum/stats", "/maum/tstat", "/ai2027", "/note10"].includes(url.pathname)) return json(req, { error: "없는 주소예요" }, 404);
+    if (req.method !== "POST" || !["/kakao", "/merge", "/maum", "/maum/stats", "/maum/tstat", "/ai2027", "/note10", "/math/kid"].includes(url.pathname)) return json(req, { error: "없는 주소예요" }, 404);
     // 📝 2027ai 연수 AI 총평: 닉네임만 쓰는 연수라 로그인 표 없이, ai2027.js 가 IP 마다 하루 횟수로 막아요
     if (url.pathname === "/ai2027") return ai2027(req, env, json);
     // 📒 우리반 생기부노트: 선생님 PC 마다 키를 넣지 않게 이 서버 키로 Claude (note10.js 가 로그인 표 · 관리자 확인)
@@ -101,6 +101,21 @@ export default {
     }
     let sa; try { sa = JSON.parse(env.FB_SA || ""); } catch (e) { return json(req, { error: "서버 설정(FB_SA)이 없어요" }, 500); }
     const body = await req.json().catch(() => ({}));
+
+    /* ✏️ POST /math/kid { token } — 수학한장 '아이 폰 연결' (2026-12-20)
+       엄마아빠가 문자로 보낸 링크(moontr.site/math/?kid=…)를 아이 폰에서 열면, 그 링크가 아직 살아 있는지(Firestore math_kidlinks/mk_…) 보고
+       'mk_…' 번호의 커스텀 토큰을 돌려줘요. 아이 폰은 그 번호로 들어가고, 보안 규칙이 그 가족 기록만 읽고 쓰게 해요. 엄마아빠가 끊으면(문서 지움) 바로 막혀요 */
+    if (url.pathname === "/math/kid") {
+      const t = String(body.token || "");
+      if (!/^[A-Za-z0-9]{24}$/.test(t)) return json(req, { error: "링크가 올바르지 않아요" }, 400);
+      try {
+        const r = await fetch(`https://firestore.googleapis.com/v1/projects/${sa.project_id}/databases/(default)/documents/math_kidlinks/mk_${t}`, { headers: { Authorization: "Bearer " + (await adminToken(sa)) } });
+        if (r.status === 404) return json(req, { error: "끊긴 링크예요. 엄마아빠에게 새 링크를 보내 달라고 해 주세요" }, 404);
+        if (!r.ok) return json(req, { error: "잠깐 연결이 안 돼요. 조금 뒤에 다시 열어 주세요" }, 502);
+        return json(req, { token: await customToken(sa, "mk_" + t) });
+      } catch (e) { return json(req, { error: "잠깐 연결이 안 돼요. 조금 뒤에 다시 열어 주세요" }, 502); }
+    }
+
 
     /* 🔗 POST /merge { main, other } — 같은 사람의 두 계정을 하나로 (2026-11-16 '애플 · 카카오 · 구글 어느 쪽으로 들어와도 같은 계정')
        main = 지금 쓰는 계정의 로그인 표, other = 따로 만들어진 계정의 로그인 표 (두 계정 모두 본인이 방금 로그인해 증명)

@@ -1096,12 +1096,16 @@ service cloud.firestore {
       function inFam() { return request.auth != null && request.auth.uid in resource.data.get('fam', []); }
       function okD() { return !('d' in request.resource.data) || (request.resource.data.d is string && request.resource.data.d.size() < 1000000); }
       function chg() { return request.resource.data.diff(resource.data).affectedKeys(); }
-      allow read: if me() || inFam();
+      // 📱 아이 폰: 엄마아빠가 문자로 보낸 링크로 들어온 'mk_…' 번호. 그 링크(math_kidlinks)가 살아 있는 동안 이 가족 기록만
+      function kidDev() { return request.auth != null && request.auth.uid.matches('mk_[A-Za-z0-9]{24}')
+        && exists(/databases/$(database)/documents/math_kidlinks/$(request.auth.uid))
+        && get(/databases/$(database)/documents/math_kidlinks/$(request.auth.uid)).data.uid == uid; }
+      allow read: if me() || inFam() || kidDev();
       allow delete: if me();
       allow create: if me() && request.resource.data.keys().hasOnly(['d', 'at', 'v', 'fam', 'code', 'codeExp', 'link', 'join']) && okD();
       allow update: if (me() && request.resource.data.keys().hasOnly(['d', 'at', 'v', 'fam', 'code', 'codeExp', 'link', 'join']) && okD())
         // 가족은 기록(d · at · v)만 고쳐요
-        || (inFam() && chg().hasOnly(['d', 'at', 'v']) && okD())
+        || ((inFam() || kidDev()) && chg().hasOnly(['d', 'at', 'v']) && okD())
         // 가족 코드로 들어오기: 나 하나만 더하고, 코드가 맞고, 30분 안
         || (request.auth != null && !inFam() && chg().hasOnly(['fam', 'join'])
             && request.resource.data.join == resource.data.code && resource.data.code is string && request.time < resource.data.codeExp
@@ -1110,6 +1114,16 @@ service cloud.firestore {
         // 가족에서 나가기: 나만 빼기
         || (inFam() && chg().hasOnly(['fam']) && !(request.auth.uid in request.resource.data.fam) && resource.data.fam.hasAll(request.resource.data.fam)
             && request.resource.data.fam.size() == resource.data.fam.size() - 1);
+    }
+    // 📱 아이 폰 연결 링크: 문서 번호 = 'mk_' + 무작위 24자, uid = 가족 주인, kid = 아이 번호. 엄마아빠(주인 · 가족)만 만들고 · 보고 · 끊어요
+    match /math_kidlinks/{id} {
+      function famOf(owner) { return request.auth != null && (request.auth.uid == owner
+        || request.auth.uid in get(/databases/$(database)/documents/math_users/$(owner)).data.get('fam', [])); }
+      allow get: if request.auth != null && (request.auth.uid == id || famOf(resource.data.uid));
+      allow list: if famOf(resource.data.uid);
+      allow create: if id.matches('mk_[A-Za-z0-9]{24}') && request.resource.data.keys().hasOnly(['uid', 'kid', 'name', 'at'])
+        && famOf(request.resource.data.uid);
+      allow delete: if famOf(resource.data.uid);
     }
     // 가족 코드 → 주인 번호 (코드를 아는 로그인한 사람만 하나씩 읽기, 목록 보기는 안 돼요)
     match /math_codes/{code} {

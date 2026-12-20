@@ -6,7 +6,7 @@
 <title>수학한장 · 하루 한 장 초등 수학</title>
 <link rel="icon" href="/math/favicon.png"><link rel="apple-touch-icon" href="/math/icon-180.png">
 <meta name="apple-mobile-web-app-title" content="수학한장">
-<meta name="description" content="1~6학년 수학 성취기준을 따라 한 단계에 10문제씩. 10 · 20 · 30문제를 A4 한 장으로 뽑아서 풀어요.">
+<meta name="description" content="1~6학년 수학 성취기준을 따라 단원마다 10문제씩. 10 · 20 · 30문제를 A4 한 장으로 뽑아서 풀어요.">
 <meta name="theme-color" content="#F4F2EC">
 <link rel="preconnect" href="https://cdn.jsdelivr.net">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
@@ -15,7 +15,7 @@
    수학한장 (moontr.site/math) · 2026-12-20 처음 만듦
    - 모양: 모눈 책상 + 스프링 플래너 펼친 두 쪽 + 마스킹테이프 · 스티커 (시안 D안)
    - 글씨: 제목 · 숫자 = 언즈체(UNZ, 마음한편과 같은 파일) · 설명 = 프리텐다드(깔끔한 고딕)
-   - 문제 내용은 curriculum.js (학년 → 단계 → 10문제 만들기) 한 곳에서 고쳐요
+   - 문제 내용은 curriculum.js (학년 → 단원 → 10문제 만들기) 한 곳에서 고쳐요
    - 앱(아이폰)은 이 화면을 그대로 불러와요 (주소 끝 ?app=1)
    ===================================================================== */
 @font-face{font-family:"UNZ";src:url("/maum/UNZ.woff2") format("woff2");font-display:swap}
@@ -67,6 +67,7 @@ a{color:inherit}
 @media (max-width:420px){.stk2{grid-template-columns:repeat(5,minmax(0,1fr))}}
 .fam{display:flex;flex-direction:column;gap:4px;background:#F1F7F4;border-color:#A9D8C8}
 .fam .code{font-family:var(--unz);font-size:44px;letter-spacing:.08em;text-align:center;background:#fff;border:2px dashed var(--ink);border-radius:12px;padding:6px}
+.linkbox{background:#fff;border:1.5px dashed var(--ink);border-radius:10px;padding:10px;margin-top:8px}.linkbox span{font-size:12.5px;word-break:break-all;color:#5E6478}
 .newsbar{position:fixed;left:50%;top:calc(10px + env(safe-area-inset-top,0px));transform:translateX(-50%);z-index:70;width:min(92vw,460px);display:flex;align-items:center;gap:10px;text-align:left;background:#2B3050;color:#fff;border:0;border-radius:14px;padding:12px 14px;box-shadow:0 8px 24px rgba(0,0,0,.25);animation:nb .35s ease-out}
 .newsbar b{font-family:var(--unz);font-weight:400;font-size:17px;flex:none;color:#F6DE8D}.newsbar span{flex:1;min-width:0;font-size:14.5px}.newsbar i{font-style:normal;font-size:12px;opacity:.7;flex:none}
 @keyframes nb{from{transform:translate(-50%,-30px);opacity:0}}
@@ -155,7 +156,7 @@ h1{font-size:36px} h2{font-size:28px} h3{font-size:22px}
 .stk span{aspect-ratio:1;border:2px solid var(--ink)}
 .memo{background:var(--butter);padding:16px 18px 18px;box-shadow:3px 4px 0 #E2D19A;transform:rotate(2deg);font-family:var(--unz);font-size:20px;line-height:1.35;white-space:pre-wrap}
 
-/* 단계 길 */
+/* 단원 목록 */
 .grades{display:flex;gap:6px;flex-wrap:wrap}
 .grades button{font-family:var(--unz);font-size:19px;border:1.5px solid var(--ink);background:#fff;padding:6px 14px;min-height:44px}
 .grades button.on{background:var(--ink);color:#fff}
@@ -355,7 +356,7 @@ label.chk input{width:20px;height:20px}
    - 아이폰 앱: 휴대폰 로그인 창 → 열쇠를 넘겨요 (먼저 플래너와 같은 방식, 카카오는 로그인 다리 auth/server) */
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getAuth, onAuthStateChanged, signInWithPopup, signInWithCredential, signInWithCustomToken, GoogleAuthProvider, OAuthProvider, signOut, deleteUser } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import { initializeFirestore, doc, getDoc, setDoc, updateDoc, deleteDoc, serverTimestamp, onSnapshot, collection, getDocs, arrayUnion, arrayRemove, Timestamp, deleteField } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { initializeFirestore, doc, getDoc, setDoc, updateDoc, deleteDoc, serverTimestamp, onSnapshot, collection, getDocs, arrayUnion, arrayRemove, Timestamp, deleteField, query, where } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 const firebaseConfig = { apiKey:"AIzaSyA3CxawUPIfGeBWyffsNbCSM3ymjKHLH6o", authDomain:"moon-d528d.firebaseapp.com", projectId:"moon-d528d", storageBucket:"moon-d528d.firebasestorage.app", messagingSenderId:"126636401536", appId:"1:126636401536:web:25b8a8296ec42b86f99765" };
 const ADMIN = location.hash === "#admin" || /[?&]admin\b/.test(location.search);
@@ -365,6 +366,11 @@ const NATIVE = !!window.Capacitor?.isNativePlatform?.(), IOS = NATIVE && window.
 const APP = NATIVE || /[?&]app\b/.test(location.search);
 const KAKAO = "oidc.kakao";
 const AUTH_BRIDGE = "https://moontr-auth.bellachord.workers.dev";
+/* 문자로 받은 링크: ?kid=… (아이 폰 연결) · ?fam=123456 (엄마아빠 가족 초대). 읽고 나면 주소에서 지워요 */
+const LINK = (() => { const q = new URLSearchParams(location.search), o = { kid:(q.get("kid") || "").replace(/[^A-Za-z0-9]/g, "").slice(0, 24) || null, fam:(q.get("fam") || "").replace(/\D/g, "").slice(0, 6) || null };
+  try { if (o.fam) sessionStorage.setItem("math-fam", o.fam); else o.fam = sessionStorage.getItem("math-fam"); } catch (e) {}
+  if (q.has("kid") || q.has("fam")){ q.delete("kid"); q.delete("fam"); history.replaceState(null, "", location.pathname + (q.toString() ? "?" + q : "") + location.hash); }
+  return o; })();
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]));
 const dkey = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
@@ -380,7 +386,10 @@ const local = () => { try { return localStorage.getItem(MODE) === "local"; } cat
 function save(){ D.at = Date.now(); try { localStorage.setItem(KEY, JSON.stringify(D)); } catch (e) {} push(); }
 const userRef = () => doc(db, "math_users", fam || user.uid), statRef = () => doc(db, "math_stat", user.uid);
 const myRef = () => doc(db, "math_users", user.uid);
-let fam = null, famInfo = { fam:[], code:"", codeExp:0 }, unsub = null;   // fam = 들어간 가족의 주인 번호 (내 기록이면 null)
+let fam = null, famInfo = { fam:[], code:"", codeExp:0 }, unsub = null, kidLock = null;   // kidLock = 아이 폰이면 그 아이 번호
+const isKidDev = () => !!(user && /^mk_/.test(user.uid));
+const famOwner = () => fam || (user && user.uid);
+const SITE = "https://moontr.site/math/";   // fam = 들어간 가족의 주인 번호 (내 기록이면 null)
 const DEV = (() => { try { let d = localStorage.getItem("math-dev"); if (!d){ d = Math.random().toString(36).slice(2, 10); localStorage.setItem("math-dev", d); } return d; } catch (e) { return "x"; } })();
 const plat = () => IOS ? "ios" : NATIVE ? "app" : "web";
 const statBase = () => ({ lastDay:dkey(), plat:plat(), kinds:(user.providerData || []).map(p => p.providerId).slice(0, 4), kids:D.kids.length, days:{ [dkey()]:true } });
@@ -393,21 +402,26 @@ async function doPush(){
   try {
     await setDoc(userRef(), { d, at:D.at || Date.now(), v:1 }, { merge:true });
     srvAt = Math.max(srvAt, D.at || 0); syncOk = Date.now(); syncErr = "";
-    setDoc(statRef(), statBase(), { merge:true }).catch(() => {});
+    if (!isKidDev()) setDoc(statRef(), statBase(), { merge:true }).catch(() => {});
     return true;
   } catch (e) { syncErr = "서버에 못 올렸어요 · 이 기기에는 저장돼 있어요"; return false; }
 }
 async function pull(){
   // 가족에 들어가 있으면(내 문서의 link) 그 가족 기록을 함께 써요
-  fam = null;
+  fam = null; kidLock = null;
+  if (isKidDev()){   // 📱 아이 폰: 링크 문서에서 가족 · 아이를 알아내요
+    try { const L = await getDoc(doc(db, "math_kidlinks", user.uid)); if (L.exists()){ fam = L.data().uid; kidLock = L.data().kid; } } catch (e) {}
+    if (!fam){ toast("끊긴 링크예요. 엄마아빠에게 새 링크를 보내 달라고 해 주세요"); try { localStorage.removeItem("math-kiddev"); } catch (e) {} await signOut(auth); return; }
+  } else
   try { const me = await getDoc(myRef()); const L = me.exists() && me.data().link; if (L){ try { await getDoc(doc(db, "math_users", L)); fam = L; } catch (e) { await setDoc(myRef(), { link:deleteField() }, { merge:true }).catch(() => {}); } } } catch (e) {}
   let snap; try { snap = await getDoc(userRef()); } catch (e) { ready = true; return; }
   if (snap.exists()){
     const s = snap.data(); srvAt = s.at || 0; famInfo = { fam:s.fam || [], code:s.code || "", codeExp:s.codeExp ? s.codeExp.toMillis() : 0 };
     if (s.d && (s.at || 0) > (D.at || 0)){ try { D = { ...blank(), ...JSON.parse(s.d) }; localStorage.setItem(KEY, s.d); } catch (e) {} }
-  } else {
+  } else if (!isKidDev()){
     try { await setDoc(statRef(), { ...statBase(), created:serverTimestamp() }, { merge:true }); } catch (e) {}
   }
+  if (kidLock && D.kids.some(k => k.id === kidLock)){ S.kid = kidLock; try { sessionStorage.setItem("math-kid", kidLock); } catch (e) {} }
   ready = true; push(true); seeNews(false);
   if (unsub) unsub();
   unsub = onSnapshot(userRef(), sn => {
@@ -462,13 +476,37 @@ async function unlinkAll(){
   if (!user || fam) return;
   try { await setDoc(myRef(), { fam:[], code:deleteField(), codeExp:deleteField() }, { merge:true }); famInfo.fam = []; toast("가족 연결을 모두 끊었어요"); S.keepScroll = true; render(); } catch (e) { toast("끊지 못했어요"); }
 }
+/* 🔗 문자로 보내는 링크 · 아이 폰 연결 */
+const smsHref = t => `sms:${IOS ? "&" : "?"}body=${encodeURIComponent(t)}`;
+async function copyText(t){ try { await navigator.clipboard.writeText(t); toast("복사했어요. 문자나 카톡에 붙여 넣어 보내 주세요"); } catch (e) { prompt("이 글을 길게 눌러 복사해 주세요", t); } }
+const famMsg = () => `[수학한장] 가족 초대예요. 이 링크를 열고 로그인하면 같은 아이 기록을 함께 써요 (30분 안에): ${SITE}?fam=${famInfo.code}`;
+async function makeKidLink(kidId){
+  const k = D.kids.find(x => x.id === kidId); if (!user || !k) return;
+  const A = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789", r = crypto.getRandomValues(new Uint8Array(24)), t = [...r].map(x => A[x % A.length]).join("");
+  try { await setDoc(doc(db, "math_kidlinks", "mk_" + t), { uid:famOwner(), kid:k.id, name:k.name, at:Date.now() }); S.kidLink = { kid:k.id, url:`${SITE}?kid=${t}` }; await loadKidLinks(); S.keepScroll = true; render(); }
+  catch (e) { toast("링크를 만들지 못했어요. 인터넷을 확인해 주세요"); }
+}
+async function loadKidLinks(){ if (!user || isKidDev()) return; try { S.kidLinks = (await getDocs(query(collection(db, "math_kidlinks"), where("uid", "==", famOwner())))).docs.map(d => ({ id:d.id, ...d.data() })); } catch (e) { S.kidLinks = []; } }
+async function cutKidLink(id){ try { await deleteDoc(doc(db, "math_kidlinks", id)); toast("아이 폰 연결을 끊었어요"); } catch (e) { toast("끊지 못했어요"); } await loadKidLinks(); S.keepScroll = true; render(); }
+function kidPhoneCard(){
+  if (!user || isKidDev()) return "";
+  if (!S.kidLinks){ S.kidLinks = []; loadKidLinks().then(() => { if (S.scr === "parent"){ S.keepScroll = true; render(); } }); }
+  const L = S.kidLink;
+  return `<div class="card fam"><b class="unz" style="font-size:20px">아이 폰 연결</b>
+    <p class="muted" style="margin:4px 0 8px;font-size:14px">아이 폰에 링크를 문자로 보내요. 아이가 링크를 누르면 로그인 없이 바로 이어져서, 아이 폰에서 푼 것도 이 가족 기록에 모여요.</p>
+    ${D.kids.length ? `<div class="row" style="gap:6px">${D.kids.map(k => `<button class="btn line small" data-kidlink="${k.id}">${kface(k, 24)} ${esc(k.name)} 폰 링크 만들기</button>`).join("")}</div>` : `<p class="muted">아이를 먼저 더해 주세요.</p>`}
+    ${L ? `<div class="linkbox"><span>${esc(L.url)}</span><div class="row" style="gap:6px;margin-top:6px"><a class="btn small" href="${smsHref(`[수학한장] ${(D.kids.find(k => k.id === L.kid) || {}).name || ""} 수학 공책이에요. 눌러서 열어요: ${L.url}`)}">문자로 보내기</a><button class="btn line small" data-copy="${esc(L.url)}">링크 복사</button></div></div>` : ""}
+    ${(S.kidLinks || []).length ? `<div style="display:flex;flex-direction:column;gap:4px;margin-top:8px"><b style="font-size:14px">연결된 아이 폰</b>${S.kidLinks.map(x => `<div class="row" style="justify-content:space-between;font-size:14px"><span>${esc(x.name || "아이")} · ${new Date(x.at).getMonth() + 1}월 ${new Date(x.at).getDate()}일 연결</span><button class="link" data-cutkid="${x.id}">끊기</button></div>`).join("")}</div>` : ""}
+  </div>`;
+}
 function famCard(){
   if (!user) return `<div class="card fam"><b class="unz" style="font-size:20px">엄마아빠 함께 쓰기</b><p class="muted" style="margin:4px 0 8px;font-size:14px">엄마 폰 · 아빠 폰에서 같은 아이 기록을 쓰고, 아이가 한 장을 끝내면 다른 폰에 알려 줘요. 로그인해야 쓸 수 있어요.</p><button class="btn small" data-act="toGate">로그인하기</button></div>`;
   if (fam) return `<div class="card fam"><b class="unz" style="font-size:20px">엄마아빠 함께 쓰는 중</b><p class="muted" style="margin:4px 0 8px;font-size:14px">다른 엄마아빠와 같은 기록을 써요. 아이가 다른 폰에서 한 장을 끝내면 앱을 열 때 알려 줘요.</p><button class="link" data-act="leaveFam">가족에서 나가기</button></div>`;
   const live = famInfo.code && famInfo.codeExp > Date.now(), n = (famInfo.fam || []).length;
   return `<div class="card fam"><b class="unz" style="font-size:20px">엄마아빠 함께 쓰기</b>
     <p class="muted" style="margin:4px 0 8px;font-size:14px">${n ? `지금 ${n}명과 함께 쓰고 있어요. ` : ""}엄마 폰 · 아빠 폰을 묶으면 같은 아이 기록을 쓰고, 한 폰에서 아이가 한 장을 끝내면 다른 폰에 알려 줘요.</p>
-    ${live ? `<div class="code">${famInfo.code.replace(/(\d{3})(\d{3})/, "$1 $2")}</div><p class="muted" style="margin:4px 0 8px;font-size:13px">다른 엄마아빠 폰의 [엄마아빠 → 가족 코드 넣기]에 이 숫자를 넣어요. ${Math.max(1, Math.round((famInfo.codeExp - Date.now()) / 60e3))}분 안에 넣어야 해요.</p>` : `<button class="btn small" data-act="makeCode">가족 코드 만들기</button>`}
+    ${live ? `<div class="code">${famInfo.code.replace(/(\d{3})(\d{3})/, "$1 $2")}</div><p class="muted" style="margin:4px 0 8px;font-size:13px">링크를 문자로 보내거나, 다른 엄마아빠 폰의 [엄마아빠 → 가족 코드 넣기]에 이 숫자를 넣어요. ${Math.max(1, Math.round((famInfo.codeExp - Date.now()) / 60e3))}분 안에 해야 해요.</p>
+      <div class="row" style="gap:6px"><a class="btn small" href="${smsHref(famMsg())}">문자로 초대 보내기</a><button class="btn line small" data-copy="${esc(famMsg())}">초대 글 복사</button></div>` : `<button class="btn small" data-act="makeCode">가족 코드 만들기</button>`}
     <div class="row" style="margin-top:10px;gap:8px"><input id="famIn" inputmode="numeric" maxlength="7" placeholder="받은 코드 6자리" autocomplete="off" style="flex:1 1 140px;min-width:0;border:1.5px solid var(--ink);border-radius:8px;padding:10px;font-size:18px;font-family:var(--unz)"><button class="btn line small" data-act="joinCode">가족 코드 넣기</button></div>
     ${n ? `<button class="link" data-act="unlinkAll" style="margin-top:8px">함께 쓰기 모두 끊기</button>` : ""}
   </div>`;
@@ -668,9 +706,10 @@ function menuPop(){
     ${dongPicker(k)}
     <div class="mrow"><b>소리 고르기</b><span class="muted">누르면 들려줘요</span></div>${sndPicker()}
     <div class="mlist">
-      <button data-act="who"><i>⇄</i><span><b>다른 사람으로 바꾸기</b><small>형제 · 엄마아빠 얼굴 고르기</small></span></button>
+      ${isKidDev() ? "" : `<button data-act="who"><i>⇄</i><span><b>다른 사람으로 바꾸기</b><small>형제 · 엄마아빠 얼굴 고르기</small></span></button>`}
       <button data-act="guide"><i>?</i><span><b>사용 설명서</b><small>이렇게 써요</small></span></button>
-      <button data-act="toParent"><i>⚙</i><span><b>엄마아빠 화면</b><small>단추를 3초 꾹 눌러서 들어가요</small></span></button>
+      <button data-act="help"><i>💬</i><span><b>문의하기</b><small>궁금한 점 · 고칠 점을 남겨요</small></span></button>
+      ${isKidDev() ? `<p class="muted" style="margin:4px 0 0;font-size:13px">엄마아빠 폰과 연결된 아이 폰이에요. 푼 것은 엄마아빠 폰에도 모여요.</p>` : `<button data-act="toParent"><i>⚙</i><span><b>엄마아빠 화면</b><small>단추를 3초 꾹 눌러서 들어가요</small></span></button>`}
     </div>`);
 }
 function speak(t){ try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t); u.lang = "ko-KR"; u.rate = .9; speechSynthesis.speak(u); } catch (e) {} }
@@ -701,7 +740,7 @@ function renderGate(A){
     <div class="card tilt-l" style="display:flex;flex-direction:column;gap:12px;text-align:center"><span class="tape" style="left:30px;top:-12px;background:var(--mint);transform:rotate(-4deg)"></span><span class="tape" style="right:30px;top:-10px;width:70px;background:var(--peach);transform:rotate(5deg)"></span>
       <div style="margin:0 auto">${star(80)}</div>
       <h1>하루 한 장, 수학한장</h1>
-      <p class="muted" style="margin:0;font-size:15px">1~6학년 수학을 단계별로 10문제씩.<br>뽑아서 풀고, 화면에서도 풀어요.</p>
+      <p class="muted" style="margin:0;font-size:15px">1~6학년 수학을 단원별로 10문제씩.<br>뽑아서 풀고, 화면에서도 풀어요.</p>
     </div>
     <p style="margin:6px 0 0;font-weight:700;text-align:center">엄마아빠 계정으로 시작해요</p>
     <button class="gb apple" data-login="apple" ${IOS ? "" : "hidden"}><svg width="18" height="20" viewBox="0 0 17 20" aria-hidden="true"><path fill="#fff" d="M14.1 10.6c0-2.6 2.1-3.8 2.2-3.9-1.2-1.8-3.1-2-3.7-2-1.6-.2-3.1.9-3.9.9-.8 0-2-.9-3.4-.9C3.6 4.8 2 5.8 1.1 7.4c-1.8 3.2-.5 7.9 1.3 10.5.9 1.3 1.9 2.7 3.2 2.6 1.3 0 1.8-.8 3.3-.8s2 .8 3.4.8c1.4 0 2.3-1.3 3.1-2.6 1-1.5 1.4-2.9 1.4-3-.1 0-2.7-1-2.7-4.3zM11.6 3c.7-.9 1.2-2 1.1-3.2-1 0-2.3.7-3 1.6-.7.8-1.2 2-1.1 3.1 1.1.1 2.3-.6 3-1.5z"/></svg>Apple로 계속하기</button>
@@ -717,9 +756,9 @@ function renderGate(A){
 function renderWho(A){
   A.innerHTML = `${header()}<div class="who">
     <h1 style="font-size:40px">누가 할까요?</h1>
-    ${D.kids.length ? `<div class="kids">${D.kids.map(k => `<button class="kid" data-kid="${k.id}">${kface(k, 92)}<b>${esc(k.name)}</b><span class="muted">${k.grade}학년 · 도장 ${k.stamps || 0}</span></button>`).join("")}</div>` : `<p class="muted" style="margin:0">처음이에요! 아래에서 아이를 더해 주세요.</p>`}
-    <button class="add" data-act="addKid">＋ 아이 더하기</button>
-    <div class="hold" id="holdP"><i></i><span><svg width="18" height="20" viewBox="0 0 20 22" aria-hidden="true"><rect x="2" y="9" width="16" height="12" rx="3" fill="none" stroke="#2B3050" stroke-width="2.4"/><path d="M6 9V6a4 4 0 0 1 8 0v3" fill="none" stroke="#2B3050" stroke-width="2.4"/></svg></span><span>엄마아빠 화면 · 3초 꾹 누르기</span></div>
+    ${D.kids.length ? `<div class="kids">${D.kids.filter(k => !kidLock || k.id === kidLock).map(k => `<button class="kid" data-kid="${k.id}">${kface(k, 92)}<b>${esc(k.name)}</b><span class="muted">${k.grade}학년 · 도장 ${k.stamps || 0}</span></button>`).join("")}</div>` : `<p class="muted" style="margin:0">처음이에요! 아래에서 아이를 더해 주세요.</p>`}
+    ${isKidDev() ? "" : `<button class="add" data-act="addKid">＋ 아이 더하기</button>`}
+    <div class="hold" id="holdP" ${isKidDev() ? "hidden" : ""}><i></i><span><svg width="18" height="20" viewBox="0 0 20 22" aria-hidden="true"><rect x="2" y="9" width="16" height="12" rx="3" fill="none" stroke="#2B3050" stroke-width="2.4"/><path d="M6 9V6a4 4 0 0 1 8 0v3" fill="none" stroke="#2B3050" stroke-width="2.4"/></svg></span><span>엄마아빠 화면 · 3초 꾹 누르기</span></div>
   </div>${policy()}`;
   holdBtn($("#holdP"), () => { S.scr = "parent"; render(); });
 }
@@ -746,7 +785,7 @@ function renderBook(A){
   if (t !== "parent" && !k){ S.scr = "who"; return renderWho(A); }
   const body = t === "home" ? homePages(k) : t === "path" ? pathPages(k) : t === "print" ? printPages(k) : t === "paper" ? paperPages(k) : parentPages();
   A.innerHTML = `${header()}<div class="book"><div class="spread">${body}</div>
-    <nav class="tabs">${TABS.map(([id, n]) => `<button data-go="${id}" class="t-${id} ${t === id ? "on" : ""}"><svg viewBox="0 0 24 24" aria-hidden="true">${TICON[id]}</svg><span>${n}</span></button>`).join("")}</nav></div>${policy()}`;
+    <nav class="tabs">${TABS.filter(([id]) => !(isKidDev() && id === "parent")).map(([id, n]) => `<button data-go="${id}" class="t-${id} ${t === id ? "on" : ""}"><svg viewBox="0 0 24 24" aria-hidden="true">${TICON[id]}</svg><span>${n}</span></button>`).join("")}</nav></div>${policy()}`;
   if (t === "print") fitPreview();
 }
 const weekDays = () => { const d = new Date(), w = (d.getDay() + 6) % 7; return [...Array(7)].map((_, i) => new Date(d.getFullYear(), d.getMonth(), d.getDate() - w + i)); };
@@ -783,7 +822,7 @@ function homePages(k){
     <div class="row" style="align-items:flex-start;gap:22px">
       <div class="todo" style="flex:1 1 220px;min-width:0"><span class="unz" style="font-size:19px">오늘 할 일</span>
         ${wrong ? `<button data-act="redo"><span class="bx"></span><span>틀린 문제 ${Math.min(wrong, 10)}개 다시</span></button>` : ""}
-        <button class="${doneToday ? "done" : ""}" ${now ? `data-start="${now.s.id}" data-lv="${now.lv}"` : ""}><span class="bx"></span><span>오늘 단계 10문제</span></button>
+        <button class="${doneToday ? "done" : ""}" ${now ? `data-start="${now.s.id}" data-lv="${now.lv}"` : ""}><span class="bx"></span><span>오늘 단원 10문제</span></button>
         <button class="${!ungraded && D.sheets.some(s => s.kid === k.id && s.graded && dkey(new Date(s.graded.at)) === today) ? "done" : ""}" data-go="${ungraded ? "paper" : "print"}"><span class="bx"></span><span>${ungraded ? `뽑은 종이 ${ungraded}장 채점` : "한 장 뽑아서 풀기"}</span></button>
       </div>
       ${last ? `<div class="polar"><span class="tape" style="left:50%;margin-left:-35px;top:-12px;width:70px;background:var(--peach)"></span><div class="ph">${(last.qs || []).slice(0, 4).map(x => `<span>${esc(x)}</span>`).join("")}<span class="stampS">${last.ok}/${last.n}</span></div><span class="unz" style="font-size:16px;text-align:center">${last.d === today ? "오늘" : (+last.d.slice(5, 7)) + "월 " + (+last.d.slice(8)) + "일"} · ${last.src === "paper" ? "종이" : "화면"}</span></div>` : ""}
@@ -800,19 +839,21 @@ function homePages(k){
     </div>
   </section>`;
 }
+// 단원 목록은 성취기준 번호 순서(오름차순)로 보여 줘요. 같은 번호는 원래 순서대로
+const byCode = L => L.map((s, i) => [s, i]).sort((a, b) => String(a[0].code || "").localeCompare(String(b[0].code || "")) || a[1] - b[1]).map(x => x[0]);
 function pathPages(k){
   const g = S.grade || k.grade, G = gradeOf(g), now = nowStep({ ...k, grade:g });
   return `<section class="page one">
-    <div class="row" style="justify-content:space-between"><h1>${g}학년 길</h1><div class="grades">${[1, 2, 3, 4, 5, 6].map(x => `<button data-grade="${x}" class="${x === +g ? "on" : ""}">${x}학년</button>`).join("")}</div></div>
-    <p class="muted" style="margin:0">돌 하나 = 단계 하나. 쉬워요 → 알맞아요 → 도전! 10문제 중 8개 넘게 맞히면 빨간 동그라미가 채워져요.</p>
-    <div class="steps">${G.steps.map((s, i) => { const done = passed(k, s.id, 2), cur = now && now.s.id === s.id; return `<button class="step ${done ? "done" : cur ? "now" : ""}" data-step="${s.id}"><span class="stone">${done ? "참" : cur ? "지금" : i + 1}</span><span class="t"><span class="area a-${s.area}">${esc(C.areas[s.area] || "")}</span> <span class="muted">${esc(s.code || "")}</span><b>${esc(s.title)}</b></span><span class="lvs">${[1, 2, 3].map(l => `<i class="${passed(k, s.id, l) ? "ok" : ""}" title="${LV[l]}"></i>`).join("")}</span></button>`; }).join("") || `<p class="muted">이 학년 문제를 준비하고 있어요.</p>`}</div>
+    <div class="row" style="justify-content:space-between"><h1>${g}학년 단원</h1><div class="grades">${[1, 2, 3, 4, 5, 6].map(x => `<button data-grade="${x}" class="${x === +g ? "on" : ""}">${x}학년</button>`).join("")}</div></div>
+    <p class="muted" style="margin:0">성취기준 번호 순서예요. 단원마다 쉬워요 → 알맞아요 → 도전! 10문제 중 8개 넘게 맞히면 빨간 동그라미가 채워져요.</p>
+    <div class="steps">${byCode(G.steps).map((s, i) => { const done = passed(k, s.id, 2), cur = now && now.s.id === s.id; return `<button class="step ${done ? "done" : cur ? "now" : ""}" data-step="${s.id}"><span class="stone">${done ? "참" : cur ? "지금" : i + 1}</span><span class="t"><span class="area a-${s.area}">${esc(C.areas[s.area] || "")}</span> <span class="muted">${esc(s.code || "")}</span><b>${esc(s.title)}</b></span><span class="lvs">${[1, 2, 3].map(l => `<i class="${passed(k, s.id, l) ? "ok" : ""}" title="${LV[l]}"></i>`).join("")}</span></button>`; }).join("") || `<p class="muted">이 학년 문제를 준비하고 있어요.</p>`}</div>
   </section>`;
 }
 function stepPop(id){
   const k = kid(), s = stepById(id); if (!s) return;
   popup(`<h2>${esc(s.title)}</h2><p class="muted" style="margin:0">${s.g}학년 · ${esc(C.areas[s.area] || "")} ${esc(s.code || "")}${s.desc ? "<br>" + esc(s.desc) : ""}</p>
     <div class="pick3">${[1, 2, 3].map(l => { const b = prog(k, id).best[l]; return `<button data-start="${id}" data-lv="${l}"><b>${LV[l]}</b><span class="muted">${b != null ? `최고 ${b}/10` : "아직 안 함"}</span></button>`; }).join("")}</div>
-    <button class="btn peach" data-printstep="${id}">이 단계로 한 장 뽑기</button><button class="btn line" data-close>닫기</button>`);
+    <button class="btn peach" data-printstep="${id}">이 단원으로 한 장 뽑기</button><button class="btn line" data-close>닫기</button>`);
 }
 
 /* --- 문제 풀기 --- */
@@ -942,7 +983,7 @@ function printSteps(k){
 function picks(P){ if (!P.picks) P.picks = P.step ? [P.step] : []; return P.picks; }
 function unitPicker(k, P){
   const g = P.g || k.grade, G = gradeOf(g), by = {};
-  G.steps.forEach(s => (by[s.area] = by[s.area] || []).push(s));
+  byCode(G.steps).forEach(s => (by[s.area] = by[s.area] || []).push(s));
   return `<div class="units">
     <div class="ugr">${[1, 2, 3, 4, 5, 6].map(n => `<button data-ug="${n}" class="${n === g ? "on" : ""}">${n}학년</button>`).join("")}</div>
     ${Object.keys(by).map(a => `<div class="uar"><b>${esc(C.areas[a] || "")}</b><div class="uch">${by[a].map(s => `<button data-unit="${s.id}" class="${picks(P).includes(s.id) ? "on" : ""}">${picks(P).includes(s.id) ? "✓ " : ""}${esc(s.title)}</button>`).join("")}</div></div>`).join("")}
@@ -996,7 +1037,7 @@ function printPages(k){
     <div style="display:flex;flex-direction:column;gap:8px"><b>몇 문제?</b>
       <div class="pick3">${[[10, "큰 글씨"], [20, "알맞게"], [30, "촘촘하게"]].map(([n, t]) => `<button data-pn="${n}" class="${P.n === n ? "on" : ""}"><b>${n}</b><span class="muted">${t}</span></button>`).join("")}</div></div>
     <div style="display:flex;flex-direction:column;gap:8px"><b>어떤 문제?</b><div class="opts">
-      <button class="opt ${P.src === "now" ? "on" : ""}" data-psrc="now">${P.src === "now" ? "●" : "○"} 지금 단계${now ? ` (${esc(now.s.title)})` : ""}</button>
+      <button class="opt ${P.src === "now" ? "on" : ""}" data-psrc="now">${P.src === "now" ? "●" : "○"} 지금 단원${now ? ` (${esc(now.s.title)})` : ""}</button>
       <button class="opt ${P.src === "wrong" ? "on" : ""}" data-psrc="wrong" ${wrong ? "" : "disabled"}>${P.src === "wrong" ? "●" : "○"} 틀렸던 문제 모아서 (${wrong}개)</button>
       <button class="opt ${P.src === "mix" ? "on" : ""}" data-psrc="mix">${P.src === "mix" ? "●" : "○"} 이번 주 배운 것 섞어서</button>
       <button class="opt ${P.src === "step" ? "on" : ""}" data-psrc="step">${P.src === "step" ? "●" : "○"} 단원 고르기${P.src === "step" && picks(P).length ? ` (${picks(P).length}개)` : ""}</button>
@@ -1140,9 +1181,9 @@ function roadCard(k){
 }
 function stdPop(g){
   const L = gradeOf(g).steps, h = Math.ceil(L.length / 2);
-  popup(`<h2>${g}학년 성취기준 · 배우는 순서</h2>
-    <p class="muted" style="margin:0 0 8px;font-size:13px">교과서 단원 순서로 어림한 학기예요. 학교 · 출판사마다 조금 달라요.</p>
-    <div class="stdlist">${L.map((s, i) => `${i === 0 || i === h ? `<b class="sem">${i < h ? "1학기쯤" : "2학기쯤"}</b>` : ""}<div><span class="code">${esc(s.code || "")}</span> <b>${esc(s.title)}</b><br><span style="font-size:13px;color:#5E6478">${esc(s.desc || "")}</span></div>`).join("")}</div>
+  popup(`<h2>${g}학년 성취기준 · 번호 순서</h2>
+    <p class="muted" style="margin:0 0 8px;font-size:13px">성취기준 번호 순서예요. 학교에서 배우는 순서는 교과서마다 조금 달라요.</p>
+    <div class="stdlist">${byCode(L).map((s, i) => `<div><span class="code">${esc(s.code || "")}</span> <b>${esc(s.title)}</b><br><span style="font-size:13px;color:#5E6478">${esc(s.desc || "")}</span></div>`).join("")}</div>
     <div class="row" style="margin-top:12px">${[1, 2, 3, 4, 5, 6].filter(x => x !== g).map(x => `<button class="btn line small" data-stdg="${x}">${x}학년</button>`).join("")}<button class="btn line small" data-close>닫기</button></div>`);
 }
 function parentPages(){
@@ -1164,6 +1205,7 @@ function parentPages(){
   </section><div class="rings"></div>
   <section class="page r">
     ${famCard()}
+    ${kidPhoneCard()}
     ${pk ? `<div class="card tilt-r" style="display:flex;flex-direction:column;gap:10px"><span class="tape" style="left:24px;top:-12px;background:var(--butter)"></span>
       <b>${esc(pk.name)}에게 남기는 메모</b><textarea id="memoIn" rows="3" maxlength="200" style="border:1.5px solid var(--ink);border-radius:8px;padding:10px;font-family:var(--unz);font-size:20px;background:#FFFBEA" placeholder="오늘 칭찬 한마디나 할 일을 적어 주세요">${esc(pk.memo || "")}</textarea>
       <div class="row"><button class="btn small" data-act="saveMemo">메모 붙이기</button><button class="btn line small" data-act="editKid" data-id="${pk.id}">이름 · 학년 바꾸기</button></div></div>` : ""}
@@ -1209,7 +1251,7 @@ function policy(){
     <h4>이용약관</h4><ul><li>수학한장은 초등학생이 수학 문제를 풀고 종이로 뽑아 연습하도록 돕는 무료 학습 도구예요.</li><li>문제는 2022 개정 교육과정 성취기준을 바탕으로 새로 만들었어요. 뽑은 종이는 집 · 교실에서 자유롭게 써도 돼요.</li><li>광고와 결제가 없어요.</li></ul>
     <h4>개인정보 처리방침</h4><table><tr><th>받는 정보</th><th>쓰임</th><th>보관</th></tr>
     <tr><td>보호자 로그인 정보(애플 · 구글 · 카카오가 주는 로그인 번호와 이메일)</td><td>여러 기기에서 같은 기록을 이어 쓰기</td><td>탈퇴하면 바로 지워요</td></tr>
-    <tr><td>아이가 부르는 이름(별명 가능) · 학년 · 얼굴 색 · 푼 문제와 맞힌 수 · 뽑은 종이 · 보호자 메모</td><td>단계 길 · 도장 · 틀린 문제 다시 풀기 · 엄마아빠 화면</td><td>탈퇴하거나 '기록 지우기'를 누르면 바로 지워요</td></tr>
+    <tr><td>아이가 부르는 이름(별명 가능) · 학년 · 얼굴 색 · 푼 문제와 맞힌 수 · 뽑은 종이 · 보호자 메모</td><td>단원 진도 · 도장 · 틀린 문제 다시 풀기 · 엄마아빠 화면</td><td>탈퇴하거나 '기록 지우기'를 누르면 바로 지워요</td></tr>
     <tr><td>가입한 날 · 마지막으로 쓴 날 · 기기 종류 · 아이 수</td><td>얼마나 쓰는지 세기 (이름 · 기록은 세지 않아요)</td><td>탈퇴하면 지워요</td></tr></table>
     <ul><li>로그인 없이 쓰면 모든 기록은 이 기기에만 남고 서버로 보내지 않아요.</li><li>저장 위치: Google Firebase. 다른 곳에 팔거나 넘기지 않아요.</li><li>아이 사진 · 목소리 · 위치는 받지 않아요.</li><li>왼쪽 아래 방문 수는 횟수만 세요.</li></ul>
     <p>궁금한 점 · 기록 지우기 요청: <span id="contactMail">anstjsdud@sen.go.kr</span></p><p class="muted">마지막 수정일 2026년 12월 20일 · 현재 운영 방식을 정리한 안내로, 법률 검토를 거친 문서가 아닙니다.</p>
@@ -1250,6 +1292,9 @@ document.addEventListener("click", e => {
   if (d.grade){ S.grade = +d.grade; S.keepScroll = true; render(); return; }
   if (d.step) return stepPop(d.step);
   if (d.start) return startStep(d.start, d.lv || 1);
+  if (d.kidlink){ makeKidLink(d.kidlink); return; }
+  if (d.cutkid){ if (S.cutArm !== d.cutkid){ S.cutArm = d.cutkid; toast("한 번 더 누르면 끊어요"); return; } S.cutArm = null; cutKidLink(d.cutkid); return; }
+  if (d.copy){ copyText(d.copy); return; }
   if (d.stdg){ closePop(); stdPop(+d.stdg); return; }
   if (d.ahead){ const ids = d.ahead.split(",").filter(Boolean); if (!ids.length) return; S.kid = S.parentKid; try { sessionStorage.setItem("math-kid", S.kid); } catch (e) {} const s0 = stepById(ids[0]); Object.assign(S.print, { src:"step", picks:ids, step:ids[0], g:s0 && s0.g, lv:1, seed:0 }); S.scr = "print"; render(); return; }
   if (d.printstep){ closePop(); const s = stepById(d.printstep); Object.assign(S.print, { src:"step", step:d.printstep, picks:[d.printstep], g:s.g, lv:2, seed:0 }); S.scr = "print"; render(); return; }
@@ -1286,6 +1331,7 @@ document.addEventListener("click", e => {
     case "resume": resumeQuiz(); break;
     case "menu": menuPop(); break;
     case "guide": closePop(); location.href = "/math/guide/"; break;
+    case "help": closePop(); if (window.moontrHelp) window.moontrHelp.open(); else toast("문의 창을 불러오는 중이에요. 잠시 뒤에 다시 눌러 주세요"); break;   /* 💬 문의하기 — 다른 앱과 같은 문의함 (/help.js) */
     case "toParent": closePop(); S.scr = "who"; S.kid = null; render(); toast("엄마아빠 화면은 아래 단추를 3초 꾹 눌러요"); break;
     case "dropCur": { const c = getCur(k); if (c && c.res.length){ record(k, { step:c.meta.step, lv:c.meta.lv, n:c.res.length, ok:c.res.filter(Boolean).length, qs:c.set.slice(0, c.res.length).map(p => `${p.q} ${p.a}`), src:"screen" }); save(); } dropCur(); S.keepScroll = true; render(); break; }
     case "redo": startQuiz((k.wrong || []).slice(-10).map(w => ({ ...w })), { kind:"wrong" }); break;
@@ -1352,12 +1398,21 @@ let first = true;
 })();
 onAuthStateChanged(auth, async u => {
   if (ADMIN){ render(); return; }
-  user = u; if (!u){ fam = null; if (unsub){ unsub(); unsub = null; } }
-  if (u){ try { localStorage.removeItem(MODE); } catch (e) {} await pull(); }
+  user = u; if (!u){ fam = null; kidLock = null; if (unsub){ unsub(); unsub = null; } }
+  // 📱 아이 폰 링크(?kid=…): 로그인 안 된 폰이면 그 링크로 바로 이어요. 엄마아빠가 로그인한 폰이면 쓰지 않아요
+  if (LINK.kid){ const t = LINK.kid; LINK.kid = null;
+    if (!u || isKidDev()){ try { const r = await fetch(AUTH_BRIDGE + "/math/kid", { method:"POST", headers:{ "Content-Type":"application/json" }, body:JSON.stringify({ token:t }) }), j = await r.json().catch(() => ({}));
+        if (j.token){ try { localStorage.removeItem(MODE); } catch (e) {} await signInWithCustomToken(auth, j.token); toast("아이 폰이 연결됐어요!"); return; }
+        toast(j.error || "링크를 열지 못했어요"); } catch (e) { toast("인터넷을 확인하고 링크를 다시 눌러 주세요"); } }
+    else toast("엄마아빠가 로그인한 폰이에요. 아이 폰 링크는 아이 폰에서 열어 주세요"); }
+  if (u){ try { localStorage.removeItem(MODE); } catch (e) {} await pull();
+    if (LINK.fam && !isKidDev()){ const c = LINK.fam; LINK.fam = null; try { sessionStorage.removeItem("math-fam"); } catch (e) {} if (!fam) setTimeout(() => joinCode(c), 300); else toast("이미 다른 가족과 함께 쓰고 있어요"); } }
+  else if (LINK.fam){ setTimeout(() => toast("가족 초대예요! 로그인하면 바로 함께 쓰게 돼요"), 600); }
   if (first || S.scr === "gate"){ first = false; S.scr = u || local() ? (kid() ? "home" : "who") : "gate"; }
   render();
 });
 </script>
+<script src="/help.js" data-app="math" defer></script>
 <script type="module" src="/visit.js?app=math"></script>
 <!-- 위쪽 새로고침 단추 대신: 화면 맨 위에서 아래로 쭉 당기면 새로고침 (2026-12-20 문쌤) -->
 <script>
