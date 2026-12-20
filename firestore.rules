@@ -1091,10 +1091,34 @@ service cloud.firestore {
     }
     // ✏️ 수학한장 (moontr.site/math, 2026-12-20): math_users = 가족 기록(본인만), math_stat = 가입 · 마지막 쓴 날 · 기기 · 아이 수(관리자는 이것만 셈)
     match /math_users/{uid} {
-      allow read, delete: if request.auth != null && request.auth.uid == uid;
-      allow create, update: if request.auth != null && request.auth.uid == uid
-        && request.resource.data.keys().hasOnly(['d', 'at', 'v'])
-        && request.resource.data.d is string && request.resource.data.d.size() < 1000000;
+      // 👨‍👩‍👧 가족 묶기 (2026-12-20): fam = 함께 쓰는 엄마아빠 로그인 번호 목록, code · codeExp = 30분짜리 가족 코드, link = 내가 들어간 가족(주인 번호)
+      function me() { return request.auth != null && request.auth.uid == uid; }
+      function inFam() { return request.auth != null && request.auth.uid in resource.data.get('fam', []); }
+      function okD() { return !('d' in request.resource.data) || (request.resource.data.d is string && request.resource.data.d.size() < 1000000); }
+      function chg() { return request.resource.data.diff(resource.data).affectedKeys(); }
+      allow read: if me() || inFam();
+      allow delete: if me();
+      allow create: if me() && request.resource.data.keys().hasOnly(['d', 'at', 'v', 'fam', 'code', 'codeExp', 'link', 'join']) && okD();
+      allow update: if (me() && request.resource.data.keys().hasOnly(['d', 'at', 'v', 'fam', 'code', 'codeExp', 'link', 'join']) && okD())
+        // 가족은 기록(d · at · v)만 고쳐요
+        || (inFam() && chg().hasOnly(['d', 'at', 'v']) && okD())
+        // 가족 코드로 들어오기: 나 하나만 더하고, 코드가 맞고, 30분 안
+        || (request.auth != null && !inFam() && chg().hasOnly(['fam', 'join'])
+            && request.resource.data.join == resource.data.code && resource.data.code is string && request.time < resource.data.codeExp
+            && request.resource.data.fam.hasAll(resource.data.get('fam', [])) && request.resource.data.fam.size() == resource.data.get('fam', []).size() + 1
+            && request.auth.uid in request.resource.data.fam)
+        // 가족에서 나가기: 나만 빼기
+        || (inFam() && chg().hasOnly(['fam']) && !(request.auth.uid in request.resource.data.fam) && resource.data.fam.hasAll(request.resource.data.fam)
+            && request.resource.data.fam.size() == resource.data.fam.size() - 1);
+    }
+    // 가족 코드 → 주인 번호 (코드를 아는 로그인한 사람만 하나씩 읽기, 목록 보기는 안 돼요)
+    match /math_codes/{code} {
+      allow get: if request.auth != null;
+      allow create: if request.auth != null && request.resource.data.uid == request.auth.uid && request.resource.data.keys().hasOnly(['uid', 'exp']);
+      // 남의 코드는 30분이 지나야 덮어쓸 수 있어요
+      allow update: if request.auth != null && request.resource.data.uid == request.auth.uid && request.resource.data.keys().hasOnly(['uid', 'exp'])
+        && (resource.data.uid == request.auth.uid || resource.data.exp < request.time);
+      allow delete: if request.auth != null && resource.data.uid == request.auth.uid;
     }
     match /math_stat/{uid} {
       allow read: if (request.auth != null && request.auth.uid == uid) || isTeacher();
