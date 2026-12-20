@@ -462,7 +462,50 @@ const blank = () => ({ at:0, kids:[], sheets:[], sound:true });
 let D = (() => { try { return { ...blank(), ...JSON.parse(localStorage.getItem(KEY) || "{}") }; } catch (e) { return blank(); } })();
 let user = null, ready = false, pushT = 0, srvAt = 0;
 const local = () => { try { return localStorage.getItem(MODE) === "local"; } catch (e) { return false; } };
-function save(){ D.at = Date.now(); try { localStorage.setItem(KEY, JSON.stringify(D)); } catch (e) {} push(); }
+function save(){ D.at = Date.now(); try { localStorage.setItem(KEY, JSON.stringify(D)); } catch (e) {} push(); widgetSoon(); }
+/* 📱 홈 화면 위젯 · 공부 알림 (아이폰 앱만, 2026-12-20) — 앱 부품 Capacitor.Plugins.Math
+   setData({json}) = 위젯에 보일 오늘 자료 · setReminder({on, hour, minute, doneToday, name}) = 매일 공부 알림 · getLaunch() = 위젯을 눌러 열었으면 { go } */
+const NM = () => NATIVE ? window.Capacitor.Plugins.Math : null;
+const REM = "math-remind";
+const remGet = () => { try { return Object.assign({ on:false, h:19, m:0 }, JSON.parse(localStorage.getItem(REM) || "{}")); } catch (e) { return { on:false, h:19, m:0 }; } };
+let widgetT = 0;
+function widgetSoon(){ if (!NM()) return; clearTimeout(widgetT); widgetT = setTimeout(widgetSync, 800); }
+function widgetData(){
+  const k = D.kids.find(x => x.id === S.kid) || D.kids.find(x => x.id === S.parentKid) || D.kids[0]; if (!k) return null;
+  const t = dkey(), L = dayLog(k, t), now = nowStep(k), cur = getCur(k), wrong = (k.wrong || []).length;
+  const ungraded = D.sheets.filter(x => x.kid === k.id && !x.graded).length;
+  const stampOf = l => l.n >= 10 && l.ok / l.n >= .8;
+  return { name:k.name, grade:k.grade, unit:now ? now.s.title : "", code:now && now.s.code ? String(now.s.code).replace(/[\[\]]/g, "") : "", lv:now ? LV[now.lv] : "",
+    today:L.length ? { n:L.reduce((a, l) => a + l.n, 0), ok:L.reduce((a, l) => a + l.ok, 0) } : null,
+    week:weekDays().map(x => dayLog(k, dkey(x)).some(stampOf)), weekN:weekDays().map(x => dayLog(k, dkey(x)).reduce((a, l) => a + l.n, 0)),
+    stamps:k.stamps || 0, coins:k.coins || 0,
+    todo:[...(wrong ? [{ t:`틀린 문제 ${Math.min(wrong, 10)}개 다시`, done:false, go:"solve" }] : []),
+      { t:"오늘 단원 10문제", done:L.some(l => l.n >= 10), go:"solve" },
+      { t:ungraded ? `뽑은 종이 ${ungraded}장 채점` : "한 장 뽑아서 풀기", done:!ungraded && D.sheets.some(x => x.kid === k.id && x.graded && dkey(new Date(x.graded.at)) === t), go:"print" }].slice(0, 3),
+    cur:cur ? { n:cur.set.length, done:cur.res.length } : null, face:FACES[k.face || 0], d:t };
+}
+async function widgetSync(){
+  const P = NM(); if (!P) return; const w = widgetData(); if (!w) return;
+  try { await P.setData({ json:JSON.stringify(w) }); } catch (e) {}
+  const r = remGet(); if (r.on){ try { await P.setReminder({ on:true, hour:r.h, minute:r.m, doneToday:!!w.today, name:w.name }); } catch (e) {} }
+}
+async function remSet(on, h, m){
+  const r = Object.assign(remGet(), { on, h:h ?? remGet().h, m:m ?? remGet().m }); try { localStorage.setItem(REM, JSON.stringify(r)); } catch (e) {}
+  const P = NM(); if (!P) return;
+  const w = widgetData() || {};
+  try { const res = await P.setReminder({ on:r.on, hour:r.h, minute:r.m, doneToday:!!w.today, name:w.name || "" });
+    if (r.on && res && res.granted === false){ toast("설정 → 알림 → 수학한장에서 알림을 켜 주세요"); }
+    else toast(r.on ? `매일 ${r.h}시${r.m ? " " + r.m + "분" : ""}에 알려 줄게요. 오늘 풀었으면 그날은 안 울려요` : "공부 알림을 껐어요");
+  } catch (e) { toast("알림을 켜지 못했어요. 앱을 새로 받아 주세요"); }
+}
+// 위젯을 눌러 들어오면 그 화면으로 (켤 때 · 다시 돌아올 때)
+async function widgetLaunch(){
+  const P = NM(); if (!P || !P.getLaunch) return;
+  try { const r = await P.getLaunch(); const go = r && r.go; if (!go || !kid()) return;
+    if (["home", "solve", "print", "path"].includes(go) && !["quiz", "result"].includes(S.scr)){ S.scr = go; render(); }
+  } catch (e) {}
+}
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible"){ widgetLaunch(); widgetSoon(); } });
 const userRef = () => doc(db, "math_users", fam || user.uid), statRef = () => doc(db, "math_stat", user.uid);
 const myRef = () => doc(db, "math_users", user.uid);
 let fam = null, famInfo = { fam:[], code:"", codeExp:0 }, unsub = null, kidLock = null;   // kidLock = 아이 폰이면 그 아이 번호
@@ -830,6 +873,7 @@ function render(){
   if (ADMIN) return renderAdmin(A);
   if (S.scr === "loading") return;
   if (window.bootDone) window.bootDone();   // 로딩 화면 닫기
+  if (!S.wl && NATIVE){ S.wl = 1; setTimeout(() => { widgetLaunch(); widgetSoon(); }, 600); }   // 앱을 켜면 위젯 자료 맞추고, 위젯을 눌러 열었으면 그 화면으로
   if (S.scr === "gate") return renderGate(A);
   if (!kid() && !["parent", "who"].includes(S.scr)) S.scr = "who";
   ({ who:renderWho, home:renderBook, path:renderBook, print:renderBook, paper:renderBook, solve:renderBook, parent:renderBook, quiz:renderQuiz, result:renderResult }[S.scr] || renderWho)(A);
@@ -1368,6 +1412,10 @@ function parentPages(){
     ${kidPhoneCard()}`;
     Rp = `<div style="display:flex;flex-direction:column;gap:10px"><b>아이</b>
       <div class="row">${pk ? `<button class="btn line small" data-act="editKid" data-id="${pk.id}">${esc(pk.name)} 이름 · 학년 바꾸기</button>` : ""}<button class="btn line small" data-act="addKid">＋ 아이 더하기</button></div>
+      ${NATIVE ? (() => { const r = remGet(); return `<b>매일 공부 알림</b>
+      <div class="row" style="gap:8px;align-items:center"><button class="btn small ${r.on ? "" : "line"}" data-act="remOn">${r.on ? "켜짐" : "꺼짐"}</button>
+        <select id="remTime" style="font:16px inherit;padding:8px;border-radius:8px;border:1.5px solid var(--ink);background:#fff">${[15, 16, 17, 18, 19, 20, 21].flatMap(h => [0, 30].map(m => `<option value="${h}:${m}" ${r.h === h && r.m === m ? "selected" : ""}>${h > 12 ? "오후 " + (h - 12) : "낮 12"}시${m ? " 30분" : ""}</option>`)).join("")}</select></div>
+      <span class="muted" style="font-size:13px">이 폰에 울려요. 그날 이미 풀었으면 울리지 않아요.</span>`; })() : ""}
       <b>소리</b>${sndPicker()}
     </div>
     <div style="display:flex;flex-direction:column;gap:8px;border-top:1.5px dashed var(--line);padding-top:14px"><b>계정</b>
@@ -1516,6 +1564,7 @@ document.addEventListener("click", e => {
     case "quitQuiz": keepPart(); dropCur(); S.scr = "home"; render(); break;
     case "resume": resumeQuiz(); break;
     case "menu": menuPop(); break;
+    case "remOn": { const r = remGet(); remSet(!r.on).then(() => { S.keepScroll = true; render(); }); break; }
     case "aiRep": aiReport(D.kids.find(x => x.id === S.parentKid)); break;
     case "dong": dongPop(); break;
     case "guide": closePop(); location.href = "/math/guide/"; break;
@@ -1540,6 +1589,7 @@ document.addEventListener("click", e => {
 document.addEventListener("change", e => {
   const id = e.target.id;
   if (id === "pKey") S.print.key = e.target.checked;
+  if (id === "remTime"){ const [h, m] = e.target.value.split(":").map(Number); remSet(true, h, m).then(() => { S.keepScroll = true; render(); }); }
   if (id === "pGrade"){ S.print.g = +e.target.value; S.print.step = (gradeOf(S.print.g).steps[0] || {}).id; S.print.seed = 0; S.keepScroll = true; render(); }
   if (id === "pStep"){ S.print.step = e.target.value; S.print.seed = 0; S.keepScroll = true; render(); }
   if (id === "photoIn"){ const f = e.target.files && e.target.files[0]; e.target.value = ""; if (f) photoGrade(f); return; }
