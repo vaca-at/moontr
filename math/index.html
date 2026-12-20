@@ -73,6 +73,7 @@ a{color:inherit}
 @keyframes nb{from{transform:translate(-50%,-30px);opacity:0}}
 .photo .shoot{display:inline-flex;align-items:center;gap:10px;justify-content:center;font-size:19px;padding:14px 20px;width:100%;cursor:pointer}
 .photo .shoot.busy{opacity:.7;pointer-events:none}.photo .shoot.busy svg{animation:ptrSpin 1.2s linear infinite}
+.ucode{display:inline-block;font-family:system-ui,sans-serif;font-size:.62em;font-weight:700;letter-spacing:0;color:#5B6B9A;background:#EEF1F8;border-radius:5px;padding:1px 5px;margin-right:6px;vertical-align:.18em;white-space:nowrap}
 .chow{display:flex;flex-direction:column;gap:8px;background:#fff8e6;border-radius:12px;padding:10px 12px}.chow>b{font-size:19px;font-weight:400}
 .chow3{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}.chow3>div{min-width:0;background:#fff;border-radius:10px;padding:8px 6px;display:flex;flex-direction:column;align-items:center;gap:4px;text-align:center}
 .chow3 .ci{height:32px;display:flex;align-items:center}.chow3 p{margin:0;font-size:13px;line-height:1.35;flex:1}.chow3 em{font-style:normal;display:flex;align-items:center;gap:3px}.chow3 em b{font-size:20px}
@@ -898,7 +899,7 @@ function homePages(k){
     ${now ? `<div class="card tilt-l" style="display:flex;flex-direction:column;gap:10px">
       <span class="tape" style="left:28px;top:-13px;background:var(--mint);transform:rotate(-4deg)"></span><span class="tape" style="right:30px;top:-11px;width:70px;background:var(--lav);transform:rotate(5deg)"></span>
       <span style="font-size:14px;color:var(--green);font-weight:700">${now.s.g}학년 · ${esc(C.areas[now.s.area] || "")} · ${LV[now.lv]}</span>
-      <h1>${esc(now.s.title)}</h1>
+      <h1>${ucode(now.s)}${esc(now.s.title)}</h1>
       ${now.s.desc ? `<p class="muted" style="margin:0">${esc(now.s.desc)}</p>` : ""}
       <div class="row" style="margin-top:4px"><button class="btn" data-start="${now.s.id}" data-lv="${now.lv}">화면에서 10문제</button><button class="btn peach" data-go="print">한 장 뽑기</button></div>
       <div class="unitline"><div class="row" style="justify-content:space-between;gap:8px"><b>${k.grade}학년 단원 · ${pass} / ${g.steps.length} 통과</b><button class="link" data-go="path">단원 확인하기</button></div>
@@ -926,13 +927,15 @@ function homePages(k){
   </section>`;
 }
 // 단원 목록은 성취기준 번호 순서(오름차순)로 보여 줘요. 같은 번호는 원래 순서대로
+const ucode = s => s && s.code ? `<span class="ucode">${esc(String(s.code).replace(/[\[\]]/g, ""))}</span>` : "";   // 단원 이름 앞 성취기준 번호 (엄마아빠가 순서를 알기 쉽게)
+const utxt = s => s ? (s.code ? String(s.code).replace(/[\[\]]/g, "") + " " : "") + s.title : "";   // 글자로만 (종이 · 소식)
 const byCode = L => L.map((s, i) => [s, i]).sort((a, b) => String(a[0].code || "").localeCompare(String(b[0].code || "")) || a[1] - b[1]).map(x => x[0]);
 function pathPages(k){
   const g = S.grade || k.grade, G = gradeOf(g), now = nowStep({ ...k, grade:g });
   return `<section class="page one">
     <div class="row" style="justify-content:space-between"><h1>${g}학년 단원</h1><div class="grades">${[1, 2, 3, 4, 5, 6].map(x => `<button data-grade="${x}" class="${x === +g ? "on" : ""}">${x}학년</button>`).join("")}</div></div>
     <p class="muted" style="margin:0">성취기준 번호 순서예요. 단원마다 쉬워요 → 알맞아요 → 도전! 10문제 중 8개 넘게 맞히면 빨간 동그라미가 채워져요.</p>
-    <div class="steps">${byCode(G.steps).map((s, i) => { const done = passed(k, s.id, 2), cur = now && now.s.id === s.id; return `<button class="step ${done ? "done" : cur ? "now" : ""}" data-step="${s.id}"><span class="stone">${done ? "참" : cur ? "지금" : i + 1}</span><span class="t"><span class="area a-${s.area}">${esc(C.areas[s.area] || "")}</span> <span class="muted">${esc(s.code || "")}</span><b>${esc(s.title)}</b></span><span class="lvs">${[1, 2, 3].map(l => `<i class="${passed(k, s.id, l) ? "ok" : ""}" title="${LV[l]}"></i>`).join("")}</span></button>`; }).join("") || `<p class="muted">이 학년 문제를 준비하고 있어요.</p>`}</div>
+    <div class="steps">${byCode(G.steps).map((s, i) => { const done = passed(k, s.id, 2), cur = now && now.s.id === s.id; return `<button class="step ${done ? "done" : cur ? "now" : ""}" data-step="${s.id}"><span class="stone">${done ? "참" : cur ? "지금" : i + 1}</span><span class="t"><span class="area a-${s.area}">${esc(C.areas[s.area] || "")}</span> <b>${ucode(s)}${esc(s.title)}</b></span><span class="lvs">${[1, 2, 3].map(l => `<i class="${passed(k, s.id, l) ? "ok" : ""}" title="${LV[l]}"></i>`).join("")}</span></button>`; }).join("") || `<p class="muted">이 학년 문제를 준비하고 있어요.</p>`}</div>
   </section>`;
 }
 function stepPop(id){
@@ -1073,7 +1076,7 @@ function unitPicker(k, P){
   byCode(G.steps).forEach(s => (by[s.area] = by[s.area] || []).push(s));
   return `<div class="units">
     <div class="ugr">${[1, 2, 3, 4, 5, 6].map(n => `<button data-ug="${n}" class="${n === g ? "on" : ""}">${n}학년</button>`).join("")}</div>
-    ${Object.keys(by).map(a => `<div class="uar"><b>${esc(C.areas[a] || "")}</b><div class="uch">${by[a].map(s => `<button data-unit="${s.id}" class="${picks(P).includes(s.id) ? "on" : ""}">${picks(P).includes(s.id) ? "✓ " : ""}${esc(s.title)}</button>`).join("")}</div></div>`).join("")}
+    ${Object.keys(by).map(a => `<div class="uar"><b>${esc(C.areas[a] || "")}</b><div class="uch">${by[a].map(s => `<button data-unit="${s.id}" class="${picks(P).includes(s.id) ? "on" : ""}">${picks(P).includes(s.id) ? "✓ " : ""}${ucode(s)}${esc(s.title)}</button>`).join("")}</div></div>`).join("")}
     <div class="ulv"><b>어려운 정도</b>${[1, 2, 3].map(l => `<button data-ulv="${l}" class="${l === (P.lv || 2) ? "on" : ""}">${LV[l]}</button>`).join("")}${picks(P).length ? `<button data-uclr="1" class="clr">고른 것 지우기</button>` : ""}</div>
     <p class="muted" style="margin:0;font-size:13px">여러 단원을 고르면 섞어서 나와요. 다른 학년 단원도 함께 고를 수 있어요.</p>
   </div>`;
@@ -1090,7 +1093,7 @@ function buildSheet(k){
     title = st.length > 1 ? (P.src === "step" ? "고른 단원 섞어서" : "이번 주 배운 것 섞어서") : s0 ? s0.title : "수학한장";
     sub = st.length > 1 ? `${P.src === "step" ? [...new Set(st.map(x => (stepById(x.id) || {}).g))].join(" · ") : k.grade}학년 · ${st.length}단원 섞음` : s0 ? `${s0.g}학년 · ${C.areas[s0.area] || ""} · ${LV[st[0].lv]}` : "";
   }
-  const units = [...new Set(items.map(p => p.step).filter(Boolean))].map(id => (stepById(id) || {}).title).filter(Boolean);   // 종이에 쓸 단원 이름
+  const units = [...new Set(items.map(p => p.step).filter(Boolean))].map(id => utxt(stepById(id))).filter(Boolean);   // 종이에 쓸 단원 이름
   return { id:"S" + (P.seed % 1679616).toString(36).toUpperCase().padStart(4, "0"), kid:k.id, at:Date.now(), title, sub, units, n:items.length, items:items.map(slim) };
 }
 function sheetHTML(sh, k, key){
@@ -1253,13 +1256,13 @@ function roadCard(k){
   return `<div class="card road" style="display:flex;flex-direction:column;gap:10px">
     <b class="unz" style="font-size:20px">배우는 길 · ${esc(k.name)}</b>
     <div><span class="muted" style="font-size:13px">지금 하는 단원 · 학교에서는 ${s.g}학년 ${sem}학기쯤</span>
-      <p style="margin:2px 0 0;font-size:17px;font-weight:700">${esc(s.title)}</p>
-      <p style="margin:2px 0 0;font-size:14px"><span class="code">${esc(s.code || "")}</span> ${esc(s.desc || "")}</p></div>
+      <p style="margin:2px 0 0;font-size:17px;font-weight:700">${ucode(s)}${esc(s.title)}</p>
+      <p style="margin:2px 0 0;font-size:14px">${esc(s.desc || "")}</p></div>
     <p style="margin:0;font-size:14px;line-height:1.55;color:#3D4360">성취기준은 나라에서 정한 '이 학년이 끝날 때 할 수 있어야 하는 것'이에요. 교과서는 출판사마다 단원 순서가 조금 다르지만, 배우는 내용은 이 성취기준을 따라요.</p>
-    ${next.length ? `<div style="font-size:14px"><b>다음에 배울 것</b> ${next.map(x => esc(x.title)).join(" → ")}</div>` : ""}
+    ${next.length ? `<div style="font-size:14px"><b>다음에 배울 것</b> ${next.map(x => ucode(x) + esc(x.title)).join(" → ")}</div>` : ""}
     <div class="ahead"><b style="font-size:15px">학원에서는 ${when}에 미리 배워요</b>
       <p style="margin:4px 0 6px;font-size:14px;line-height:1.55">많은 학원은 학교보다 한 학기쯤 앞서 가요. 지금 시기라면 <b>${A.label}</b> 내용을 미리 다루는 곳이 많아요.${A.note ? " " + esc(A.note) : ""}</p>
-      ${A.steps.length ? `<div class="uch">${A.steps.slice(0, 8).map(x => `<span class="tag">${esc(x.title)}</span>`).join("")}${A.steps.length > 8 ? `<span class="tag">외 ${A.steps.length - 8}개</span>` : ""}</div>
+      ${A.steps.length ? `<div class="uch">${A.steps.slice(0, 8).map(x => `<span class="tag">${ucode(x)}${esc(x.title)}</span>`).join("")}${A.steps.length > 8 ? `<span class="tag">외 ${A.steps.length - 8}개</span>` : ""}</div>
       <p style="margin:6px 0 0;font-size:13px;color:#5E6478">미리 배우기보다 지금 단원을 잘 아는 게 먼저예요. 미리 해 보고 싶으면 앞의 두세 단원부터 가볍게 풀어 보세요.</p>
       <div class="row" style="margin-top:8px"><button class="btn small" data-ahead="${A.steps.slice(0, 2).map(x => x.id).join(",")}">미리 보기 한 장 뽑기 (${A.steps.slice(0, 2).map(x => esc(x.title)).join(" · ")})</button></div>` : ""}
     </div>
