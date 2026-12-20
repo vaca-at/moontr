@@ -474,9 +474,15 @@ var THEMES = [['과일', ['사과', '포도', '귤', '딸기', '배']], ['계절
 function theme(r, n){ var t = pk(r, THEMES); return { head: t[0], items: sh(r, t[1]).slice(0, n) }; }
 
 function placeAsk(r, n, digits){ // n 의 어떤 자리 숫자가 나타내는 값
-  var s = String(n), i = ri(r, 0, s.length - 1); while (s[i] === '0') i = ri(r, 0, s.length - 1);
-  var val = +s[i] * Math.pow(10, s.length - 1 - i);
-  return N(n + '에서 숫자 ' + jo(s[i], '은', '는') + ' 얼마를 나타낼까요?', val, { hint: '어느 자리에 있는지 보세요' });
+  // 같은 숫자가 두 번 나오면(220의 2) 답이 둘이 되니, 한 번만 나오는 숫자만 물어요
+  var s = String(n), ok = [];
+  for (var k = 0; k < s.length; k++) if (s[k] !== '0' && s.split(s[k]).length === 2) ok.push(k);
+  var i, PN = ['일', '십', '백', '천', '만'];
+  if (ok.length){ i = pk(r, ok); var val = +s[i] * Math.pow(10, s.length - 1 - i);
+    return N(n + '에서 숫자 ' + jo(s[i], '은', '는') + ' 얼마를 나타낼까요?', val, { hint: '어느 자리에 있는지 보세요' }); }
+  do { i = ri(r, 0, s.length - 1); } while (s[i] === '0');
+  var v2 = +s[i] * Math.pow(10, s.length - 1 - i);
+  return N(n + '에서 ' + PN[s.length - 1 - i] + '의 자리 숫자 ' + jo(s[i], '은', '는') + ' 얼마를 나타낼까요?', v2, { hint: '자리 이름을 보세요' });
 }
 function digitBox(r, len){ // 4□7 < 453 에서 □에 들어갈 가장 큰 숫자
   var hi = Math.pow(10, len - 1), b = ri(r, hi, hi * 10 - 1), s = String(b), pos = ri(r, 1, len - 1), a, best = -1, txt;
@@ -1058,8 +1064,9 @@ var G4 = [
     if (L === 1) return many(r, [function(){ var a = ri(r, 1, 9), b = ri(r, 0, 9), c = ri(r, 0, 9); return N('10000이 ' + a + ', 1000이 ' + b + ', 100이 ' + c + '개인 수는?', a * 10000 + b * 1000 + c * 100); },
       function(){ var m = ri(r, 2, 99); return N('10000이 ' + m + '개인 수는?', m * 10000); }, function(){ var m = ri(r, 2, 9); return N('1000이 ' + m * 10 + '개인 수는?', m * 10000); }]);
     if (L === 2) return many(r, [function(){ var m = ri(r, 11, 999), t = ri(r, 1, 9); return N(m + '만 ' + t + '천을 수로 쓰면?', m * 10000 + t * 1000); },
-      function(){ var s = String(ri(r, 1, 9)) + String(ri(r, 1000000, 9999999)), PL = ['억', '천만', '백만', '십만', '만', '천', '백', '십', '일'];
-        var i = ri(r, 0, 4), d = s[i]; while (d === '0') { i = ri(r, 0, 4); d = s[i]; }
+      function(){ var s = String(ri(r, 1, 9)) + String(ri(r, 1000000, 9999999)), PL = ['천만', '백만', '십만', '만', '천', '백', '십', '일'];   // 8자리 수라 맨 앞이 천만의 자리
+        var i = ri(r, 0, 4), d = s[i], tries = 0;
+        while ((d === '0' || s.split(d).length !== 2) && tries++ < 200){ if (tries % 10 === 0) s = String(ri(r, 1, 9)) + String(ri(r, 1000000, 9999999)); i = ri(r, 0, 4); d = s[i]; }
         return CH(r, cm3(s) + '에서 숫자 ' + jo(d, '은', '는') + ' 어느 자리?', PL[i] + '의 자리', PL.slice(0, 6).map(function(p){ return p + '의 자리'; })); }]);
     return many(r, [function(){ return CH(r, '1억은 1000만이 몇 개인 수일까요?', '10', ['10', '100', '1000']); },
       function(){ var a = ri(r, 2, 9), b = ri(r, 1, 9); return N(a + '억 ' + b + '천만은 만이 몇 개인 수?', a * 10000 + b * 1000); },
@@ -1257,7 +1264,7 @@ var G4 = [
   gen:function(L, r){
     if (L === 1) return many(r, [function(){ var n = ri(r, 11, 99); if (n % 10 === 0) n++; return N('0.01이 ' + n + '개인 수는?', nf(n / 100)); },
       function(){ var n = ri(r, 101, 999); if (n % 10 === 0) n++; return N('0.001이 ' + n + '개인 수는?', nf(n / 1000)); }]);
-    if (L === 2) return many(r, [function(){ var s = ri(r, 1, 9) + '.' + ri(r, 1, 9) + ri(r, 1, 9) + ri(r, 1, 9), i = pk(r, [2, 3, 4]), d = s[i]; return N(s + '에서 숫자 ' + jo(d, '은', '는') + ' 얼마를 나타낼까요?', nf(+d / Math.pow(10, i - 1)), { hint: '소수 둘째 자리 숫자 3은 0.03' }); },
+    if (L === 2) return many(r, [function(){ var dg = sh(r, [1, 2, 3, 4, 5, 6, 7, 8, 9]), s = dg[0] + '.' + dg[1] + dg[2] + dg[3], i = pk(r, [2, 3, 4]), d = s[i]; /* 네 숫자가 모두 달라요 */ return N(s + '에서 숫자 ' + jo(d, '은', '는') + ' 얼마를 나타낼까요?', nf(+d / Math.pow(10, i - 1)), { hint: '소수 둘째 자리 숫자 3은 0.03' }); },
       function(){ var m = ri(r, 1, 9), c = ri(r, 1, 99); return N(m + ' m ' + c + ' cm = ___ m', nf(m + c / 100)); }]);
     return many(r, [function(){ var x = ri(r, 11, 999) / 10; return N(nf(x) + '의 1/10은?', nf(x / 10)); },
       function(){ var x = ri(r, 101, 999) / 1000; return N(nf(x) + '의 10배는?', nf(x * 10)); },
