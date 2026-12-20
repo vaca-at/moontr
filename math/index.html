@@ -194,6 +194,10 @@ h1{font-size:36px} h2{font-size:28px} h3{font-size:22px}
 .pick3 button b{font-family:var(--unz);font-weight:400;font-size:34px;line-height:1}
 .pick3 button.on,.opt.on{border:3px solid var(--ink);background:#FFF9E6}
 .opts{display:flex;flex-direction:column;gap:8px}
+.road .code,.stdlist .code{font-family:var(--unz);font-size:13px;background:#EEF0F4;border-radius:6px;padding:1px 6px;white-space:nowrap}
+.road .ahead{background:#F1F7F4;border:1.5px solid #A9D8C8;border-radius:12px;padding:12px}
+.road .uch{display:flex;flex-wrap:wrap;gap:6px}.road .tag{background:#fff;border:1.5px solid #A9D8C8;border-radius:999px;padding:4px 10px;font-size:13px}
+.stdlist{display:flex;flex-direction:column;gap:10px;max-height:56vh;overflow:auto;font-size:15px;line-height:1.4}.stdlist .sem{font-family:var(--unz);font-size:18px;color:#5B8F7E;margin-top:4px}
 .units{display:flex;flex-direction:column;gap:12px;border:2px dashed #C9CED9;border-radius:12px;padding:12px}
 .units button{border:2px solid #C9CED9;background:#fff;border-radius:999px;padding:8px 12px;font-size:15px;line-height:1.25;text-align:left}
 .units button.on{border-color:var(--ink);background:#FFF9E6;font-weight:700}
@@ -792,7 +796,8 @@ function buildSheet(k){
     title = st.length > 1 ? (P.src === "step" ? "고른 단원 섞어서" : "이번 주 배운 것 섞어서") : s0 ? s0.title : "수학한장";
     sub = st.length > 1 ? `${P.src === "step" ? [...new Set(st.map(x => (stepById(x.id) || {}).g))].join(" · ") : k.grade}학년 · ${st.length}단원 섞음` : s0 ? `${s0.g}학년 · ${C.areas[s0.area] || ""} · ${LV[st[0].lv]}` : "";
   }
-  return { id:"S" + (P.seed % 1679616).toString(36).toUpperCase().padStart(4, "0"), kid:k.id, at:Date.now(), title, sub, n:items.length, items:items.map(slim) };
+  const units = [...new Set(items.map(p => p.step).filter(Boolean))].map(id => (stepById(id) || {}).title).filter(Boolean);   // 종이에 쓸 단원 이름
+  return { id:"S" + (P.seed % 1679616).toString(36).toUpperCase().padStart(4, "0"), kid:k.id, at:Date.now(), title, sub, units, n:items.length, items:items.map(slim) };
 }
 function sheetHTML(sh, k, key){
   const n = sh.items.length, cols = n <= 10 ? 1 : n <= 20 ? 2 : 3, rows = Math.max(1, Math.ceil(n / cols));
@@ -806,7 +811,7 @@ function sheetHTML(sh, k, key){
   return `<div class="sheet">
     <span class="tp" style="left:-22px;top:20px;background:#A9D8C8;transform:rotate(-38deg)"></span><span class="tp" style="right:-26px;bottom:28px;background:#F5B7A1;transform:rotate(-38deg)"></span>
     <div class="sh">${face(FACES[k.face || 0], 62)}
-      <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:3px"><span style="font-size:12px;font-weight:700;color:#5B8F7E">수학한장 · ${esc(sh.sub)}${key ? " · 답지" : ""}</span><h2>${esc(sh.title)}</h2>
+      <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:3px"><span style="font-size:12px;font-weight:700;color:#5B8F7E">수학한장 · ${esc(sh.sub)}${key ? " · 답지" : ""}</span><h2>${esc(sh.title)}</h2>${(sh.units || []).length > 1 || ((sh.units || [])[0] && sh.units[0] !== sh.title) ? `<div style="font-size:13px;line-height:1.35"><b>단원</b> ${sh.units.map(esc).join(" · ")}</div>` : ""}
         <div style="display:flex;gap:16px;font-size:13px;flex-wrap:wrap"><span>이름 <span class="ln">${esc(k.name)}</span></span><span>날짜 <span class="ln">${d.getMonth() + 1}월 ${d.getDate()}일</span></span><span>걸린 시간 <span class="ln" style="min-width:60px"></span></span></div></div>
       <div style="text-align:center;font-size:11px;color:#5E6478;flex:none"><div class="unz" style="font-size:20px;color:#2B3050;border:2px solid #2B3050;padding:4px 8px">${sh.id}</div>종이 번호</div>
     </div>
@@ -899,6 +904,42 @@ function gradeDone(){
 }
 
 /* --- 엄마아빠 --- */
+/* --- 엄마아빠께 성취기준 설명 + 학원 선행(미리 배우기) 안내 ---
+   학기는 단원 순서로 어림한 것(앞 절반 = 1학기)이라 '쯤'으로 써요. 교과서 출판사마다 순서가 조금 달라요. */
+function semOf(g, id){ const L = gradeOf(g).steps, i = L.findIndex(s => s.id === id); return i < 0 ? 1 : i < Math.ceil(L.length / 2) ? 1 : 2; }
+function aheadSteps(k){   // 지금 날짜로 보면 학원에서 미리 배우는 부분
+  const m = new Date().getMonth() + 1, g = k.grade;
+  if (m >= 11 || m <= 2){ if (g >= 6) return { label:"중학교 1학년 1학기", note:"중학교 내용은 수학한장에 없어요. 6학년 단원을 단단히 다지는 게 좋아요.", steps:[] };
+    const L = gradeOf(g + 1).steps; return { label:`${g + 1}학년 1학기`, steps:L.slice(0, Math.ceil(L.length / 2)).map(s => ({ ...s, g:g + 1 })) }; }
+  const L = gradeOf(g).steps; return { label:`${g}학년 2학기`, steps:L.slice(Math.ceil(L.length / 2)).map(s => ({ ...s, g })) };
+}
+function roadCard(k){
+  const now = nowStep(k); if (!now) return "";
+  const s = now.s, sem = semOf(s.g, s.id), L = gradeOf(k.grade).steps, i = L.findIndex(x => x.id === s.id), next = L.slice(i + 1, i + 3), A = aheadSteps(k);
+  const m = new Date().getMonth() + 1, when = m >= 11 || m <= 2 ? "겨울방학 · 내년 초" : m >= 6 && m <= 8 ? "여름방학" : "요즘";
+  return `<div class="card road" style="display:flex;flex-direction:column;gap:10px">
+    <b class="unz" style="font-size:20px">배우는 길 · ${esc(k.name)}</b>
+    <div><span class="muted" style="font-size:13px">지금 하는 단원 · 학교에서는 ${s.g}학년 ${sem}학기쯤</span>
+      <p style="margin:2px 0 0;font-size:17px;font-weight:700">${esc(s.title)}</p>
+      <p style="margin:2px 0 0;font-size:14px"><span class="code">${esc(s.code || "")}</span> ${esc(s.desc || "")}</p></div>
+    <p style="margin:0;font-size:14px;line-height:1.55;color:#3D4360">성취기준은 나라에서 정한 '이 학년이 끝날 때 할 수 있어야 하는 것'이에요. 교과서는 출판사마다 단원 순서가 조금 다르지만, 배우는 내용은 이 성취기준을 따라요.</p>
+    ${next.length ? `<div style="font-size:14px"><b>다음에 배울 것</b> ${next.map(x => esc(x.title)).join(" → ")}</div>` : ""}
+    <div class="ahead"><b style="font-size:15px">학원에서는 ${when}에 미리 배워요</b>
+      <p style="margin:4px 0 6px;font-size:14px;line-height:1.55">많은 학원은 학교보다 한 학기쯤 앞서 가요. 지금 시기라면 <b>${A.label}</b> 내용을 미리 다루는 곳이 많아요.${A.note ? " " + esc(A.note) : ""}</p>
+      ${A.steps.length ? `<div class="uch">${A.steps.slice(0, 8).map(x => `<span class="tag">${esc(x.title)}</span>`).join("")}${A.steps.length > 8 ? `<span class="tag">외 ${A.steps.length - 8}개</span>` : ""}</div>
+      <p style="margin:6px 0 0;font-size:13px;color:#5E6478">미리 배우기보다 지금 단원을 잘 아는 게 먼저예요. 미리 해 보고 싶으면 앞의 두세 단원부터 가볍게 풀어 보세요.</p>
+      <div class="row" style="margin-top:8px"><button class="btn small" data-ahead="${A.steps.slice(0, 2).map(x => x.id).join(",")}">미리 보기 한 장 뽑기 (${A.steps.slice(0, 2).map(x => esc(x.title)).join(" · ")})</button></div>` : ""}
+    </div>
+    <button class="link" data-stdg="${k.grade}" style="align-self:flex-start">${k.grade}학년 성취기준 모두 보기</button>
+  </div>`;
+}
+function stdPop(g){
+  const L = gradeOf(g).steps, h = Math.ceil(L.length / 2);
+  popup(`<h2>${g}학년 성취기준 · 배우는 순서</h2>
+    <p class="muted" style="margin:0 0 8px;font-size:13px">교과서 단원 순서로 어림한 학기예요. 학교 · 출판사마다 조금 달라요.</p>
+    <div class="stdlist">${L.map((s, i) => `${i === 0 || i === h ? `<b class="sem">${i < h ? "1학기쯤" : "2학기쯤"}</b>` : ""}<div><span class="code">${esc(s.code || "")}</span> <b>${esc(s.title)}</b><br><span style="font-size:13px;color:#5E6478">${esc(s.desc || "")}</span></div>`).join("")}</div>
+    <div class="row" style="margin-top:12px">${[1, 2, 3, 4, 5, 6].filter(x => x !== g).map(x => `<button class="btn line small" data-stdg="${x}">${x}학년</button>`).join("")}<button class="btn line small" data-close>닫기</button></div>`);
+}
 function parentPages(){
   const kids = D.kids, pk = kids.find(k => k.id === S.parentKid) || kids.find(k => k.id === S.kid) || kids[0];
   if (pk) S.parentKid = pk.id;
@@ -913,6 +954,7 @@ function parentPages(){
       <div class="week">${weekDays().map((x, i) => { const L = dayLog(pk, dkey(x)); return `<div style="background:#fff"><span style="font-size:13px">${"월화수목금토일"[i]}</span><span class="o ${L.length ? "on" : ""}">${L.length ? L.reduce((a, l) => a + l.n, 0) : ""}</span></div>`; }).join("")}</div><span class="muted">동그라미 안 숫자 = 그날 푼 문제 수</span></div>
     <div style="display:flex;flex-direction:column;gap:8px"><b>영역별로 맞힌 비율 (최근 기록)</b>
       ${Object.entries(C.areas).map(([a, n]) => { const v = areaAcc(a); return `<div style="display:grid;grid-template-columns:96px minmax(0,1fr) 44px;gap:10px;align-items:center;font-size:14px"><span>${esc(n)}</span><div class="bar"><span style="width:${v || 0}%;background:${v != null && v < 70 ? "var(--red)" : "var(--green)"}"></span></div><b>${v == null ? "–" : v + "%"}</b></div>`; }).join("")}</div>
+    ${pk ? roadCard(pk) : ""}
     ${ws ? `<div class="card" style="background:#FDF1EF;border-color:#E7B5AE"><b class="unz" style="font-size:20px;color:#B5342A">자꾸 틀리는 것</b><p style="margin:4px 0 8px;font-size:15px">${esc(ws.title)} (${Math.round(weak[1][0] / weak[1][1] * 100)}%). 틀린 문제를 모아 한 장 뽑아 볼까요?</p><button class="btn small" data-act="printWrong">틀린 문제로 한 장 뽑기</button></div>` : ""}` : ""}
   </section><div class="rings"></div>
   <section class="page r">
@@ -1002,6 +1044,8 @@ document.addEventListener("click", e => {
   if (d.grade){ S.grade = +d.grade; S.keepScroll = true; render(); return; }
   if (d.step) return stepPop(d.step);
   if (d.start) return startStep(d.start, d.lv || 1);
+  if (d.stdg){ closePop(); stdPop(+d.stdg); return; }
+  if (d.ahead){ const ids = d.ahead.split(",").filter(Boolean); if (!ids.length) return; S.kid = S.parentKid; try { sessionStorage.setItem("math-kid", S.kid); } catch (e) {} const s0 = stepById(ids[0]); Object.assign(S.print, { src:"step", picks:ids, step:ids[0], g:s0 && s0.g, lv:1, seed:0 }); S.scr = "print"; render(); return; }
   if (d.printstep){ closePop(); const s = stepById(d.printstep); Object.assign(S.print, { src:"step", step:d.printstep, picks:[d.printstep], g:s.g, lv:2, seed:0 }); S.scr = "print"; render(); return; }
   if (d.pn){ S.print.n = +d.pn; S.print.seed = 0; S.keepScroll = true; render(); return; }
   if (d.psrc){ S.print.src = d.psrc; S.print.seed = 0; if (d.psrc === "step" && !picks(S.print).length){ const n = nowStep(k); if (n) S.print.picks = [n.s.id]; S.print.g = k.grade; S.print.lv = S.print.lv || 2; } S.keepScroll = true; render(); return; }
