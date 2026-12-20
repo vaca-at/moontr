@@ -20,6 +20,8 @@ const Report = z.object({
   care: z.array(z.string()),      // 더 봐 주면 좋은 것
   next: z.array(z.string()),      // 다음 한 주 이렇게
   talk: z.string(),               // 아이에게 해 줄 칭찬 한마디
+  goodUnit: z.string(),           // 위젯 'AI 한마디': 잘하고 있는 단원 이름 하나 (목록에 있는 이름 그대로)
+  nextUnit: z.string(),           // 다음에 공부하면 좋을 단원 이름 하나
 });
 
 async function report(req, env, body, h, who) {
@@ -54,11 +56,13 @@ ${list}
 - good: 잘하고 있는 것 1~3개 (한 줄씩)
 - care: 더 봐 주면 좋은 것 1~3개 (어느 단원인지 · 왜)
 - next: 다음 한 주 집에서 이렇게 해 보세요 2~3개 (앱의 '단원 선택 · 문제 풀기 · 출력하기'로 할 수 있는 것 위주, 하루 분량까지)
-- talk: 엄마아빠가 아이에게 해 줄 칭찬 한마디 (아이 이름 없이)` }],
+- talk: 엄마아빠가 아이에게 해 줄 칭찬 한마디 (아이 이름 없이)
+- goodUnit: 잘하고 있는 단원 이름 하나 (위 단원별 기록의 이름 그대로, 번호 없이). 잘한 단원이 없으면 ''
+- nextUnit: 다음에 공부하면 좋을 단원 이름 하나 (다음에 배울 단원 중에서 또는 다시 볼 단원, 번호 없이)` }],
     });
     if (res.stop_reason === 'refusal' || !res.parsed_output) return fail('총평을 쓰지 못했어요. 조금 뒤에 다시 해 주세요');
     const p = res.parsed_output, L = (a) => (Array.isArray(a) ? a : []).slice(0, 4).map((x) => clean(x, 200)).filter(Boolean);
-    return json(req, { summary: clean(p.summary, 500), good: L(p.good), care: L(p.care), next: L(p.next), talk: clean(p.talk, 160), left: Math.max(0, LIM.report - one.n) });
+    return json(req, { summary: clean(p.summary, 500), good: L(p.good), care: L(p.care), next: L(p.next), talk: clean(p.talk, 160), goodUnit: clean(p.goodUnit, 40), nextUnit: clean(p.nextUnit, 40), left: Math.max(0, LIM.report - one.n) });
   } catch (e) {
     console.log('수학 총평 오류', String(e).slice(0, 400));
     return fail('AI 총평 서버가 잠깐 바빠요. 조금 뒤에 다시 해 주세요');

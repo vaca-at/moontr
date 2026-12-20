@@ -470,30 +470,68 @@ const REM = "math-remind";
 const remGet = () => { try { return Object.assign({ on:false, h:19, m:0 }, JSON.parse(localStorage.getItem(REM) || "{}")); } catch (e) { return { on:false, h:19, m:0 }; } };
 let widgetT = 0;
 function widgetSoon(){ if (!NM()) return; clearTimeout(widgetT); widgetT = setTimeout(widgetSync, 800); }
+/* 위젯 설정 (이 폰에만): 보일 장 · 보일 아이 */
+const WSET = "math-wset", WCARDS = [["brag", "칭찬 카드"], ["ai", "AI 한마디"], ["todo", "할 일 체크"], ["streak", "연속 기록"], ["dong", "내 동글이"]];
+const wsetGet = () => { try { return Object.assign({ on:{ brag:1, ai:1, todo:1, streak:1, dong:1 }, kid:"all" }, JSON.parse(localStorage.getItem(WSET) || "{}")); } catch (e) { return { on:{ brag:1, ai:1, todo:1, streak:1, dong:1 }, kid:"all" }; } };
+const wsetPut = w => { try { localStorage.setItem(WSET, JSON.stringify(w)); } catch (e) {} widgetSoon(); };
+// 위젯에 보일 이름 (실제 이름 대신) — 아이가 하나면 '우리 아이', 둘 이상이면 큰아이 · 작은아이 · 셋째 …
+const wname = k => { const i = D.kids.indexOf(k); return (k.wname || "").trim() || (D.kids.length < 2 ? "우리 아이" : ["큰아이", "작은아이", "셋째", "넷째"][i] || "우리 아이"); };
+// 가족 할 일 3개 (엄마아빠가 적음, 체크는 날마다 새로)
+const todoList = () => (D.todo || []).filter(x => x && x.t).slice(0, 3);
+const todoDone = () => (D.todoDone && D.todoDone.d === dkey()) ? D.todoDone.done || [] : [];
+// 연속 기록: 오늘(또는 어제)부터 거꾸로 하루도 빠지지 않고 푼 날 수
+function streakOf(k){ const S2 = new Set((k.log || []).map(l => l.d)); let d = new Date(); if (!S2.has(dkey(d))) d.setDate(d.getDate() - 1); let n = 0; while (S2.has(dkey(d))){ n++; d.setDate(d.getDate() - 1); } return n; }
+// AI 한마디: AI 총평에서 받은 단원이 있으면 그것, 없으면 최근 기록으로 (잘한 단원 · 다음 단원)
+function aiLine(k){
+  if (k.aiRep && k.aiRep.goodUnit) return { good:k.aiRep.goodUnit, next:k.aiRep.nextUnit || "" };
+  const from = dkey(new Date(Date.now() - 14 * 864e5)), by = {};
+  (k.log || []).filter(l => l.d >= from && l.step).forEach(l => { const b = by[l.step] = by[l.step] || [0, 0]; b[0] += l.ok; b[1] += l.n; });
+  const best = Object.entries(by).filter(([, v]) => v[1] >= 10).sort((a, b) => b[1][0] / b[1][1] - a[1][0] / a[1][1])[0];
+  const now = nowStep(k), order = byCode(gradeOf(k.grade).steps), i = now ? order.findIndex(x => x.id === now.s.id) : -1;
+  return { good:best && best[1][0] / best[1][1] >= .8 ? (stepById(best[0]) || {}).title || "" : "", next:i >= 0 && order[i + 1] ? order[i + 1].title : "" };
+}
 function widgetData(){
-  const k = D.kids.find(x => x.id === S.kid) || D.kids.find(x => x.id === S.parentKid) || D.kids[0]; if (!k) return null;
-  const t = dkey(), L = dayLog(k, t), now = nowStep(k), cur = getCur(k), wrong = (k.wrong || []).length;
-  const ungraded = D.sheets.filter(x => x.kid === k.id && !x.graded).length;
-  const stampOf = l => l.n >= 10 && l.ok / l.n >= .8;
-  return { name:k.name, grade:k.grade, unit:now ? now.s.title : "", code:now && now.s.code ? String(now.s.code).replace(/[\[\]]/g, "") : "", lv:now ? LV[now.lv] : "",
-    today:L.length ? { n:L.reduce((a, l) => a + l.n, 0), ok:L.reduce((a, l) => a + l.ok, 0) } : null,
-    week:weekDays().map(x => dayLog(k, dkey(x)).some(stampOf)), weekN:weekDays().map(x => dayLog(k, dkey(x)).reduce((a, l) => a + l.n, 0)),
-    stamps:k.stamps || 0, coins:k.coins || 0,
-    todo:[...(wrong ? [{ t:`틀린 문제 ${Math.min(wrong, 10)}개 다시`, done:false, go:"solve" }] : []),
-      { t:"오늘 단원 10문제", done:L.some(l => l.n >= 10), go:"solve" },
-      { t:ungraded ? `뽑은 종이 ${ungraded}장 채점` : "한 장 뽑아서 풀기", done:!ungraded && D.sheets.some(x => x.kid === k.id && x.graded && dkey(new Date(x.graded.at)) === t), go:"print" }].slice(0, 3),
-    cur:cur ? { n:cur.set.length, done:cur.res.length } : null, face:FACES[k.face || 0], d:t };
+  if (!D.kids.length) return null;
+  const W = wsetGet(), y = new Date(Date.now() - 864e5), yk = dkey(y);
+  const kids = (W.kid === "all" ? D.kids : D.kids.filter(k => k.id === W.kid)).slice(0, 2);
+  const list = kids.length ? kids : D.kids.slice(0, 1);
+  const K = list.map(k => { const L = dayLog(k, yk), a = aiLine(k);
+    return { name:wname(k), q:L.reduce((s2, l) => s2 + l.n, 0), min:Math.round(((k.tm || {})[yk] || 0) / 60), yd:`${y.getMonth() + 1}월 ${y.getDate()}일`, streak:streakOf(k),
+      coins:k.coins || 0, stk:k.stamps || 0, face:FACES[k.face || 0], hat:k.hat || "", good:a.good, next:a.next }; });
+  // AI 한마디는 한 아이: 총평을 받은 아이 (둘 다면 하루씩 번갈아)
+  const withRep = list.map((k, i) => k.aiRep ? i : -1).filter(i => i >= 0);
+  const ai = withRep.length ? withRep[new Date().getDate() % withRep.length] : 0;
+  const done = todoDone();
+  return { d:dkey(), cards:WCARDS.map(c => c[0]).filter(id => W.on[id]), kids:K, ai, todo:todoList().map((x, i) => ({ t:x.t, done:!!done[i] })) };
 }
 async function widgetSync(){
-  const P = NM(); if (!P) return; const w = widgetData(); if (!w) return;
+  const P = NM(); if (!P) return;
+  await takeChecks();
+  const w = widgetData(); if (!w) return;
   try { await P.setData({ json:JSON.stringify(w) }); } catch (e) {}
-  const r = remGet(); if (r.on){ try { await P.setReminder({ on:true, hour:r.h, minute:r.m, doneToday:!!w.today, name:w.name }); } catch (e) {} }
+  const r = remGet(); if (r.on){ try { await P.setReminder({ on:true, hour:r.h, minute:r.m, doneToday:D.kids.some(k => dayLog(k, dkey()).length), name:"" }); } catch (e) {} }
+}
+// ⏱ 공부한 시간: 문제 푸는 화면이 켜져 있는 동안만 15초씩 (아이마다 날짜별 초, 최근 14일만)
+let tmN = 0;
+setInterval(() => {
+  if (S.scr !== "quiz" || document.visibilityState !== "visible") return; const k = kid(); if (!k || isKidDev() && !k) return;
+  const t = dkey(); k.tm = k.tm || {}; k.tm[t] = (k.tm[t] || 0) + 15;
+  const keys = Object.keys(k.tm).sort(); while (keys.length > 14) delete k.tm[keys.shift()];
+  if (++tmN % 4 === 0) save();   // 1분마다 저장
+}, 15000);
+// 위젯에서 누른 체크를 가져와 할 일에 반영
+async function takeChecks(){
+  const P = NM(); if (!P || !P.takeChecks) return;
+  try { const r = await P.takeChecks(); const L = JSON.parse((r && r.json) || "[]"); if (!L.length) return;
+    const t = dkey(); if (!D.todoDone || D.todoDone.d !== t) D.todoDone = { d:t, done:[] };
+    L.filter(c => c.d === t).forEach(c => { D.todoDone.done[c.i] = !!c.done; });
+    D.at = Date.now(); try { localStorage.setItem(KEY, JSON.stringify(D)); } catch (e) {} push(); if (S.scr === "parent") { S.keepScroll = true; render(); }
+  } catch (e) {}
 }
 async function remSet(on, h, m){
   const r = Object.assign(remGet(), { on, h:h ?? remGet().h, m:m ?? remGet().m }); try { localStorage.setItem(REM, JSON.stringify(r)); } catch (e) {}
   const P = NM(); if (!P) return;
-  const w = widgetData() || {};
-  try { const res = await P.setReminder({ on:r.on, hour:r.h, minute:r.m, doneToday:!!w.today, name:w.name || "" });
+  try { const res = await P.setReminder({ on:r.on, hour:r.h, minute:r.m, doneToday:D.kids.some(k => dayLog(k, dkey()).length), name:"" });
     if (r.on && res && res.granted === false){ toast("설정 → 알림 → 수학한장에서 알림을 켜 주세요"); }
     else toast(r.on ? `매일 ${r.h}시${r.m ? " " + r.m + "분" : ""}에 알려 줄게요. 오늘 풀었으면 그날은 안 울려요` : "공부 알림을 껐어요");
   } catch (e) { toast("알림을 켜지 못했어요. 앱을 새로 받아 주세요"); }
@@ -501,8 +539,13 @@ async function remSet(on, h, m){
 // 위젯을 눌러 들어오면 그 화면으로 (켤 때 · 다시 돌아올 때)
 async function widgetLaunch(){
   const P = NM(); if (!P || !P.getLaunch) return;
-  try { const r = await P.getLaunch(); const go = r && r.go; if (!go || !kid()) return;
-    if (["home", "solve", "print", "path"].includes(go) && !["quiz", "result"].includes(S.scr)){ S.scr = go; render(); }
+  try { const r = await P.getLaunch(); const go = r && r.go; if (!go || ["quiz", "result"].includes(S.scr)) return;
+    if (go === "parent-ai" || go === "parent"){   // 엄마아빠 화면은 여전히 3초 꾹 (아이가 위젯을 눌러도 못 들어가게)
+      S.ptab = go === "parent-ai" ? "ai" : "set";
+      if (S.scr !== "parent"){ S.scr = "who"; S.kid = null; render(); toast("엄마아빠 화면은 아래 단추를 3초 꾹 눌러요"); } else render();
+      return; }
+    if (!kid()){ S.scr = "who"; render(); return; }
+    S.scr = "home"; render(); if (go === "dong") dongPop();
   } catch (e) {}
 }
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible"){ widgetLaunch(); widgetSoon(); } });
@@ -1412,6 +1455,14 @@ function parentPages(){
     ${kidPhoneCard()}`;
     Rp = `<div style="display:flex;flex-direction:column;gap:10px"><b>아이</b>
       <div class="row">${pk ? `<button class="btn line small" data-act="editKid" data-id="${pk.id}">${esc(pk.name)} 이름 · 학년 바꾸기</button>` : ""}<button class="btn line small" data-act="addKid">＋ 아이 더하기</button></div>
+      <b>오늘 할 일 3개 <span style="font-weight:400;font-size:13px;color:#5E6478">(위젯 '할 일 체크'에 떠요 · 체크는 날마다 새로)</span></b>
+      <div style="display:flex;flex-direction:column;gap:6px">${[0, 1, 2].map(i => { const x = (D.todo || [])[i] || {}; return `<div class="row" style="gap:8px;flex-wrap:nowrap"><input type="checkbox" data-tdone="${i}" ${todoDone()[i] ? "checked" : ""} style="width:22px;height:22px;accent-color:var(--ink)" ${x.t ? "" : "disabled"}><input id="td${i}" value="${esc(x.t || "")}" maxlength="20" placeholder="${["큰아이 수학 5장 풀기", "작은아이 수학 3장 풀기", "저녁에 집밥 먹기"][i]}" style="flex:1;min-width:0;font:16px inherit;padding:8px 10px;border:1.5px solid var(--line);border-radius:8px"></div>`; }).join("")}</div>
+      ${NATIVE ? (() => { const W = wsetGet(); return `<b>위젯</b>
+      <span class="muted" style="font-size:13px">홈 화면 2×2 위젯에 보일 장 · 아이를 골라요. 오른쪽 아래 › 를 누르면 다음 장, 다른 곳을 누르면 앱이 열려요.</span>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:6px">${WCARDS.map(([id, n]) => `<label class="row" style="gap:8px;padding:8px 10px;border:1.5px solid var(--line);border-radius:10px;font-size:15px"><input type="checkbox" data-wcard="${id}" ${W.on[id] ? "checked" : ""} style="width:20px;height:20px;accent-color:var(--ink)">${n}</label>`).join("")}</div>
+      <div class="grades">${[["all", D.kids.length > 1 ? "모든 아이" : "우리 아이"], ...(D.kids.length > 1 ? D.kids.map(k => [k.id, wname(k)]) : [])].map(([v, n]) => `<button data-wkid="${v}" class="${W.kid === v || (v === "all" && !D.kids.some(k => k.id === W.kid)) ? "on" : ""}">${esc(n)}</button>`).join("")}</div>`; })() : ""}
+      <b>위젯에 보일 이름 <span style="font-weight:400;font-size:13px;color:#5E6478">(실제 이름 대신 · 위젯을 찍어 올려도 이름이 안 보여요)</span></b>
+      <div style="display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 10px;align-items:center">${D.kids.map(k => `<span style="font-size:14px">${esc(k.name)}</span><input data-wname="${k.id}" value="${esc(k.wname || "")}" placeholder="${esc(wname(k))}" maxlength="8" style="font:16px inherit;padding:8px 10px;border:1.5px solid var(--line);border-radius:8px;min-width:0">`).join("")}</div>
       ${NATIVE ? (() => { const r = remGet(); return `<b>매일 공부 알림</b>
       <div class="row" style="gap:8px;align-items:center"><button class="btn small ${r.on ? "" : "line"}" data-act="remOn">${r.on ? "켜짐" : "꺼짐"}</button>
         <select id="remTime" style="font:16px inherit;padding:8px;border-radius:8px;border:1.5px solid var(--ink);background:#fff">${[15, 16, 17, 18, 19, 20, 21].flatMap(h => [0, 30].map(m => `<option value="${h}:${m}" ${r.h === h && r.m === m ? "selected" : ""}>${h > 12 ? "오후 " + (h - 12) : "낮 12"}시${m ? " 30분" : ""}</option>`)).join("")}</select></div>
@@ -1448,7 +1499,7 @@ async function aiReport(pk){
     const r = await fetch(AI_URL + "/math/report", { method:"POST", headers:{ "Content-Type":"application/json", Authorization:"Bearer " + await user.getIdToken() }, body:JSON.stringify(body) });
     const j = await r.json().catch(() => ({}));
     if (!r.ok || j.error) S.aiErr = j.error || "AI 총평을 받지 못했어요. 조금 뒤에 다시 해 주세요";
-    else { pk.aiRep = { d:dkey(), summary:j.summary, good:j.good, care:j.care, next:j.next, talk:j.talk, left:j.left }; save(); }
+    else { pk.aiRep = { d:dkey(), summary:j.summary, good:j.good, care:j.care, next:j.next, talk:j.talk, goodUnit:j.goodUnit || "", nextUnit:j.nextUnit || "", left:j.left }; save(); }
   } catch (e) { S.aiErr = "인터넷 연결을 확인하고 다시 해 주세요"; }
   S.aiBusy = null; S.keepScroll = true; render();
 }
@@ -1539,6 +1590,7 @@ document.addEventListener("click", e => {
   if (d.uclr){ S.print.picks = []; S.print.seed = 0; S.keepScroll = true; render(); return; }
   if (d.sheet){ S.paper = d.sheet; S.marks = null; S.keepScroll = true; render(); return; }
   if (t.hasAttribute("data-mark")){ const i = +d.mark; S.marks.no.has(i) ? S.marks.no.delete(i) : S.marks.no.add(i); S.keepScroll = true; render(); return; }
+  if (d.wkid){ const W = wsetGet(); W.kid = d.wkid; wsetPut(W); S.keepScroll = true; render(); return; }
   if (d.ptab){ S.ptab = d.ptab; S.aiErr = ""; S.keepScroll = true; render(); return; }
   if (d.pkid){ S.parentKid = d.pkid; S.aiErr = ""; S.keepScroll = true; render(); return; }
   if (d.kg){ S.form.grade = +d.kg; document.querySelectorAll("[data-kg]").forEach(b => b.classList.toggle("on", b === t)); return; }
@@ -1589,6 +1641,10 @@ document.addEventListener("click", e => {
 document.addEventListener("change", e => {
   const id = e.target.id;
   if (id === "pKey") S.print.key = e.target.checked;
+  if (/^td[012]$/.test(id)){ const i = +id[2]; D.todo = (D.todo || []).slice(0, 3); while (D.todo.length < 3) D.todo.push({ t:"" }); D.todo[i] = { t:e.target.value.trim().slice(0, 20) }; save(); S.keepScroll = true; render(); }
+  if (e.target.dataset.tdone != null){ const i = +e.target.dataset.tdone, t = dkey(); if (!D.todoDone || D.todoDone.d !== t) D.todoDone = { d:t, done:[] }; D.todoDone.done[i] = e.target.checked; save(); }
+  if (e.target.dataset.wcard){ const W = wsetGet(); W.on[e.target.dataset.wcard] = e.target.checked ? 1 : 0; wsetPut(W); }
+  if (e.target.dataset.wname){ const k = D.kids.find(x => x.id === e.target.dataset.wname); if (k){ k.wname = e.target.value.trim().slice(0, 8); save(); S.keepScroll = true; render(); } }
   if (id === "remTime"){ const [h, m] = e.target.value.split(":").map(Number); remSet(true, h, m).then(() => { S.keepScroll = true; render(); }); }
   if (id === "pGrade"){ S.print.g = +e.target.value; S.print.step = (gradeOf(S.print.g).steps[0] || {}).id; S.print.seed = 0; S.keepScroll = true; render(); }
   if (id === "pStep"){ S.print.step = e.target.value; S.print.seed = 0; S.keepScroll = true; render(); }
