@@ -60,6 +60,14 @@ export default {
     if (req.method === 'OPTIONS') return new Response(null, { headers: { ...cors(req), 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS', 'Access-Control-Allow-Headers': 'Authorization, Content-Type', 'Access-Control-Max-Age': '86400' } });
     const desk = env.DESK.get(env.DESK.idFromName('desk'));
     const body = req.method === 'POST' ? await req.json().catch(() => ({})) : {};
+    // (2026-12-20) DAKKU 스티커 인기: 앱이 쓴 스티커 이름만 모아 보내요(누가 · 어디에 붙였는지는 안 보냄). 인기 = 모두가 많이 쓴 순
+    if (url.pathname === '/dakku/stickers' && req.method === 'POST') {
+      if (!okUid(body.uid) || typeof body.use !== 'object' || !body.use) return json(req, { error: 'bad' }, 400);
+      const use = {};
+      for (const [k, v] of Object.entries(body.use).slice(0, 40)) if (/^st_[a-z0-9_]{3,48}$/.test(k)) use[k] = Math.max(1, Math.min(5, v | 0));
+      return json(req, await desk.fetch('https://desk/stk-add', { method: 'POST', body: JSON.stringify({ uid: body.uid, use }) }).then((x) => x.json()));
+    }
+    if (url.pathname === '/dakku/stickers/top') return json(req, await desk.fetch('https://desk/stk-top').then((x) => x.json()));
     // 사용자: 글 보내기 → 저장 → AI 답 → 대화 돌려주기
     if (url.pathname === '/send' && req.method === 'POST') {
       const app = APPS[body.app] ? body.app : '', uid = body.uid, text = clean(body.text, 800);
@@ -170,6 +178,18 @@ export class Desk extends DurableObject {
           firstAt: M[0]?.at || t.updatedAt, opAt: lastO >= 0 ? M[lastO].at : 0, needs: lastU > lastO && !(t.doneAt >= M[lastU].at) ? 1 : 0, userN: M.filter((m) => m.from === 'user').length });
       }
       out.sort((a, b) => b.updatedAt - a.updatedAt); return Response.json({ threads: out.slice(0, 300), unread: out.reduce((s, t) => s + (t.unreadOp ? 1 : 0), 0) });
+    }
+    if (url.pathname === '/stk-add') {
+      const b = await req.json(), now = Date.now(), rk = `stkr:${b.uid}`, last = (await st.get(rk)) || 0;
+      if (now - last < 60e3) return Response.json({ ok: false });           // 한 사람은 1분에 한 번만
+      await st.put(rk, now);
+      const m = (await st.get('stk')) || {};
+      for (const [k, v] of Object.entries(b.use)) m[k] = (m[k] || 0) + v;
+      await st.put('stk', m); return Response.json({ ok: true });
+    }
+    if (url.pathname === '/stk-top') {
+      const m = (await st.get('stk')) || {};
+      return Response.json({ top: Object.entries(m).sort((a, b) => b[1] - a[1]).slice(0, 60).map((x) => x[0]) });
     }
     if (url.pathname === '/delete') { const b = await req.json(); await st.delete(`t:${b.app}:${b.uid}`); return Response.json({ ok: true }); }
     if (url.pathname === '/done') { const b = await req.json(), key = `t:${b.app}:${b.uid}`, t = await st.get(key); if (t) { t.unreadOp = 0; t.doneAt = Date.now(); await st.put(key, t); } return Response.json({ ok: true }); }   // doneAt = 문의함 [처리 끝] 누른 때 (그 뒤에 사용자 글이 오면 다시 '답 필요')
