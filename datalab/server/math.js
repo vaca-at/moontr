@@ -3,14 +3,67 @@
 //  맞았는지는 앱이 정답과 견주어 정해요 (서버는 '읽기'만). 사진은 읽기만 하고 남기지 않아요
 //  엄마아빠 로그인(파이어베이스 moon-d528d)이 있어야 하고, 한 가족 하루 15장 · 모두 합쳐 하루 3000장까지
 //  보내는 것: 사진 · 문제 글 · 종이 번호. 아이 이름은 보내지 않아요
+//  POST /math/report  (2026-12-20) 엄마아빠 화면 'AI 총평' — 학년 · 단원별 푼 수 · 맞힌 수 · 공부한 날만 받아 총평을 써요
+//  한 가족 하루 3번 · 모두 합쳐 하루 2000번까지. 아이 이름 · 문제 사진은 받지 않아요
 import Anthropic from '@anthropic-ai/sdk';
 import { z } from 'zod/v4';
 import { zodOutputFormat } from '@anthropic-ai/sdk/helpers/zod';
 
-const LIM = { grade: 15, gradeAll: 3000 };
+const LIM = { grade: 15, gradeAll: 3000, report: 3, reportAll: 2000 };
 const IMG_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 const clean = (s, n) => String(s ?? '').replace(/[\u0000-\u0008\u000b-\u001f]/g, '').trim().slice(0, n);
 async function sha(s) { const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('math|' + s)); return [...new Uint8Array(b)].slice(0, 12).map((x) => x.toString(16).padStart(2, '0')).join(''); }
+
+const Report = z.object({
+  summary: z.string(),            // 두세 문장 총평
+  good: z.array(z.string()),      // 잘하고 있는 것
+  care: z.array(z.string()),      // 더 봐 주면 좋은 것
+  next: z.array(z.string()),      // 다음 한 주 이렇게
+  talk: z.string(),               // 아이에게 해 줄 칭찬 한마디
+});
+
+async function report(req, env, body, h, who) {
+  const { json, MODEL } = h;
+  const g = Math.min(6, Math.max(1, parseInt(body.grade, 10) || 0));
+  const units = (Array.isArray(body.units) ? body.units : []).slice(0, 40).map((u) => ({ code: clean(u.code, 16), title: clean(u.title, 40), area: clean(u.area, 12), n: Math.max(0, Math.min(9999, u.n | 0)), ok: Math.max(0, Math.min(9999, u.ok | 0)), lv: Math.max(0, Math.min(3, u.lv | 0)), last: clean(u.last, 10) })).filter((u) => u.title && u.n);
+  if (!g || !units.length) return json(req, { error: '아직 푼 기록이 적어요. 몇 장 더 풀고 받아 보세요' }, 400);
+  const days = Math.max(0, Math.min(60, body.days | 0)), sheets = Math.max(0, Math.min(999, body.sheets | 0)), stamps = Math.max(0, Math.min(9999, body.stamps | 0));
+  const nowU = clean(body.now, 60), nextU = (Array.isArray(body.next) ? body.next : []).slice(0, 4).map((x) => clean(x, 50)).filter(Boolean);
+  const Q = env.QUOTA.get(env.QUOTA.idFromName('q'));
+  const use = (w, k, max) => Q.fetch(`https://q/use?who=${w}&k=${k}&max=${max}`).then((r) => r.json());
+  const undo = (w, k) => Q.fetch(`https://q/use?who=${w}&k=${k}&undo=1`).catch(() => {});
+  const one = await use(who, 'mreport', LIM.report);
+  if (!one.ok) return json(req, { error: `AI 총평은 하루 ${LIM.report}번까지예요. 내일 다시 받아 보세요`, used: true }, 429);
+  const all = await use('all', 'mreport', LIM.reportAll);
+  if (!all.ok) { await undo(who, 'mreport'); return json(req, { error: '오늘은 AI 총평이 쉬어요. 내일 다시 받아 보세요' }, 429); }
+  const fail = async (msg) => { await undo(who, 'mreport'); await undo('all', 'mreport'); return json(req, { error: msg }, 502); };
+  const LV = ['', '쉬워요', '알맞아요', '도전'];
+  const list = units.map((u) => `${u.code} ${u.title} (${u.area}) · ${u.n}문제 중 ${u.ok}개 맞힘 (${Math.round(u.ok / u.n * 100)}%) · 가장 높은 단계 ${LV[u.lv] || '-'} · 마지막 ${u.last}`).join('\n');
+  try {
+    const client = new Anthropic({ apiKey: env.ANTHROPIC_API_KEY });
+    const res = await client.messages.parse({
+      model: MODEL, max_tokens: 3000, output_config: { effort: 'low', format: zodOutputFormat(Report) },
+      system: [{ type: 'text', text: '너는 초등 수학을 오래 가르친 선생님이야. 엄마아빠에게 아이의 최근 수학 공부 기록을 보고 총평을 써 줘. 쉬운 말, 따뜻하지만 솔직하게. 숫자는 기록에 있는 것만 쓰고 지어내지 마. 성취기준 번호는 꼭 필요할 때만. 아이를 다른 아이와 견주거나 겁주는 말, 학원 · 사교육 권유는 하지 마. 기록이 적으면 적다고 말해.' }],
+      messages: [{ role: 'user', content: `${g}학년 아이의 최근 30일 기록이야.
+공부한 날 ${days}일 · 푼 묶음 ${sheets}번 · 받은 스티커(10문제 중 8개 넘게) 모두 ${stamps}장
+지금 하는 단원: ${nowU || '모름'} · 다음에 배울 단원: ${nextU.join(', ') || '모름'}
+단원별 기록:
+${list}
+
+- summary: 두세 문장 총평
+- good: 잘하고 있는 것 1~3개 (한 줄씩)
+- care: 더 봐 주면 좋은 것 1~3개 (어느 단원인지 · 왜)
+- next: 다음 한 주 집에서 이렇게 해 보세요 2~3개 (앱의 '단원 선택 · 문제 풀기 · 출력하기'로 할 수 있는 것 위주, 하루 분량까지)
+- talk: 엄마아빠가 아이에게 해 줄 칭찬 한마디 (아이 이름 없이)` }],
+    });
+    if (res.stop_reason === 'refusal' || !res.parsed_output) return fail('총평을 쓰지 못했어요. 조금 뒤에 다시 해 주세요');
+    const p = res.parsed_output, L = (a) => (Array.isArray(a) ? a : []).slice(0, 4).map((x) => clean(x, 200)).filter(Boolean);
+    return json(req, { summary: clean(p.summary, 500), good: L(p.good), care: L(p.care), next: L(p.next), talk: clean(p.talk, 160), left: Math.max(0, LIM.report - one.n) });
+  } catch (e) {
+    console.log('수학 총평 오류', String(e).slice(0, 400));
+    return fail('AI 총평 서버가 잠깐 바빠요. 조금 뒤에 다시 해 주세요');
+  }
+}
 
 const Read = z.object({
   sheet: z.string(),   // 종이 오른쪽 위 '종이 번호' (안 보이면 '')
@@ -23,12 +76,13 @@ const Read = z.object({
 
 export async function mathAI(req, env, body, path, h) {
   const { json, MODEL, FALLBACK } = h;
-  if (path !== '/math/grade') return json(req, { error: 'not found' }, 404);
+  if (path !== '/math/grade' && path !== '/math/report') return json(req, { error: 'not found' }, 404);
   // 시험용 열쇠(비밀값 MATH_TEST_KEY)가 있을 때만 로그인 없이 시험할 수 있어요. 시험이 끝나면 비밀값을 지워서 막아요
   const tk = req.headers.get('X-Test-Key');
   const who0 = env.MATH_TEST_KEY && tk && tk === env.MATH_TEST_KEY ? { uid: 'test', aud: 'moon-d528d' } : await h.verify(String(req.headers.get('Authorization') || '').replace(/^Bearer\s+/i, ''));
-  if (!who0 || who0.aud !== 'moon-d528d') return json(req, { error: '사진 채점은 엄마아빠가 로그인해야 쓸 수 있어요' }, 401);
+  if (!who0 || who0.aud !== 'moon-d528d') return json(req, { error: (path === '/math/report' ? 'AI 총평' : '사진 채점') + '은 엄마아빠가 로그인해야 쓸 수 있어요' }, 401);
   const who = await sha(who0.uid);
+  if (path === '/math/report') return report(req, env, body, h, who);
 
   const img = String(body.img || ''), mt = IMG_TYPES.includes(body.mt) ? body.mt : 'image/jpeg';
   if (!/^[A-Za-z0-9+/=]{1000,}$/.test(img) || img.length > 4_000_000) return json(req, { error: '사진이 너무 크거나 읽을 수 없어요' }, 400);
