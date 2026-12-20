@@ -194,6 +194,13 @@ h1{font-size:36px} h2{font-size:28px} h3{font-size:22px}
 .pick3 button b{font-family:var(--unz);font-weight:400;font-size:34px;line-height:1}
 .pick3 button.on,.opt.on{border:3px solid var(--ink);background:#FFF9E6}
 .opts{display:flex;flex-direction:column;gap:8px}
+.units{display:flex;flex-direction:column;gap:12px;border:2px dashed #C9CED9;border-radius:12px;padding:12px}
+.units button{border:2px solid #C9CED9;background:#fff;border-radius:999px;padding:8px 12px;font-size:15px;line-height:1.25;text-align:left}
+.units button.on{border-color:var(--ink);background:#FFF9E6;font-weight:700}
+.units .ugr{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:5px}.units .ugr button{font-family:var(--unz);font-size:15px;padding:8px 0;text-align:center;white-space:nowrap}
+.units .uar{display:flex;flex-direction:column;gap:6px}.units .uar>b{font-size:13px;color:#5B8F7E}
+.units .uch{display:flex;flex-wrap:wrap;gap:6px}
+.units .ulv{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.units .ulv>b{font-size:13px;margin-right:4px}.units .clr{border-style:dashed;color:#5E6478}
 .opt{flex-direction:row;justify-content:flex-start;gap:10px;text-align:left;padding:12px 14px;font-size:16px;width:100%}
 .opt:disabled{opacity:.45}
 .preview{background:#E9E6DD;padding:14px;border-radius:8px;overflow:hidden}
@@ -281,11 +288,13 @@ label.chk input{width:20px;height:20px}
 /* 인쇄할 때는 종이만 */
 #printArea{display:none}
 @media print{
-  @page{size:A4;margin:0}
-  body{background:#fff!important}
+  /* 프린터마다 가장자리 여백이 있어서(아이폰 인쇄는 약 6~13mm) 종이보다 조금 작게 그려요. 꽉 채우면 한두 줄이 다음 장으로 넘어가요 */
+  @page{size:A4;margin:8mm}
+  html,body{margin:0!important;padding:0!important;height:auto!important;min-height:0!important;background:#fff!important}
   body>*:not(#printArea){display:none!important}
   #printArea{display:block}
-  #printArea .sheet{page-break-after:always;break-after:page;width:210mm;height:296mm}
+  #printArea .sheet{break-inside:avoid;page-break-inside:avoid;width:186mm;height:268mm;margin:0 auto;padding:26px 30px 22px;gap:10px}
+  #printArea .sheet:not(:last-child){page-break-after:always;break-after:page}
   *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 }
 </style>
@@ -295,7 +304,7 @@ label.chk input{width:20px;height:20px}
 <div id="printArea"></div>
 <a class="admin-fab" id="adminFab" href="/math/admin" aria-label="관리자 화면">관리</a>
 
-<script src="/math/curriculum.js"></script>
+<script src="/math/curriculum.js?v=20261220b"></script><!-- 문제를 고치면 v 숫자를 바꿔요 (폰이 예전 파일을 기억하지 않게) -->
 <script type="module">
 /* ===================== 🔐 로그인 · 서버 저장 =====================
    - 엄마아빠가 애플(아이폰 앱) · 구글 · 카카오로 로그인 → 아이는 로그인 없이 얼굴만 골라요
@@ -752,12 +761,24 @@ function renderResult(A){
 /* --- 한 장 뽑기 --- */
 function printSteps(k){
   const P = S.print;
-  if (P.src === "step" && P.step) return [{ id:P.step, lv:P.lv || 2 }];
+  if (P.src === "step" && picks(P).length) return picks(P).map(id => ({ id, lv:P.lv || 2 }));
   if (P.src === "mix"){
     const ids = [...new Set((k.log || []).filter(l => l.step && Date.now() - new Date(l.d + "T00:00").getTime() < 8 * 864e5).map(l => l.step))];
     if (ids.length) return ids.map(id => ({ id, lv:2 }));
   }
   const now = nowStep(k); return now ? [{ id:now.s.id, lv:now.lv }] : [];
+}
+/* 단원 고르기: 학년을 누르고, 단원 칸을 눌러 고르기(여러 개 고르면 섞어서 나와요) */
+function picks(P){ if (!P.picks) P.picks = P.step ? [P.step] : []; return P.picks; }
+function unitPicker(k, P){
+  const g = P.g || k.grade, G = gradeOf(g), by = {};
+  G.steps.forEach(s => (by[s.area] = by[s.area] || []).push(s));
+  return `<div class="units">
+    <div class="ugr">${[1, 2, 3, 4, 5, 6].map(n => `<button data-ug="${n}" class="${n === g ? "on" : ""}">${n}학년</button>`).join("")}</div>
+    ${Object.keys(by).map(a => `<div class="uar"><b>${esc(C.areas[a] || "")}</b><div class="uch">${by[a].map(s => `<button data-unit="${s.id}" class="${picks(P).includes(s.id) ? "on" : ""}">${picks(P).includes(s.id) ? "✓ " : ""}${esc(s.title)}</button>`).join("")}</div></div>`).join("")}
+    <div class="ulv"><b>어려운 정도</b>${[1, 2, 3].map(l => `<button data-ulv="${l}" class="${l === (P.lv || 2) ? "on" : ""}">${LV[l]}</button>`).join("")}${picks(P).length ? `<button data-uclr="1" class="clr">고른 것 지우기</button>` : ""}</div>
+    <p class="muted" style="margin:0;font-size:13px">여러 단원을 고르면 섞어서 나와요. 다른 학년 단원도 함께 고를 수 있어요.</p>
+  </div>`;
 }
 function buildSheet(k){
   const P = S.print; let items, title, sub;
@@ -768,8 +789,8 @@ function buildSheet(k){
   } else {
     const st = printSteps(k); items = makeSet(st, P.n, P.seed);
     const s0 = st[0] && stepById(st[0].id);
-    title = st.length > 1 ? "이번 주 배운 것 섞어서" : s0 ? s0.title : "수학한장";
-    sub = st.length > 1 ? `${k.grade}학년 · ${st.length}단계 섞음` : s0 ? `${s0.g}학년 · ${C.areas[s0.area] || ""} · ${LV[st[0].lv]}` : "";
+    title = st.length > 1 ? (P.src === "step" ? "고른 단원 섞어서" : "이번 주 배운 것 섞어서") : s0 ? s0.title : "수학한장";
+    sub = st.length > 1 ? `${P.src === "step" ? [...new Set(st.map(x => (stepById(x.id) || {}).g))].join(" · ") : k.grade}학년 · ${st.length}단원 섞음` : s0 ? `${s0.g}학년 · ${C.areas[s0.area] || ""} · ${LV[st[0].lv]}` : "";
   }
   return { id:"S" + (P.seed % 1679616).toString(36).toUpperCase().padStart(4, "0"), kid:k.id, at:Date.now(), title, sub, n:items.length, items:items.map(slim) };
 }
@@ -807,10 +828,8 @@ function printPages(k){
       <button class="opt ${P.src === "now" ? "on" : ""}" data-psrc="now">${P.src === "now" ? "●" : "○"} 지금 단계${now ? ` (${esc(now.s.title)})` : ""}</button>
       <button class="opt ${P.src === "wrong" ? "on" : ""}" data-psrc="wrong" ${wrong ? "" : "disabled"}>${P.src === "wrong" ? "●" : "○"} 틀렸던 문제 모아서 (${wrong}개)</button>
       <button class="opt ${P.src === "mix" ? "on" : ""}" data-psrc="mix">${P.src === "mix" ? "●" : "○"} 이번 주 배운 것 섞어서</button>
-      <button class="opt ${P.src === "step" ? "on" : ""}" data-psrc="step">${P.src === "step" ? "●" : "○"} 단계 직접 고르기</button>
-      ${P.src === "step" ? `<div class="row"><select class="sel" id="pGrade" style="flex:0 0 96px" aria-label="학년">${[1, 2, 3, 4, 5, 6].map(g => `<option value="${g}" ${g === (P.g || k.grade) ? "selected" : ""}>${g}학년</option>`).join("")}</select>
-        <select class="sel" id="pStep" style="flex:1 1 180px" aria-label="단계">${gradeOf(P.g || k.grade).steps.map(s => `<option value="${s.id}" ${s.id === P.step ? "selected" : ""}>${esc(s.title)}</option>`).join("")}</select>
-        <select class="sel" id="pLv" style="flex:0 0 108px" aria-label="어려운 정도">${[1, 2, 3].map(l => `<option value="${l}" ${l === (P.lv || 2) ? "selected" : ""}>${LV[l]}</option>`).join("")}</select></div>` : ""}
+      <button class="opt ${P.src === "step" ? "on" : ""}" data-psrc="step">${P.src === "step" ? "●" : "○"} 단원 고르기${P.src === "step" && picks(P).length ? ` (${picks(P).length}개)` : ""}</button>
+      ${P.src === "step" ? unitPicker(k, P) : ""}
     </div></div>
     <label class="chk"><input type="checkbox" id="pKey" ${P.key ? "checked" : ""}> 답지도 함께 뽑기 (엄마아빠용, 한 장 더)</label>
     <button class="printBig" data-act="doPrint" aria-label="종이로 뽑기">
@@ -983,9 +1002,13 @@ document.addEventListener("click", e => {
   if (d.grade){ S.grade = +d.grade; S.keepScroll = true; render(); return; }
   if (d.step) return stepPop(d.step);
   if (d.start) return startStep(d.start, d.lv || 1);
-  if (d.printstep){ closePop(); const s = stepById(d.printstep); Object.assign(S.print, { src:"step", step:d.printstep, g:s.g, lv:2, seed:0 }); S.scr = "print"; render(); return; }
+  if (d.printstep){ closePop(); const s = stepById(d.printstep); Object.assign(S.print, { src:"step", step:d.printstep, picks:[d.printstep], g:s.g, lv:2, seed:0 }); S.scr = "print"; render(); return; }
   if (d.pn){ S.print.n = +d.pn; S.print.seed = 0; S.keepScroll = true; render(); return; }
-  if (d.psrc){ S.print.src = d.psrc; S.print.seed = 0; if (d.psrc === "step" && !S.print.step){ const n = nowStep(k); S.print.step = n && n.s.id; S.print.g = k.grade; S.print.lv = 2; } S.keepScroll = true; render(); return; }
+  if (d.psrc){ S.print.src = d.psrc; S.print.seed = 0; if (d.psrc === "step" && !picks(S.print).length){ const n = nowStep(k); if (n) S.print.picks = [n.s.id]; S.print.g = k.grade; S.print.lv = S.print.lv || 2; } S.keepScroll = true; render(); return; }
+  if (d.ug){ S.print.g = +d.ug; S.keepScroll = true; render(); return; }
+  if (d.unit){ const L = picks(S.print), i = L.indexOf(d.unit); if (i >= 0) L.splice(i, 1); else L.push(d.unit); S.print.seed = 0; S.keepScroll = true; render(); return; }
+  if (d.ulv){ S.print.lv = +d.ulv; S.print.seed = 0; S.keepScroll = true; render(); return; }
+  if (d.uclr){ S.print.picks = []; S.print.seed = 0; S.keepScroll = true; render(); return; }
   if (d.sheet){ S.paper = d.sheet; S.marks = null; S.keepScroll = true; render(); return; }
   if (t.hasAttribute("data-mark")){ const i = +d.mark; S.marks.no.has(i) ? S.marks.no.delete(i) : S.marks.no.add(i); S.keepScroll = true; render(); return; }
   if (d.pkid){ S.parentKid = d.pkid; S.keepScroll = true; render(); return; }
