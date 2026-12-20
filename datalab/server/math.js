@@ -4,12 +4,12 @@
 //  엄마아빠 로그인(파이어베이스 moon-d528d)이 있어야 하고, 한 가족 하루 15장 · 모두 합쳐 하루 3000장까지
 //  보내는 것: 사진 · 문제 글 · 종이 번호. 아이 이름은 보내지 않아요
 //  POST /math/report  (2026-12-20) 엄마아빠 화면 'AI 총평' — 학년 · 단원별 푼 수 · 맞힌 수 · 공부한 날만 받아 총평을 써요
-//  한 가족 하루 3번 · 모두 합쳐 하루 2000번까지. 아이 이름 · 문제 사진은 받지 않아요
+//  한 가족 하루 1번 · 모두 합쳐 하루 2000번까지. 아이 이름 · 문제 사진은 받지 않아요
 import Anthropic from '@anthropic-ai/sdk';
 import { z } from 'zod/v4';
 import { zodOutputFormat } from '@anthropic-ai/sdk/helpers/zod';
 
-const LIM = { grade: 15, gradeAll: 3000, report: 3, reportAll: 2000 };
+const LIM = { grade: 15, gradeAll: 3000, report: 1, reportAll: 2000 };
 const IMG_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 const clean = (s, n) => String(s ?? '').replace(/[\u0000-\u0008\u000b-\u001f]/g, '').trim().slice(0, n);
 async function sha(s) { const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('math|' + s)); return [...new Uint8Array(b)].slice(0, 12).map((x) => x.toString(16).padStart(2, '0')).join(''); }
@@ -33,7 +33,7 @@ async function report(req, env, body, h, who) {
   const use = (w, k, max) => Q.fetch(`https://q/use?who=${w}&k=${k}&max=${max}`).then((r) => r.json());
   const undo = (w, k) => Q.fetch(`https://q/use?who=${w}&k=${k}&undo=1`).catch(() => {});
   const one = await use(who, 'mreport', LIM.report);
-  if (!one.ok) return json(req, { error: `AI 총평은 하루 ${LIM.report}번까지예요. 내일 다시 받아 보세요`, used: true }, 429);
+  if (!one.ok) return json(req, { error: `AI 총평은 하루 한 번이에요. 내일 다시 받아 보세요`, used: true }, 429);
   const all = await use('all', 'mreport', LIM.reportAll);
   if (!all.ok) { await undo(who, 'mreport'); return json(req, { error: '오늘은 AI 총평이 쉬어요. 내일 다시 받아 보세요' }, 429); }
   const fail = async (msg) => { await undo(who, 'mreport'); await undo('all', 'mreport'); return json(req, { error: msg }, 502); };
