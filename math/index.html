@@ -177,6 +177,17 @@ h1{font-size:36px} h2{font-size:28px} h3{font-size:22px}
 .step .t{flex:1;min-width:0}
 .step .t b{font-family:var(--unz);font-weight:400;font-size:21px;display:block;line-height:1.25}
 .lvs{display:flex;gap:4px;flex:none}
+/* 주제 칩 (단원 선택 · 주제별) */
+.tchips{display:flex;flex-wrap:wrap;gap:7px}
+.tchips button{font-family:var(--unz);font-size:17px;border:1.5px solid transparent;border-radius:999px;padding:6px 12px;cursor:pointer;color:var(--ink);line-height:1.2}
+.tchips button small{font-family:-apple-system,sans-serif;font-size:11px;opacity:.7;margin-left:4px}
+.tchips button.on{background:var(--ink);color:#fff}
+.tnext{display:flex;gap:10px;align-items:center;border:2px solid var(--ink);border-radius:12px;padding:10px 12px;background:#fff;text-align:left;width:100%}
+.tnext .t{flex:1;min-width:0;display:flex;flex-direction:column}.tnext small{font-size:12.5px;color:var(--sub)}.tnext b{font-weight:400;font-size:19px;line-height:1.25}
+.tprog{border:1.5px solid var(--line);border-radius:12px;padding:10px 12px;background:#fff;display:flex;flex-direction:column;gap:6px}
+.tgh{display:flex;align-items:baseline;gap:8px;margin-top:10px;padding-bottom:4px;border-bottom:2px solid var(--ink)}
+.tgh b{font-weight:400;font-size:21px}.tgh span{font-size:12px;font-weight:700;padding:1px 8px;border-radius:999px;background:#EEF0F4;color:var(--sub)}.tgh span.me{background:#FFE9A8;color:var(--ink)}
+.step.ahead{opacity:.6}
 .lvs i{width:14px;height:14px;border-radius:50%;border:2px solid #C9CED9;display:block}
 .lvs i.ok{background:var(--red);border-color:var(--red)}
 @keyframes breathe{0%,100%{box-shadow:0 0 0 0 rgba(43,48,80,.35)}50%{box-shadow:0 0 0 10px rgba(43,48,80,0)}}
@@ -886,7 +897,7 @@ function coinHow(k){
       <div><span class="ci">${face(FACES[2], 30)}</span><p>10문제 중 8개 넘게 맞혀 스티커 받으면</p><em>${coin(18)}<b>+5</b></em></div>
       <div><span class="ci"><b class="unz" style="font-size:20px">10/10</b></span><p>10문제를 모두 맞히면</p><em>${coin(18)}<b>+5</b></em></div>
     </div>
-    <small>화면으로 풀어도, 종이로 풀고 AI 채점해도 똑같이 모여요. 10문제를 다 맞히면 한 번에 ${coin(14)}20개!</small>
+    <small>화면으로 풀어도, 종이로 풀고 AI 채점해도 똑같이 모여요. 10문제를 다 맞히면 한 번에 ${coin(14)}20개! 내 학년보다 아래 학년 단원(복습)은 동전이 반이에요.</small>
     ${(() => { const t = dkey(), got = k.cday && k.cday.d === t ? k.cday.n : 0, L = (k.log || []).filter(x => x.d === t && x.c != null);
       return `<div class="cday"><div class="row" style="justify-content:space-between"><b>오늘 모은 동전</b><span><b class="unz" style="font-size:20px">${got}</b> / 하루 ${COIN_DAY}개까지</span></div>
         <div class="cbar"><i style="width:${Math.min(100, got / COIN_DAY * 100)}%"></i></div>
@@ -1065,17 +1076,73 @@ function homePages(k){
 const ucode = s => s && s.code ? `<span class="ucode">${esc(String(s.code).replace(/[\[\]]/g, ""))}</span>` : "";   // 단원 이름 앞 성취기준 번호 (엄마아빠가 순서를 알기 쉽게)
 const utxt = s => s ? (s.code ? String(s.code).replace(/[\[\]]/g, "") + " " : "") + s.title : "";   // 글자로만 (종이 · 소식)
 const byCode = L => L.map((s, i) => [s, i]).sort((a, b) => String(a[0].code || "").localeCompare(String(b[0].code || "")) || a[1] - b[1]).map(x => x[0]);
+/* ---------- 주제 칩 (2026-12-21) ----------
+   단원 137개를 주제 13개로 묶었어요. 칩을 누르면 그 주제 단원이 1학년부터 6학년까지 이어서 나와요.
+   - 다음에 풀 단원은 '내 학년부터' 찾아요 (아래 학년은 복습으로 언제든 풀 수 있어요)
+   - 복습 단원(내 학년보다 아래)은 동전이 반이에요 → record()
+   - 내 학년 단원을 두 번 연속 6개 이하로 맞히면 같은 주제의 바로 앞 단원을 권해요 (그때는 동전 그대로)
+   새 단원을 만들면 알맞은 주제의 ids 에 단원 id 를 더해 주세요. */
+const TOPICS = [
+  ["count", "수 세기", "num", "g1-num9 g1-cmp9 g1-num50 g1-num100 g1-cmp100 g2-num1000 g2-cmp1000 g2-num10000 g2-cmp10000 g4-big g4-bigcmp"],
+  ["add", "덧셈 · 뺄셈", "num", "g1-split g1-add1 g1-sub1 g1-word g1-make10 g1-three g1-carry g1-add2 g1-sub2 g2-add2 g2-sub2 g2-relation g2-box g2-three g3-add3 g3-sub3 g4-estimate"],
+  ["mul", "곱셈 · 나눗셈", "num", "g2-mulmean g2-times g3-div g3-mul21 g3-mul2 g3-div1 g4-mul32 g4-div2 g5-mix g5-factor g5-multiple g5-range g5-round"],
+  ["frac", "분수", "num", "g3-frac g3-frac2 g3-fraccmp g4-fracadd g5-reduce g5-fraccmp g5-fdcmp g5-fracadd g5-fracmul g6-divfrac g6-fracdiv1 g6-fracdiv2"],
+  ["dec", "소수", "num", "g3-dec1 g3-deccmp g4-dec23 g4-deccmp g4-decadd g5-decmul g6-decdiv1 g6-decq g6-decdiv2"],
+  ["ratio", "규칙과 비율", "rel", "g1-pattern g2-pattern g4-pattern g4-calcpat g4-equal g5-corr g6-ratio g6-rate g6-prop g6-share"],
+  ["plane", "평면도형", "geo", "g1-shape2 g2-shapename g2-shapeparts g3-lines g3-angle g3-rect g3-circle g3-compass g4-deg g4-acute g4-inner g4-move g4-point g4-tri g4-tri2 g4-perp g4-quad g4-poly g5-congruent g5-sym"],
+  ["solid", "입체도형", "geo", "g1-solid g2-stack g5-cuboid g6-prism g6-cubes g6-views g6-solids"],
+  ["len", "길이 · 넓이 · 부피", "geo", "g1-compare g2-cm g2-m g2-lenadd g2-estimate g3-mm g3-lenconv g5-perim g5-areaunit g5-rectarea g5-area g6-surface g6-vunit g6-volume g6-pi g6-circle"],
+  ["time", "시각 · 시간", "geo", "g1-clock g2-clock g2-time g2-calendar g3-sec g3-timecalc"],
+  ["vol", "들이 · 무게", "geo", "g3-unit g3-lconv g3-ladd g3-kg g3-kgadd"],
+  ["graph", "표 · 그래프", "data", "g2-classify g2-table g2-graph g3-picto g4-bar g4-line g5-avg g6-band"],
+  ["chance", "가능성", "data", "g5-chance g5-chance2 g5-predict"]
+].map(([key, name, area, ids]) => ({ key, name, area, ids:ids.split(" ") }));
+const topicOf = id => TOPICS.find(t => t.ids.includes(id)) || null;
+const topicSteps = t => [1, 2, 3, 4, 5, 6].flatMap(g => byCode(gradeOf(g).steps.filter(s => t.ids.includes(s.id))).map(s => ({ ...s, g })));
+const isReview = (k, id) => { const s = stepById(id); return !!(s && k && k.grade && s.g < +k.grade); };
+const topicNext = (k, t) => topicSteps(t).find(s => s.g >= +k.grade && !passed(k, s.id, 2)) || null;
+function rescueOf(k, id){   // 내 학년 단원을 두 번 연속 6개 이하 → 같은 주제 바로 앞 단원
+  const s = stepById(id), t = topicOf(id); if (!s || !t || isReview(k, id)) return null;
+  const L = (k.log || []).filter(l => l.step === id && l.n >= 10).slice(-2);
+  if (L.length < 2 || L.some(l => l.ok > 6)) return null;
+  const T = topicSteps(t), i = T.findIndex(x => x.id === id);
+  return i > 0 ? T[i - 1] : null;
+}
+const pathMode = () => { if (S.pathMode) return S.pathMode; try { return localStorage.getItem("math-path") || "topic"; } catch (e) { return "topic"; } };
+const pathSeg = m => `<div class="seg"><button data-pmode="grade" class="${m === "grade" ? "on" : ""}">학년별</button><button data-pmode="topic" class="${m === "topic" ? "on" : ""}">주제별</button></div>`;
+function topicPage(k){
+  const now = nowStep(k), t = TOPICS.find(x => x.key === S.topic) || (now && topicOf(now.s.id)) || TOPICS[0];
+  const L = topicSteps(t), nx = topicNext(k, t), ok = L.filter(s => passed(k, s.id, 2)).length, my = +k.grade;
+  let n = 0, html = "";
+  for (const g of [...new Set(L.map(s => s.g))]){
+    const tag = g < my ? "복습" : g === my ? "내 학년" : "미리 보기";
+    html += `<div class="tgh"><b class="unz">${g}학년</b><span class="${g === my ? "me" : ""}">${tag}</span></div>`;
+    html += L.filter(s => s.g === g).map(s => { n++; const done = passed(k, s.id, 2), cur = nx && nx.id === s.id;
+      return `<button class="step ${done ? "done" : cur ? "now" : ""} ${g > my && !done ? "ahead" : ""}" data-step="${s.id}"><span class="stone">${done ? "참" : cur ? "지금" : n}</span><span class="t"><b>${ucode(s)}${esc(s.title)}</b></span><span class="lvs">${[1, 2, 3].map(l => `<i class="${passed(k, s.id, l) ? "ok" : ""}" title="${LV[l]}"></i>`).join("")}</span></button>`; }).join("");
+  }
+  const nlv = nx ? (passed(k, nx.id, 1) ? 2 : 1) : 0;
+  return `<section class="page one">
+    <div class="row" style="justify-content:space-between"><h1>주제별 단원</h1>${pathSeg("topic")}</div>
+    <div class="tchips">${TOPICS.map(x => `<button data-topic="${x.key}" class="${x.key === t.key ? "on" : "a-" + x.area}">${esc(x.name)}<small>${x.ids.length}</small></button>`).join("")}</div>
+    <div class="tnext">${nx ? `<div class="t"><small>${esc(t.name)}에서 다음에 풀 단원 · ${LV[nlv]}</small><b class="unz">${ucode(nx)}${esc(nx.title)}</b></div><button class="btn peach small" data-start="${nx.id}" data-lv="${nlv}">풀기</button>` : `<div class="t"><b class="unz">${esc(t.name)}는 내 학년까지 다 통과했어요!</b><small>다른 칩을 골라 보거나, 아래에서 복습 · 미리 보기를 골라요.</small></div>`}</div>
+    <div class="tprog"><div class="row" style="justify-content:space-between"><b class="unz">${esc(t.name)} 진도</b><b class="unz" style="color:var(--red)">참 ${ok} / ${L.length}</b></div><div class="cbar"><i style="width:${L.length ? ok / L.length * 100 : 0}%"></i></div>
+      <small class="muted">아래 학년 단원은 '복습'이라 동전이 반이에요. 막히면 앱이 앞 단원을 권해 줘요.</small></div>
+    <div class="steps">${html}</div>
+  </section>`;
+}
 function pathPages(k){
+  if (pathMode() === "topic") return topicPage(k);
   const g = S.grade || k.grade, G = gradeOf(g), now = nowStep({ ...k, grade:g });
   return `<section class="page one">
-    <div class="row" style="justify-content:space-between"><h1>${g}학년 단원</h1><div class="grades">${[1, 2, 3, 4, 5, 6].map(x => `<button data-grade="${x}" class="${x === +g ? "on" : ""}">${x}학년</button>`).join("")}</div></div>
+    <div class="row" style="justify-content:space-between"><h1>${g}학년 단원</h1>${pathSeg("grade")}</div>
+    <div class="grades">${[1, 2, 3, 4, 5, 6].map(x => `<button data-grade="${x}" class="${x === +g ? "on" : ""}">${x}학년</button>`).join("")}</div>
     <p class="muted" style="margin:0">성취기준 번호 순서예요. 단원마다 쉬워요 → 알맞아요 → 도전! 10문제 중 8개 넘게 맞히면 빨간 동그라미가 채워져요.</p>
     <div class="steps">${byCode(G.steps).map((s, i) => { const done = passed(k, s.id, 2), cur = now && now.s.id === s.id; return `<button class="step ${done ? "done" : cur ? "now" : ""}" data-step="${s.id}"><span class="stone">${done ? "참" : cur ? "지금" : i + 1}</span><span class="t"><span class="area a-${s.area}">${esc(C.areas[s.area] || "")}</span> <b>${ucode(s)}${esc(s.title)}</b></span><span class="lvs">${[1, 2, 3].map(l => `<i class="${passed(k, s.id, l) ? "ok" : ""}" title="${LV[l]}"></i>`).join("")}</span></button>`; }).join("") || `<p class="muted">이 학년 문제를 준비하고 있어요.</p>`}</div>
   </section>`;
 }
 function stepPop(id){
   const k = kid(), s = stepById(id); if (!s) return;
-  popup(`<h2>${esc(s.title)}</h2><p class="muted" style="margin:0">${s.g}학년 · ${esc(C.areas[s.area] || "")} ${esc(s.code || "")}${s.desc ? "<br>" + esc(s.desc) : ""}</p>
+  popup(`<h2>${esc(s.title)}</h2><p class="muted" style="margin:0">${s.g}학년 · ${esc(C.areas[s.area] || "")} ${esc(s.code || "")}${s.desc ? "<br>" + esc(s.desc) : ""}</p>${isReview(k, id) ? `<p class="muted" style="margin:0;font-size:14px">${coin(14)} 복습 단원이라 동전이 반이에요.</p>` : ""}
     <div class="pick3">${[1, 2, 3].map(l => { const b = prog(k, id).best[l]; return `<button data-start="${id}" data-lv="${l}"><b>${LV[l]}</b><span class="muted">${b != null ? `최고 ${b}/10` : "아직 안 함"}</span></button>`; }).join("")}</div>
     <button class="btn peach" data-printstep="${id}">이 단원으로 한 장 뽑기</button><button class="btn line" data-close>닫기</button>`);
 }
@@ -1105,7 +1172,7 @@ function resumeQuiz(){
   S.quiz = { set:c.set, i:Math.min(c.res.length, c.set.length - 1), v:"", res:c.res, tries:0, meta:c.meta };
   S.scr = "quiz"; render();
 }
-function startStep(id, lv){ startQuiz(makeSet([{ id, lv:+lv }], 10, (Date.now() ^ (Math.random() * 1e9)) >>> 0), { kind:"step", step:id, lv:+lv }); }
+function startStep(id, lv, rescue){ startQuiz(makeSet([{ id, lv:+lv }], 10, (Date.now() ^ (Math.random() * 1e9)) >>> 0), { kind:"step", step:id, lv:+lv, rescue:rescue || "" }); }   // rescue = 막혀서 내려온 원래 단원 id
 function renderQuiz(A){
   const Q = S.quiz, p = Q.set[Q.i], long = String(p.q).length > 12;
   const extra = [...new Set((String(p.a) + (p.alt || []).join("")).replace(/[0-9\s]/g, "").split(""))].filter(c => "./:-".includes(c));
@@ -1157,30 +1224,34 @@ function next(){
 const slim = p => ({ q:p.q, a:p.a, alt:p.alt, input:p.input, choices:p.choices, svg:p.svg && p.svg.length < 4000 ? p.svg : undefined, hint:p.hint, say:p.say, step:p.step, lv:p.lv, area:p.area });
 function addWrong(p){ const k = kid(); if (!k || !p) return; k.wrong = (k.wrong || []).filter(w => w.q !== p.q); k.wrong.push(slim(p)); k.wrong = k.wrong.slice(-40); }
 function removeWrong(p){ const k = kid(); if (k && k.wrong && p) k.wrong = k.wrong.filter(w => w.q !== p.q); }
-function record(k, { step, lv, n, ok, qs, src }){
+function record(k, { step, lv, n, ok, qs, src, rescue }){
   const s = step ? stepById(step) : null;
   k.log = (k.log || []).concat({ d:dkey(), step, lv, n, ok, area:s ? s.area : "", qs:(qs || []).slice(0, 4), src }).slice(-300);
   if (step && lv && n >= 10){ k.prog = k.prog || {}; const P = k.prog[step] = k.prog[step] || { best:{} }; P.best[lv] = Math.max(P.best[lv] || 0, Math.round(ok / n * 10)); }
   const good = n >= 10 && ok / n >= .8; if (good) k.stamps = (k.stamps || 0) + 1;
   // 동전: 맞힌 문제마다 1개, 스티커 받으면 5개 더, 10문제 넘게 풀어 다 맞히면 5개 더 · 하루에 COIN_DAY 개까지
-  const raw = ok + (good ? 5 : 0) + (n >= 10 && ok === n ? 5 : 0), today = dkey();
+  // 복습 단원(내 학년보다 아래)은 반만 · 막혀서 앱이 권한 앞 단원은 그대로 (2026-12-21)
+  const half = !!(step && isReview(k, step) && !rescue), full = ok + (good ? 5 : 0) + (n >= 10 && ok === n ? 5 : 0);
+  const raw = half ? Math.floor(full / 2) : full, today = dkey();
   if (!k.cday || k.cday.d !== today) k.cday = { d:today, n:0 };
   const earn = Math.min(raw, Math.max(0, COIN_DAY - k.cday.n)); k.cday.n += earn;
   k.coins = (k.coins || 0) + earn; S.earn = earn; S.earnFull = raw > earn;
   k.log[k.log.length - 1].c = earn;   // 이 한 장에서 받은 동전 (오늘 받은 동전 목록에 보여요)
-  S.earnWhy = [ok ? `맞힌 문제 ${ok}개 +${ok}` : "", good ? "스티커 +5" : "", n >= 10 && ok === n ? "모두 맞힘 +5" : ""].filter(Boolean).join(" · ") + (earn ? (raw > earn ? ` → 오늘 한도라 ${earn}개만` : " = " + earn + "개") + " · " : "");
+  S.earnWhy = [ok ? `맞힌 문제 ${ok}개 +${ok}` : "", good ? "스티커 +5" : "", n >= 10 && ok === n ? "모두 맞힘 +5" : ""].filter(Boolean).join(" · ") + (half && full ? " → 복습 단원이라 반" : "") + (earn ? (raw > earn ? ` → 오늘 한도라 ${earn}개만` : " = " + earn + "개") + " · " : "");
   if (n >= 10) addNews(k, `${k.name}${(k.name.charCodeAt(k.name.length - 1) - 0xAC00) % 28 > 0 ? "이가" : "가"} ${s ? s.title : "섞은 문제"} ${src === "paper" ? "종이" : "화면"} ${n}문제 중 ${ok}개를 맞혔어요${good ? " · 스티커 한 장!" : ""}`);
   return good;
 }
 function finishQuiz(){
   const Q = S.quiz, k = kid(), ok = Q.res.filter(Boolean).length; S.earn = 0; S.earnFull = false;
-  Q.good = record(k, { step:Q.meta.step, lv:Q.meta.lv, n:Q.set.length, ok, qs:Q.set.map(p => `${p.q} ${p.a}`), src:"screen" });
+  Q.good = record(k, { step:Q.meta.step, lv:Q.meta.lv, n:Q.set.length, ok, qs:Q.set.map(p => `${p.q} ${p.a}`), src:"screen", rescue:Q.meta.rescue });
   Q.saved = true; dropCur(); save(); S.scr = "result"; render();
 }
 function renderResult(A){
   const Q = S.quiz, k = kid(), ok = Q.res.filter(Boolean).length, n = Q.set.length, s = Q.meta.step ? stepById(Q.meta.step) : null;
   const wrongN = Q.res.filter(r => !r).length;
   const nextLv = Q.meta.lv && Q.meta.lv < 3 && Q.good ? Q.meta.lv + 1 : null, d = new Date();
+  const back = Q.meta.rescue && Q.good ? stepById(Q.meta.rescue) : null;   // 앞 단원에서 스티커 → 원래 단원으로
+  const down = s && Q.meta.kind === "step" && !Q.good && !Q.meta.rescue ? rescueOf(k, s.id) : null;   // 두 번 막힘 → 앞 단원
   A.innerHTML = `${header()}<div class="page one" style="max-width:640px;margin:0 auto;box-shadow:0 10px 0 -4px #D8D3C4,0 14px 30px rgba(40,40,60,.12)">
     <div class="done-box">
       <h1>${n}문제 중 ${ok}개 맞았어요</h1>
@@ -1191,6 +1262,8 @@ function renderResult(A){
       <div class="cells">${Q.res.map((r, i) => `<span class="${r ? "" : "no"}">${i + 1}</span>`).join("")}</div>
       <p class="muted" style="margin:0">빨간 칸 = 맞음 · 까만 칸 = 다시 해 볼 문제</p>
       <div style="display:flex;flex-direction:column;gap:10px;width:100%;max-width:420px">
+        ${back ? `<div class="tnext"><div class="t"><small>앞 단원을 해냈어요! 이제 다시 해 볼까?</small><b class="unz">${esc(back.title)}</b></div><button class="btn peach small" data-start="${back.id}" data-lv="${passed(k, back.id, 1) ? 2 : 1}">풀기</button></div>` : ""}
+        ${down ? `<div class="tnext"><div class="t"><small>이것부터 다시 해 볼까? (동전도 그대로 모여요)</small><b class="unz">${esc(down.title)}</b></div><button class="btn peach small" data-start="${down.id}" data-lv="${passed(k, down.id, 1) ? 2 : 1}" data-rescue="${s.id}">풀기</button></div>` : ""}
         ${wrongN ? `<button class="btn line" data-act="redoQuiz">틀린 ${wrongN}문제 다시 풀기</button>` : ""}
         ${s && Q.meta.kind === "step" ? (nextLv ? `<button class="btn" data-start="${s.id}" data-lv="${nextLv}">다음: ${LV[nextLv]}</button>` : `<button class="btn" data-start="${s.id}" data-lv="${Q.meta.lv}">한 번 더 (새 문제)</button>`) : ""}
         <button class="btn peach" data-go="home">공책으로</button>
@@ -1604,7 +1677,9 @@ document.addEventListener("click", e => {
   if (d.kid){ S.kid = d.kid; try { sessionStorage.setItem("math-kid", d.kid); } catch (e) {} S.scr = "home"; render(); return; }
   if (d.grade){ S.grade = +d.grade; S.keepScroll = true; render(); return; }
   if (d.step) return stepPop(d.step);
-  if (d.start) return startStep(d.start, d.lv || 1);
+  if (d.start) return startStep(d.start, d.lv || 1, d.rescue);
+  if (d.pmode){ S.pathMode = d.pmode; try { localStorage.setItem("math-path", d.pmode); } catch (e) {} S.keepScroll = true; render(); return; }
+  if (d.topic){ S.topic = d.topic; S.keepScroll = true; render(); return; }
   if (d.kidlink){ makeKidLink(d.kidlink); return; }
   if (d.cutkid){ if (S.cutArm !== d.cutkid){ S.cutArm = d.cutkid; toast("한 번 더 누르면 끊어요"); return; } S.cutArm = null; cutKidLink(d.cutkid); return; }
   if (d.copy){ copyText(d.copy); return; }
