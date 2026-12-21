@@ -18,7 +18,7 @@
     first:  { n:'먼저 플래너', ios:'6835064683', guide:'/first/guide/', bg:'#FF8FB8', fg:'#3A1F33' },
     cat:    { n:'고양이의 하루', ios:'6846738340', guide:'/cat/guide.html', bg:'#1E2430', fg:'#FFFFFF' },
     wifi:   { n:'Wifi Analyzer', ios:'6847946077', guide:'/wifi/guide/', bg:'#1C7A8C', fg:'#FFFFFF' },
-    math:   { n:'수학한장', ios:'', guide:'/math/guide/', bg:'#A9D8C8', fg:'#2B3050' },          // 심사 중 → 나오면 ios 에 번호
+    math:   { n:'수학한장', ios:'6849831361', guide:'/math/guide/', bg:'#A9D8C8', fg:'#2B3050' },
     maum:   { n:'마음한편', ios:'6838529122', guide:'/maum/guide/', bg:'#E85A7A', fg:'#FFFFFF' },
     guk:    { n:'1일1국', ios:'6844034840', guide:'/guk/guide/', bg:'#2E7D4F', fg:'#FFFFFF' },
     trip:   { n:'여행한편', ios:'6845864228', guide:'/trip/guide/', bg:'#2A9D8F', fg:'#FFFFFF' },

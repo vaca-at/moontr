@@ -842,11 +842,15 @@ const IOS_APPS = [
   // 2026-12-16 밤 심사 제출 (1.0 빌드 9, 유틸리티, 우리나라만). 12-18 새벽 출시 (wait = 아직 심사 중이라는 표시, 지움)
   { name:'Wifi Analyzer', guide:'/wifi/guide/', icon:'/wifi/icon-512.png', date:'2026-12-18', genre:'유틸리티', id:'6847946077', iosOnly:true,
     line:'시험 중 새로 나타난 와이파이 · 핫스팟만 골라 주는 복도 감독 앱', web:'https://moontr.site/wifi/', inAppMsg:'순회 기록은 쓰는 사람 기기에',
-    inAppNote:'순회 기록은 쓰는 사람 아이폰에 있어요. 학교 코드를 쓰면 같은 학교 선생님들끼리만 봐요. 다운로드는 이 표에서, 설명서 방문 수는 아래 방문 수에서 봐요.' }
+    inAppNote:'순회 기록은 쓰는 사람 아이폰에 있어요. 학교 코드를 쓰면 같은 학교 선생님들끼리만 봐요. 다운로드는 이 표에서, 설명서 방문 수는 아래 방문 수에서 봐요.' },
+  // 2026-12-22 출시 (1.0, 교육). 웹과 앱이 같은 기록을 써요. 관리자는 가족 수 · 쓴 날만 봐요 (아이 이름 · 기록은 안 봐요)
+  { name:'수학한장', guide:'/math/guide/', icon:'/math/icon-180.png', date:'2026-12-22', genre:'교육', id:'6849831361', iosOnly:true,
+    line:'초등 1~6학년 수학을 하루 한 장씩, 화면으로도 종이로도', web:'https://moontr.site/math/', admin:'/math/admin', inAppMsg:'가족 수는 [관리자 ↗]에서',
+    inAppNote:'아이 이름 · 푼 기록은 그 가족만 봐요. 가입한 가족 · 날마다 쓴 가족 수는 [관리자 ↗]에서, 다운로드는 이 표에서 봐요.' }
 ];
 /* 👥 하루 이용자 비교표 (2026-12-16): 앱마다 따로 있던 '하루에 쓴 사람' 숫자를 한 표에
    아이아이노트 = iinoteStats 의 visits(방문 기기) · 타이쿤 = site_devices(기기, 타이쿤 관리자 화면에서 뺀 내 기기는 빼요) · 먼저 플래너 = first_stat 의 쓴 날짜(로그인한 학생)
-   마음한편 = AI 마음 티쳐 쓴 사람 · 1일1국 = 국 도우미를 쓴 기기. 나머지 앱은 하루 이용자를 세지 않아요. 세는 법이 달라서 앱끼리보다 같은 앱의 날짜끼리 견줘요
+   마음한편 = AI 마음 티쳐 쓴 사람 · 1일1국 = 국 도우미를 쓴 기기 · 수학한장 = math_stat 의 쓴 날짜(가족). 나머지 앱은 하루 이용자를 세지 않아요. 세는 법이 달라서 앱끼리보다 같은 앱의 날짜끼리 견줘요
    새 앱이 하루 숫자를 세기 시작하면 USERS 에 한 줄 더해요: 앱스토어 번호 : { how, unit, load → { 날짜: 수 } } */
 const tokenNow = async () => auth.currentUser.getIdToken();
 const USERS = {
@@ -863,7 +867,9 @@ const USERS = {
     if (!q.ok) throw new Error('서버 ' + q.status); return Object.fromEntries(Object.entries((await q.json()).days || {}).map(([k, o]) => [k, o.users || 0])); } },
   '6844034840': { how:'국 도우미를 쓴 기기만', unit:'대', load: async () => {
     const q = await fetch('https://guk-helper.bellachord.workers.dev/stats', { headers:{ Authorization:'Bearer ' + await tokenNow() }, cache:'no-store' });
-    if (!q.ok) throw new Error('서버 ' + q.status); return Object.fromEntries(Object.entries((await q.json()).days || {}).map(([k, o]) => [k, o.p || 0])); } }
+    if (!q.ok) throw new Error('서버 ' + q.status); return Object.fromEntries(Object.entries((await q.json()).days || {}).map(([k, o]) => [k, o.p || 0])); } },
+  '6849831361': { how:'로그인하고 쓴 가족 · 웹 + 앱', unit:'집', load: async () => {   // 수학한장: math_stat 의 쓴 날짜 (이름 · 기록은 없음)
+    const days = {}; (await getDocs(collection(db, 'math_stat'))).forEach(d => Object.keys(d.data().days || {}).forEach(k => { days[k] = (days[k] || 0) + 1; })); return days; } }
 };
 let usersData = null;   // { 앱스토어 번호: { days } 또는 { error } }
 function renderUsers(force){
