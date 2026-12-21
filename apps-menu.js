@@ -20,8 +20,8 @@
     { k:'trip', n:'여행한편', t:'사진첩에서 찾는 여행 일기', u:'/trip/guide/', i:'/trip/icon-180.png', d:'2026-12-12' },
     { k:'cat', n:'고양이의 하루', t:'고양이가 반겨 주는 할 일 달력', u:'/cat/guide.html', i:'/cat/icon-180.png', d:'2026-12-14' },
     { k:'wifi', n:'Wifi Analyzer', t:'시험 중 새 와이파이만 찾는 복도 감독 앱', u:'/wifi/guide/', i:'/wifi/icon-512.png', d:'2026-12-18' },
-    { k:'math', n:'수학한장', t:'하루 한 장, 아이와 함께하는 수학', u:'/math/guide/', i:'/math/icon-180.png', d:'2026-12-21' },      // 심사 중 (guide-top.js MORE soon:1)
-    { k:'dakku', n:'DAKKU', t:'타이핑으로 쓰고 꾸미는 다이어리', u:'/dakku/guide/', i:'/dakku/icon-512.png', d:'2026-12-21' }      // 심사 중
+    { k:'math', n:'수학한장', t:'하루 한 장, 아이와 함께하는 수학', u:'/math/guide/', i:'/math/icon-180.png', d:'2026-12-22' },
+    { k:'dakku', n:'DAKKU', t:'타이핑으로 쓰고 꾸미는 다이어리', u:'/dakku/guide/', i:'/dakku/icon-512.png', d:'2026-12-22' }
   ];
   window.MOONTR_APPS = APPS;      // guide-top.js 도 같은 목록을 써요
   var me = document.currentScript || {}, ds = me.dataset || {}, now = ds.app || '';
