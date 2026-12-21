@@ -1,10 +1,10 @@
 # -*- coding: utf-8 -*-
-# 앱 사용 설명서 9개를 A4 PDF 로: python3 tools/guide_pdf.py [이름 ...]  → guide-pdf/이름.pdf
+# 앱 사용 설명서들을 A4 PDF 로: python3 tools/guide_pdf.py [이름 ...]  → guide-pdf/이름.pdf
 # 설명서를 고칠 때마다 다시 만들어 같이 올려요. 모양은 guide-top.js 의 @media print (출력 단추와 같아요)
 # 저장소를 통째로 열지 않고, 설명서와 그림만 임시 폴더에 복사해 이 맥 안에서만(127.0.0.1) 띄워 찍어요
 import os,sys,shutil,subprocess,tempfile,threading,http.server,functools,re
 R=os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)),'..')); CH='/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
-G={k:f'{k}/guide/index.html' for k in ('tycoon','first','maum','dice','guk','trip','wifi')}; G['cat']='cat/guide.html'; G['iinote']='iinote/guide.html'
+G={k:f'{k}/guide/index.html' for k in ('tycoon','first','maum','dice','guk','trip','wifi','math')}; G['cat']='cat/guide.html'; G['iinote']='iinote/guide.html'
 def copy(T):
     ok=('.png','.jpg','.jpeg','.webp','.svg','.gif','.css','.woff2')
     for k in [x for x in G if x!='iinote']+['admin']:
