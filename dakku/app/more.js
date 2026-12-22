@@ -12,7 +12,26 @@ const $ = s => document.querySelector(s);
 
 // ── 창 하나
 const stack = [];
+// 넓은 화면의 메뉴: 왼쪽 세로 메뉴 + 오른쪽 넓은 칸 (2026-12-23 문쌤). 메뉴가 다음 창을 오른쪽 칸에 열게 정해요
+let paneNext = null;
+function paneSheet(host, title, { foot = false, onClose } = {}) {
+  host.__cur?.close(true);
+  host.innerHTML = `<div class="sh-h"><b>${esc(title)}</b><button type="button" data-x hidden></button></div><div class="sh-b"></div>${foot ? '<div class="sh-f"></div>' : ''}`;
+  const api = { el: host, body: host.querySelector('.sh-b'), foot: host.querySelector('.sh-f'), title: t => { host.querySelector('.sh-h b').textContent = t; }, close, pane: true };
+  let closed = false;
+  // switching = 왼쪽에서 다른 것을 골라 바뀌는 것. 아니면(쪽으로 가기 · 다른 창 열기 …) 메뉴까지 닫아요
+  async function close(switching = false) {
+    if (closed) return; closed = true;
+    host.querySelector('[data-x]')?.click();          // 창마다 '닫기'에 걸어 둔 마무리(저장 미루기 등)
+    if (host.__cur === api) host.__cur = null;
+    try { await onClose?.(); } catch (e) { console.error(e); }
+    if (!switching) host.__menu?.close();
+  }
+  host.__cur = api;
+  return api;
+}
 export function sheet(title, { wide = false, foot = false, onClose, done = '다 됐어요' } = {}) {
+  if (paneNext) { const h = paneNext; paneNext = null; return paneSheet(h, title, { foot, onClose }); }
   const back = document.createElement('div'); back.className = 'shb';
   back.innerHTML = `<div class="sh ${wide ? 'wide' : ''}" role="dialog" aria-label="${esc(title)}"><div class="grab" aria-hidden="true"></div><div class="sh-h"><b>${esc(title)}</b><button class="sbtn" type="button" data-x>${esc(done)}</button></div><div class="sh-b"></div>${foot ? '<div class="sh-f"></div>' : ''}</div>`;
   document.body.appendChild(back);
@@ -77,7 +96,15 @@ const capOf = p => {
 const scrollToPage = id => { const s = document.querySelector(`section[data-id="${id}"]`); if (s) scrollTo({ top: s.getBoundingClientRect().top + scrollY - 64, behavior: 'smooth' }); };
 
 // ════════ 종이를 눌렀을 때 (앱 DiaryView.tapPaper 와 같은 순서)
-export async function tapPaper(p, x, y) {
+export async function tapPaper(p, x, y, wide = false) {
+  if (wide) {        // 가로 종이 (wide.js): 달 · 주 머리를 누르면 그날, 아니면 가장 가까운 칸
+    const Wd = await import('./wide.js');
+    if (p.kind === 'monthly') { const h = Wd.monthHit(S.pages, S.meta, p, x, y); if (h?.head) return monthPick(p); if (h) return daySheet(h.key); }
+    if (p.kind === 'weekly') { const i = Wd.weekHit(x, y); if (i != null) return daySheet(M.key(M.addDays(M.weekOf(S.pages, S.meta, p.id), i))); }
+    let i = Wd.nearest(p.kind, x, y); if (i == null && M.isDaily(p.kind)) i = 0;
+    if (i != null) return slotSheet(p, i, x, y);
+    return addText(p, x, y);
+  }
   if (p.kind === 'monthly') {
     const [yy, mm] = M.monthOf(S.pages, S.meta, p.id), g = M.monthGrid(yy, mm, !!S.meta.monStart, p.shape);
     const d = monthHit(g, x, y, p.shape);
@@ -647,18 +674,36 @@ export function photoSheet(bmp, page) {
   };
 }
 
-// ════════ 메뉴 (위쪽 '메뉴')
-export function mainMenu() {
-  const sh = sheet('메뉴', { done: '닫기' });
+// ════════ 메뉴 (위쪽 '메뉴'). 넓은 화면은 왼쪽 세로 메뉴 + 오른쪽 넓은 칸, 휴대폰은 단추 칸
+const MENU = () => {
   const bal = M.balance(S.meta);
-  sh.body.innerHTML = `<div class="tiles">${tile('add', ICON.add, '속지 넣기')}${tile('index', ICON.list, '목차', `${S.pages.length}쪽`)}${tile('events', ICON.cal, '중요한 일정', '디데이')}
-    ${tile('photo', ICON.image, '사진 넣기')}${tile('shop', ICON.shop, '상점', S.meta.wallet ? `연필 ${bal}개` : '')}${tile('shelf', ICON.shelf, '책장')}
-    ${tile('print', ICON.print, '인쇄 · PDF', '모든 쪽')}${tile('dash', ICON.dash, '대시보드')}${tile('settings', ICON.gear, '설정')}</div>`;
-  sh.body.addEventListener('click', e => {
-    const a = e.target.closest('[data-a]')?.dataset.a; if (!a) return;
-    sh.close();
-    ({ add: () => addPageSheet(Math.max(-1, idx(targetPage() || { id: '' }))), index: indexSheet, events: eventsSheet, photo: () => addPhoto(), shop: shopSheet, shelf: shelfSheet, print: printAll, dash: openDash, settings: settingsSheet })[a]?.();
-  });
+  return [['add', ICON.add, '속지 넣기', ''], ['index', ICON.list, '목차', `${S.pages.length}쪽`], ['events', ICON.cal, '중요한 일정', '디데이'],
+    ['photo', ICON.image, '사진 넣기', ''], ['shop', ICON.shop, '상점', S.meta.wallet ? `연필 ${bal}개` : ''], ['shelf', ICON.shelf, '책장', ''],
+    ['print', ICON.print, '인쇄 · PDF', '모든 쪽'], ['dash', ICON.dash, '대시보드', '']];
+};
+const MENU_RUN = { add: () => addPageSheet(Math.max(-1, idx(targetPage() || { id: '' }))), index: indexSheet, events: eventsSheet, photo: () => addPhoto(), shop: shopSheet, shelf: shelfSheet, print: printAll, dash: openDash, settings: settingsSheet };
+const MENU_PANE = new Set(['add', 'index', 'events', 'shop', 'shelf']);    // 오른쪽 칸에 여는 것 (나머지는 메뉴를 닫고 바로)
+let menuLast = 'index';
+export function mainMenu() {
+  const split = innerWidth >= 760;
+  const sh = sheet('메뉴', { done: '닫기', wide: split, onClose: () => pane?.__cur?.close(true) });
+  let pane = null;
+  if (!split) {
+    sh.body.innerHTML = `<div class="tiles">${MENU().map(([a, ic, n, sub]) => tile(a, ic, n, sub)).join('')}</div>`;
+    sh.body.addEventListener('click', e => { const a = e.target.closest('[data-a]')?.dataset.a; if (!a) return; sh.close(); MENU_RUN[a]?.(); });
+    return;
+  }
+  sh.el.querySelector('.sh').classList.add('split');
+  sh.body.innerHTML = `<nav class="mnav">${MENU().map(([a, ic, n, sub]) => `<button type="button" data-a="${a}">${ic}<span>${esc(n)}</span>${sub ? `<small>${esc(sub)}</small>` : ''}</button>`).join('')}</nav><section class="mpane"></section>`;
+  pane = sh.body.querySelector('.mpane'); pane.__menu = sh;
+  const pick = a => {
+    if (!MENU_PANE.has(a)) { sh.close(); MENU_RUN[a]?.(); return; }
+    menuLast = a;
+    sh.body.querySelectorAll('.mnav button').forEach(b => b.classList.toggle('on', b.dataset.a === a));
+    paneNext = pane; try { MENU_RUN[a](); } finally { paneNext = null; }
+  };
+  sh.body.querySelector('.mnav').addEventListener('click', e => { const a = e.target.closest('[data-a]')?.dataset.a; if (a) pick(a); });
+  pick(menuLast);
 }
 
 // ════════ 상점 · 연필 (Shop.swift · Wallet.swift). 산 것은 지갑 owned 에 '그때 값'으로 (앱과 같은 합치기: 큰 값)
@@ -808,7 +853,10 @@ export function settingsSheet() {
     const looks = (await import('./dash.js')).LOOKS || [];
     const look = +(localStorage.getItem('dakku-web-dash-look') || 0), auto = localStorage.getItem('dakku-web-rest') !== 'off';
     const tc = localStorage.getItem('dakku-web-textColor') || '#4a3b36';
-    let h = `<div class="grp-t">계정</div><div class="grp"><div class="srow"><span class="grow">${u ? esc(Sync.kindName(Sync.kindOf(u))) + '로 로그인했어요' : '로그인하지 않았어요 · 이 브라우저에만 저장돼요'}</span><button class="sbtn" data-a="${u ? 'logout' : 'login'}">${u ? '로그아웃' : '로그인'}</button></div></div>`;
+    const LOGIN = [['kakao', '카카오로 로그인', 'kakao'], ['apple', 'Apple로 로그인', 'apple'], ['google', 'Google로 로그인', '']];
+    let h = `<div class="grp-t">내 계정</div><div class="grp">${u
+      ? `<div class="srow"><span class="grow">${esc(Sync.kindName(Sync.kindOf(u)))}로 로그인했어요<br><small style="color:var(--sub)">앱과 같은 다이어리를 보고 있어요. 고친 것은 2초 뒤 저절로 저장돼요.</small></span><button class="sbtn" data-a="logout">로그아웃</button></div>`
+      : `<div class="srow" style="flex-direction:column;align-items:stretch;gap:0"><span class="snote" style="margin:0 0 4px">앱에서 쓰던 계정으로 들어오면 같은 다이어리가 보여요. 로그인하지 않으면 이 브라우저에만 저장돼요.</span>${LOGIN.map(([k, n, c]) => `<button class="lbtn ${c}" data-login="${k}" type="button">${$(`#loginOut [data-k="${k}"]`)?.querySelector('svg, img')?.outerHTML || ''}${n}</button>`).join('')}<div class="snote" data-lerr style="color:#b4473f;margin:6px 0 0"></div></div>`}</div>`;
     h += `<div class="grp-t">내 다이어리</div><div class="grp">
       <div class="srow"><span class="lab" style="min-width:64px">제목</span><input type="text" data-m="title" value="${esc(m.title || '')}" placeholder="나의 다이어리"></div>
       <div class="srow"><span class="lab" style="min-width:64px">작은 글</span><input type="text" data-m="subtitle" value="${esc(m.subtitle || '')}" placeholder="예: 2027"></div>
@@ -851,8 +899,10 @@ export function settingsSheet() {
     const c = e.target.closest('[data-cv]'); if (c) { const k = c.dataset.cv, v = +c.dataset.v; return cover(x => { if (k === 'frame' && v === 0) delete x.frame; else x[k] = v; }); }
     const f = e.target.closest('[data-cvf]'); if (f) return cover(x => { x.font = f.dataset.cvf; });
     const tc = e.target.closest('[data-tc]'); if (tc) { localStorage.setItem('dakku-web-textColor', tc.dataset.tc); draw(); return; }
+    const lg = e.target.closest('[data-login]');
+    if (lg) { Sync.signIn(lg.dataset.login).then(err => { if (err) { const el = sh.body.querySelector('[data-lerr]'); if (el) el.textContent = err; } else sh.close(); }); return; }
     const a = e.target.closest('[data-a]')?.dataset.a;
-    if (a === 'login') { sh.close(); $('#loginBox').classList.remove('hide'); }
+
     if (a === 'logout') { sh.close(); $('#logoutBtn').click(); }
     if (a === 'shelf') { sh.close(); shelfSheet(); }
     if (a === 'dash') { sh.close(); openDash(); }

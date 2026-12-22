@@ -3,6 +3,7 @@
 import * as M from './model.js';
 import { pageBase, itemInner, styledText, coverBase, esc } from './render.js';
 import * as Sync from './sync.js';
+import { wideBase } from './wide.js';
 
 const $ = s => document.querySelector(s);
 const LOCAL = 'dakku-web-diary';
@@ -232,9 +233,14 @@ function capFor(p) {
   if (M.isDaily(p.kind)) { const d = M.dayOf(S.pages, p.id); return `${n} · ${d.getUTCMonth() + 1}월 ${d.getUTCDate()}일`; }
   return n;
 }
-const isWide = p => M.WIDE_KINDS.has(p.kind) && !p.shape && p.wide === true && hasInk(p);
+/** 가로 종이: 펜 그림이 있으면 그린 방향, 없으면 창이 가로로 넓을 때 (앱 PageCanvas.isWide · 아이패드 가로처럼, 2026-12-23) */
+export const landWide = () => !S.desk && (Q.has('land') || innerWidth >= 1000 && innerWidth > innerHeight * 1.05);   // ?land = 늘 가로 (시험용)
+const isWide = p => M.WIDE_KINDS.has(p.kind) && !p.shape && (hasInk(p) ? p.wide === true : landWide());
+let wasLand = null;
+addEventListener('resize', () => { const l = landWide(); document.documentElement.classList.toggle('land', l); if (wasLand !== null && l !== wasLand && S.meta && !S.desk) renderAll(); wasLand = l; });
 export { useCloud, useLocal, openDash, status, SVG, isWide, repull };
 export function renderAll() {
+  wasLand = landWide(); document.documentElement.classList.toggle('land', wasLand);
   if (S.desk) { import('./dash.js').then(m => m.redraw()); return; }      // 바탕화면은 대시보드만
   const main = $('#main'); main.innerHTML = '';
   $('#title').innerHTML = esc(S.meta.title || '나의 다이어리') + (S.meta.subtitle ? `<small>${esc(S.meta.subtitle)}</small>` : '');
@@ -251,7 +257,7 @@ function drawPage(s, p, i = S.pages.indexOf(p)) {
   const wide = isWide(p);
   s.className = 'sheet' + (wide ? ' wide' : '');
   const pat = p.pattern != null ? `<div class="b" style="inset:0;background-image:${patUrl(p.pattern)};background-size:${patternSize(p.pattern, '100%')}"></div>` : '';
-  const base = wide ? `<div class="inknote" style="left:2.5cqw;right:auto;top:2cqw;bottom:auto">가로로 그린 쪽이라 틀은 앱에서 보여요</div>` : pageBase(p, ctx());
+  const base = wide ? wideBase(p, ctx()) : pageBase(p, ctx());
   const ink = hasInk(p);
   s.innerHTML = `<div class="paper" style="background:${M.paperColor(p.paper)}">${pat}${base}${ink ? '<div class="inkl"></div>' : ''}<div class="items"></div></div><div class="cap"><span>${esc(capFor(p))}</span><span class="capr">${i + 1}<button class="pmenu" data-pmenu="${p.id}" type="button" aria-label="이 쪽 메뉴">${SVG.more}</button></span></div>`;
   drawItems(s, p, false, wide);
@@ -394,8 +400,7 @@ document.addEventListener('click', e => {
   const p = pageById(sec.dataset.id); if (!p) return;
   const r = paper.getBoundingClientRect(), x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height;
   S.cur = p.id;
-  if (sec.classList.contains('wide')) return addText(p, x, y);
-  import('./more.js').then(m => m.tapPaper(p, x, y));
+  import('./more.js').then(m => m.tapPaper(p, x, y, sec.classList.contains('wide')));
 });
 document.addEventListener('keydown', e => {
   if (S.editing || /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName || '') || document.querySelector('.shb')) return;
@@ -513,7 +518,8 @@ $('#grid').addEventListener('click', e => { const b = e.target.closest('button')
 $('#drawerX').addEventListener('click', closeDrawer);
 
 // ── 로그인
-$('#loginBtn').addEventListener('click', e => { e.stopPropagation(); $('#loginBox').classList.toggle('hide'); });
+// 오른쪽 위 '설정' (2026-12-23 문쌤: 내 계정 → 설정, 계정은 설정 안에). 바탕화면(?desk)은 예전처럼 로그인 상자
+$('#loginBtn').addEventListener('click', e => { e.stopPropagation(); if (S.desk) { $('#loginBox').classList.toggle('hide'); return; } import('./more.js').then(m => m.settingsSheet()); });
 $('#loginBox').addEventListener('click', async e => {
   e.stopPropagation();
   const b = e.target.closest('[data-k]'); if (!b) return;
@@ -526,7 +532,6 @@ Sync.watch(async u => {
   if (window.__dakkuTest) return;          // ?selftest=cloud 가 가짜 서버로 시험하는 동안
   S.user = u; S.authKnown = true;
   $('#loginOut').classList.toggle('hide', !!u); $('#loginIn').classList.toggle('hide', !u);
-  $('#loginBtn').textContent = u ? '내 계정' : '로그인';
   if (u) {
     $('#whoName').textContent = `${Sync.kindName(Sync.kindOf(u))}로 로그인했어요`;
     $('#loginBox').classList.add('hide');
