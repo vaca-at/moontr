@@ -61,7 +61,7 @@ export default {
   async fetch(req, env) {
     if (req.method === "OPTIONS") return new Response(null, { headers: cors(req) });
     const url = new URL(req.url);
-    if (req.method !== "POST" || !["/kakao", "/merge", "/maum", "/maum/stats", "/maum/tstat", "/dakku/stats", "/ai2027", "/note10", "/math/kid"].includes(url.pathname)) return json(req, { error: "없는 주소예요" }, 404);
+    if (req.method !== "POST" || !["/kakao", "/merge", "/maum", "/maum/stats", "/maum/tstat", "/dakku/stats", "/hub/counts", "/ai2027", "/note10", "/math/kid"].includes(url.pathname)) return json(req, { error: "없는 주소예요" }, 404);
     // 📝 2027ai 연수 AI 총평: 닉네임만 쓰는 연수라 로그인 표 없이, ai2027.js 가 IP 마다 하루 횟수로 막아요
     if (url.pathname === "/ai2027") return ai2027(req, env, json);
     // 📒 우리반 생기부노트: 선생님 PC 마다 키를 넣지 않게 이 서버 키로 Claude (note10.js 가 로그인 표 · 관리자 확인)
@@ -95,6 +95,53 @@ export default {
         return json(req, { all, d1, w7 });
       } catch (e) { return json(req, { error: String(e.message).slice(0, 80) }, 500); }
     }
+    /* 📊 POST /hub/counts { idToken } — 관리자 허브 스토어 앱 표 숫자 (2026-12-22). 관리자 구글 계정만. 내용은 읽지 않고 개수 · 때만 세요
+       고양이의 하루 = Storage catsave/{로그인 번호}/ (로그인해서 기록을 맡긴 사람)
+       여행한편 = trip_invites · trip_links · trip_shares 에 나오는 로그인 번호 (같이 보기를 쓴 사람)
+       Wifi Analyzer = wifi_rooms (학교 코드 방 · 들어온 선생님 수) */
+    if (url.pathname === "/hub/counts") {
+      const body = await req.json().catch(() => ({}));
+      const a = await lookup(body.idToken);
+      if (a.err) return json(req, { error: a.err }, 401);
+      const em = String(a.u.email || "").toLowerCase();
+      if (!(em === "anstjsdud@sen.go.kr" || (em === "bellachord@gmail.com" && a.u.emailVerified))) return json(req, { error: "관리자만 볼 수 있어요" }, 403);
+      let sa, tok;
+      try { sa = JSON.parse(env.FB_SA || ""); tok = await adminToken(sa); } catch (e) { return json(req, { error: String(e.message).slice(0, 80) }, 500); }
+      const H = { Authorization: "Bearer " + tok };
+      const k = new Date(Date.now() + 9 * 36e5); k.setUTCHours(0, 0, 0, 0); const t0 = k.getTime() - 9 * 36e5, w7 = Date.now() - 7 * 864e5;
+      // 문서 목록 (고른 칸만)
+      const list = async (col, fields) => { const out = []; let page = "";
+        do {
+          const r = await fetch(`https://firestore.googleapis.com/v1/projects/${sa.project_id}/databases/(default)/documents/${col}?pageSize=300${fields.map((f) => "&mask.fieldPaths=" + f).join("")}${page ? "&pageToken=" + encodeURIComponent(page) : ""}`, { headers: H });
+          const j = await r.json(); if (!r.ok) throw new Error((j.error || {}).message || r.status);
+          (j.documents || []).forEach((d) => out.push({ id: d.name.split("/").pop(), f: d.fields || {} })); page = j.nextPageToken || "";
+        } while (page);
+        return out; };
+      const num = (v) => Number(v?.integerValue ?? v?.doubleValue ?? 0);
+      const out = {};
+      try {   // 🐱 고양이의 하루
+        const bucket = sa.project_id + ".firebasestorage.app", seen = {}; let page = "";
+        do {
+          const r = await fetch(`https://storage.googleapis.com/storage/v1/b/${bucket}/o?prefix=catsave/&fields=items(name,updated),nextPageToken${page ? "&pageToken=" + encodeURIComponent(page) : ""}`, { headers: H });
+          const j = await r.json(); if (!r.ok) throw new Error((j.error || {}).message || r.status);
+          (j.items || []).forEach((o) => { const uid = o.name.split("/")[1], t = Date.parse(o.updated); if (uid) seen[uid] = Math.max(seen[uid] || 0, t); }); page = j.nextPageToken || "";
+        } while (page);
+        const T = Object.values(seen); out.cat = { all: T.length, d1: T.filter((t) => t >= t0).length, w7: T.filter((t) => t >= w7).length };
+      } catch (e) { out.cat = { error: String(e.message).slice(0, 80) }; }
+      try {   // 🧳 여행한편
+        const [inv, links, shares] = await Promise.all([list("trip_invites", ["owner"]), list("trip_links", ["members"]), list("trip_shares", ["owner", "viewers"])]);
+        const P = new Set();
+        inv.forEach((d) => d.f.owner?.stringValue && P.add(d.f.owner.stringValue));
+        links.forEach((d) => (d.f.members?.arrayValue?.values || []).forEach((v) => v.stringValue && P.add(v.stringValue)));
+        shares.forEach((d) => { if (d.f.owner?.stringValue) P.add(d.f.owner.stringValue); (d.f.viewers?.arrayValue?.values || []).forEach((v) => v.stringValue && P.add(v.stringValue)); });
+        out.trip = { people: P.size, links: links.length, shares: shares.length };
+      } catch (e) { out.trip = { error: String(e.message).slice(0, 80) }; }
+      try {   // 📶 Wifi Analyzer
+        const R = await list("wifi_rooms", ["members", "at"]);
+        out.wifi = { rooms: R.length, members: R.reduce((n, d) => n + Object.keys(d.f.members?.mapValue?.fields || {}).length, 0), d1: R.filter((d) => num(d.f.at) >= t0).length };
+      } catch (e) { out.wifi = { error: String(e.message).slice(0, 80) }; }
+      return json(req, out);
+    }
     if (url.pathname === "/maum/stats") {
       const body = await req.json().catch(() => ({}));
       const a = await lookup(body.idToken);
@@ -109,7 +156,7 @@ export default {
         const sa = JSON.parse(env.FB_SA || "");
         const tok = await adminToken(sa); let page = "", n = 0;
         do {
-          const r = await fetch(`https://firestore.googleapis.com/v1/projects/${sa.project_id}/databases/(default)/documents/maum_users?pageSize=300&showMissing=true&mask.fieldPaths=__none__${page ? "&pageToken=" + encodeURIComponent(page) : ""}`, { headers: { Authorization: "Bearer " + tok } });
+          const r = await fetch(`https://firestore.googleapis.com/v1/projects/${sa.project_id}/databases/(default)/documents/maum_users?pageSize=300&showMissing=true${page ? "&pageToken=" + encodeURIComponent(page) : ""}`, { headers: { Authorization: "Bearer " + tok } });
           const j = await r.json(); if (!r.ok) throw new Error((j.error || {}).message || r.status);
           n += (j.documents || []).length; page = j.nextPageToken || "";
         } while (page);
