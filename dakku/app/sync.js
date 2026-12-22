@@ -21,7 +21,7 @@ const prov = k => {
 };
 export const kindName = k => k === 'kakao' ? '카카오' : k === 'apple' ? 'Apple' : 'Google';
 export const kindOf = u => { const p = u?.providerData?.[0]?.providerId || ''; return p === KAKAO ? 'kakao' : p === 'apple.com' ? 'apple' : p === 'google.com' ? 'google' : ''; };
-const INAPP = /KAKAOTALK/i.test(navigator.userAgent) ? 'kakao' : /Instagram|FBAN|FBAV|NAVER|Line\//i.test(navigator.userAgent) ? 'other' : '';
+const INAPP = /KAKAOTALK/i.test(navigator.userAgent) ? 'kakao' : /Instagram|Barcelona|Threads|FBAN|FBAV|NAVER|Line\//i.test(navigator.userAgent) ? 'other' : '';
 function errText(e, k) {
   const c = (e && e.code) || '';
   if (/popup-closed|cancelled-popup/.test(c)) return '';
@@ -33,7 +33,7 @@ function errText(e, k) {
 }
 export async function signIn(k) {
   if (INAPP === 'kakao') { location.href = 'kakaotalk://web/openExternal?url=' + encodeURIComponent(location.href); return ''; }
-  if (INAPP) return '이 앱 안의 브라우저에서는 로그인이 막혀요. 메뉴에서 \'다른 브라우저로 열기\'를 눌러 주세요.';
+  if (INAPP) return '이 앱 안의 브라우저에서는 로그인이 막혀요. 오른쪽 위 ⋯ 메뉴에서 \'브라우저로 열기\'를 눌러 사파리 · 크롬에서 로그인해 주세요.';
   try { await setPersistence(auth, browserLocalPersistence); await signInWithPopup(auth, prov(k)); return ''; } catch (e) { return errText(e, k); }
 }
 export const signOutNow = () => signOut(auth);

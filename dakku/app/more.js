@@ -14,7 +14,7 @@ const $ = s => document.querySelector(s);
 const stack = [];
 export function sheet(title, { wide = false, foot = false, onClose, done = '다 됐어요' } = {}) {
   const back = document.createElement('div'); back.className = 'shb';
-  back.innerHTML = `<div class="sh ${wide ? 'wide' : ''}" role="dialog" aria-label="${esc(title)}"><div class="sh-h"><b>${esc(title)}</b><button class="sbtn" type="button" data-x>${esc(done)}</button></div><div class="sh-b"></div>${foot ? '<div class="sh-f"></div>' : ''}</div>`;
+  back.innerHTML = `<div class="sh ${wide ? 'wide' : ''}" role="dialog" aria-label="${esc(title)}"><div class="grab" aria-hidden="true"></div><div class="sh-h"><b>${esc(title)}</b><button class="sbtn" type="button" data-x>${esc(done)}</button></div><div class="sh-b"></div>${foot ? '<div class="sh-f"></div>' : ''}</div>`;
   document.body.appendChild(back);
   const api = { el: back, body: back.querySelector('.sh-b'), foot: back.querySelector('.sh-f'), title: t => { back.querySelector('.sh-h b').textContent = t; }, close };
   async function close() {
@@ -23,6 +23,14 @@ export function sheet(title, { wide = false, foot = false, onClose, done = '다 
     try { await onClose?.(); } catch (e) { console.error(e); }
   }
   back.addEventListener('click', e => { if (e.target === back || e.target.closest('[data-x]')) close(); });
+  // 아래로 끌어 내리면 닫혀요 (2026-12-22 문쌤): 손잡이 · 제목 줄, 또는 맨 위까지 올린 내용에서 아래로
+  { const sh = back.querySelector('.sh'), bd = back.querySelector('.sh-b'); let y0 = null, dy = 0;
+    sh.addEventListener('touchstart', e => { const t = e.target; if (t.closest('input, textarea, select, button, [contenteditable]') && !t.closest('.sh-h')) { y0 = null; return; }
+      if (t.closest('.sh-h, .grab') || bd.scrollTop <= 0) { y0 = e.touches[0].clientY; dy = 0; sh.style.transition = 'none'; } else y0 = null; }, { passive: true });
+    sh.addEventListener('touchmove', e => { if (y0 == null) return; dy = e.touches[0].clientY - y0;
+      if (dy > 0 && (bd.scrollTop <= 0 || e.target.closest('.sh-h, .grab'))) { sh.style.transform = `translateY(${dy}px)`; if (e.cancelable) e.preventDefault(); } else { dy = 0; sh.style.transform = ''; } }, { passive: false });
+    sh.addEventListener('touchend', () => { if (y0 == null) return; y0 = null; sh.style.transition = 'transform .2s ease';
+      if (dy > 90) { sh.style.transform = 'translateY(110%)'; document.activeElement?.blur?.(); setTimeout(close, 180); } else sh.style.transform = ''; dy = 0; }); }
   stack.push(api);
   return api;
 }
@@ -155,9 +163,9 @@ function slotSheet(p, start, tx, ty) {
       const seen = {};
       for (const [g, is] of groups) {
         const n = (seen[g] = (seen[g] || 0) + 1);
-        h += `<div class="grp-t">${esc(n > 1 ? `${g} ${n}` : g)}</div><div class="grp">` + is.map(i => {
+        h += `<div class="grp-t">${esc(n > 1 ? `${g} ${n}` : g)}</div><div class="grp">` + is.map((i, k) => {
           const s = ss[i], on = (p.marks || []).includes(i);
-          return `<div class="srow">${s.check ? `<button class="ck" data-mark="${i}" aria-label="체크">${CK(on)}</button>` : ''}${s.label ? `<span class="lab">${esc(s.label)}</span>` : ''}<input type="text" data-i="${i}" placeholder="${esc(s.label ? s.label + ' 써요' : '여기에 써요')}" value="${esc(line(i))}"></div>`;
+          return `<div class="srow">${s.check ? `<button class="ck" data-mark="${i}" aria-label="체크">${CK(on)}</button>` : ''}${s.label ? `<span class="lab">${esc(s.label)}</span>` : ''}<input type="text" data-i="${i}" placeholder="${s.label ? esc(s.label + ' 써요') : (k === 0 ? '여기에 써요' : '')}" value="${esc(line(i))}"></div>`;
         }).join('') + '</div>';
       }
     }
