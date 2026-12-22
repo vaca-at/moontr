@@ -94,7 +94,7 @@ function draw() {
   }
   const back = `background:${L.back};` + (L.pattern ? `background-image:${patternUrl(L.pattern, L.patternColor)};background-size:${patternSize(L.pattern, W, L.pattern >= 10 ? L.tile : null)}` : '');
   el.innerHTML = `<style>${CSS}</style><div class="dback" style="${back}" data-close="1"></div>${body}
-    ${DESK ? deskBits(I, u) : `<button class="dbtn dx" data-a="close" aria-label="다이어리로">${'\u2715'}</button><button class="dbtn dl" data-a="looks">모양</button>`}
+    ${DESK ? deskBits(I, u) : `<button class="dbtn dx" data-a="close" aria-label="다이어리로">${'\u2715'}</button><button class="dbtn dl" data-a="looks">모양</button>`}<button class="dbtn dr" data-a="reload" aria-label="새로고침" title="새로고침 (고친 내용 바로 보기)">\u21BB</button>
     ${boxOpen ? restBox(u, L) : ''}${pickOpen ? picker() : ''}${wallOpen ? wallBox() : ''}`;
   live();
 }
@@ -177,14 +177,33 @@ function head(t, L, u) {
 
 // ── 시계
 function greet(h) { return h >= 5 && h < 9 ? '좋은 아침이에요' : h < 12 && h >= 9 ? '오전도 천천히' : h >= 12 && h < 14 ? '맛있는 점심 먹어요' : h >= 14 && h < 18 ? '오후도 힘내요' : h >= 18 && h < 22 ? '오늘도 수고했어요' : '푹 쉬어요'; }
+/** 바늘 시계: 지금 시각을 따라 움직여요 (바늘은 live() 가 0.5초마다 돌려요) */
+function face(w, L) {
+  const ink = L.line || INK, lw = Math.max(1.4, L.lw) * 100 / w * 1.0;
+  let ticks = '';
+  for (let i = 0; i < 12; i++) { const k = i % 3 === 0; ticks += `<line x1="50" y1="${7 + lw}" x2="50" y2="${(k ? 15 : 11) + lw}" stroke="${ink}" stroke-opacity="${k ? 1 : .55}" stroke-width="${(k ? 1.6 : 1) * lw}" stroke-linecap="round" transform="rotate(${i * 30} 50 50)"/>`; }
+  return `<svg class="aclk" viewBox="0 0 100 100" style="width:${w}px;height:${w}px;flex:none" aria-hidden="true">
+    <circle cx="50" cy="50" r="${50 - lw / 2}" fill="${L.card}" stroke="${ink}" stroke-width="${lw}"/><circle cx="50" cy="50" r="39" fill="${L.chip}" fill-opacity=".55"/>${ticks}
+    <line class="hh" x1="50" y1="50" x2="50" y2="26" stroke="${ink}" stroke-width="6" stroke-linecap="round"/>
+    <line class="mh" x1="50" y1="50" x2="50" y2="15" stroke="${ink}" stroke-width="4" stroke-linecap="round"/>
+    <line class="sh" x1="50" y1="58" x2="50" y2="12" stroke="#E0584B" stroke-width="1.8" stroke-linecap="round"/><circle cx="50" cy="50" r="3.5" fill="#E0584B"/></svg>`;
+}
+function hands() {
+  const d = new Date(), s = d.getSeconds(), m = d.getMinutes() + s / 60, h = d.getHours() % 12 + m / 60;
+  for (const c of el.querySelectorAll('.aclk')) {
+    c.querySelector('.hh').setAttribute('transform', `rotate(${h * 30} 50 50)`);
+    c.querySelector('.mh').setAttribute('transform', `rotate(${m * 6} 50 50)`);
+    c.querySelector('.sh').setAttribute('transform', `rotate(${s * 6} 50 50)`);
+  }
+}
 function buddy(h, w, L) { const k = h < 5 || h >= 22 ? 5 : h < 9 ? 0 : h < 12 ? 1 : h < 14 ? 2 : h < 18 ? 3 : 4; return `<img class="bob" src="${M.img(L.buddy[k])}" alt="" style="width:${w}px;height:${w}px;object-fit:contain;flex:none">`; }
 function clock(now, u, tall, L) {
   const h = now.getHours(), m = String(now.getMinutes()).padStart(2, '0'), date = `${now.getMonth() + 1}월 ${now.getDate()}일 (${M.WD[now.getDay()]})`;
   const time = `${h}:${m}`;
   if (tall) return paper(0, L, u, `<div style="padding:${14 * u}px ${14 * u}px ${14 * u}px">
-      <div style="display:flex;align-items:center;justify-content:center;gap:${14 * u}px">${buddy(h, 64 * u, L)}<span class="tm" style="${fT(84 * u)};line-height:1">${time}</span></div>
+      <div style="display:flex;align-items:center;justify-content:center;gap:${14 * u}px">${face(78 * u, L)}<span class="tm" style="${fT(84 * u)};line-height:1">${time}</span></div>
       <div style="display:flex;align-items:baseline;gap:${8 * u}px;margin-top:${6 * u}px"><span style="${fT(19 * u)}">${date}</span><span style="flex:1"></span><span style="${fB(16 * u)};color:${SUB};text-align:right">${greet(h)}</span></div></div>`, 'flex:none');
-  return paper(0, L, u, `<div style="display:flex;align-items:center;gap:${8 * u}px;padding:${8 * u}px ${14 * u}px">${buddy(h, 46 * u, L)}<span class="tm" style="${fT(50 * u)};line-height:1.15">${time}</span>
+  return paper(0, L, u, `<div style="display:flex;align-items:center;gap:${8 * u}px;padding:${8 * u}px ${14 * u}px">${face(54 * u, L)}<span class="tm" style="${fT(50 * u)};line-height:1.15">${time}</span>
       <div style="flex:1;text-align:right;min-width:0"><div style="${fT(15 * u)};white-space:nowrap">${date}</div><div style="${fB(13 * u)};color:${SUB}">${greet(h)}</div></div></div>`, 'flex:none');
 }
 
@@ -208,8 +227,10 @@ function fitEvents() {
 }
 
 // ── 이번 달
+let shiftM = 0;      // 달력 칸: 이번 달에서 몇 달 옮겼는지 (◀ ▶)
 function month(now, u, L) {
-  const y = now.getFullYear(), m = now.getMonth() + 1, first = new Date(y, m - 1, 1).getDay(), n = M.daysIn(y, m), rows = Math.floor((first + n + 6) / 7);
+  const fm = new Date(now.getFullYear(), now.getMonth() + shiftM, 1), thisM = shiftM === 0;
+  const y = fm.getFullYear(), m = fm.getMonth() + 1, first = new Date(y, m - 1, 1).getDay(), n = M.daysIn(y, m), rows = Math.floor((first + n + 6) / 7);
   const key = d => `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`, evs = S.meta.events || [];
   let g = '';
   for (let r = -1; r < rows; r++) {
@@ -218,13 +239,13 @@ function month(now, u, L) {
       const d = r * 7 + w - first + 1, red = w === 0 || (r >= 0 && d >= 1 && M.HOLIDAYS[key(d)]);
       if (r < 0) g += `<span class="mc wd" style="color:${red ? HRED : SUB}">${M.WD[w]}</span>`;
       else if (d >= 1 && d <= n) {
-        const today = d === now.getDate(), dot = !today && evs.some(e => M.covers(e, key(d)));
+        const today = thisM && d === now.getDate(), dot = !today && evs.some(e => M.covers(e, key(d)));
         g += `<span class="mc"><span class="dn ${today ? 'today' : ''} ${dot ? 'dot' : ''}" style="color:${red ? HRED : INK}">${d}</span></span>`;
       } else g += '<span class="mc"></span>';
     }
     g += '</div>';
   }
-  return paper(2, L, u, `<div class="pad" style="padding:${14 * u}px ${12 * u}px ${12 * u}px;display:flex;flex-direction:column;height:100%;gap:${2 * u}px"><div>${head(m + '월', L, u)}</div><div class="mon" data-rows="${rows + 1}" style="flex:1;min-height:0;display:flex;flex-direction:column">${g}</div></div>`, 'flex:1');
+  return paper(2, L, u, `<div class="pad" style="padding:${14 * u}px ${12 * u}px ${12 * u}px;display:flex;flex-direction:column;height:100%;gap:${2 * u}px"><div style="display:flex;align-items:center;gap:${6 * u}px">${head(y === now.getFullYear() ? m + '월' : `${y}년 ${m}월`, L, u)}${thisM ? '' : `<button class="mnow" data-a="mnow" style="${fB(12 * u)};color:${SUB}">이번 달</button>`}<span style="flex:1"></span><button class="marr" data-a="mprev" aria-label="이전 달" style="width:${30 * u}px;height:${26 * u}px;font-size:${12 * u}px;${L.chipLine ? `border:${u}px solid rgba(74,59,54,.6)` : `background:${L.chip}`}">\u25C0</button><button class="marr" data-a="mnext" aria-label="다음 달" style="width:${30 * u}px;height:${26 * u}px;font-size:${12 * u}px;${L.chipLine ? `border:${u}px solid rgba(74,59,54,.6)` : `background:${L.chip}`}">\u25B6</button></div><div class="mon" data-rows="${rows + 1}" style="flex:1;min-height:0;display:flex;flex-direction:column">${g}</div></div>`, 'flex:1');
 }
 function fitMonth() {
   for (const mo of el.querySelectorAll('.mon')) {
@@ -285,9 +306,11 @@ function tiles(now, u, L, tight) {
   const chip = L.chipLine ? `border:${u}px solid rgba(74,59,54,.6)` : `background:${L.chip}`;
   const mini = (t, a, flex = 1) => `<button class="mini" data-a="${a}" style="height:${20 * u}px;${fB(12 * u)};${chip};flex:${flex}">${t}</button>`;
   const reset = `<svg viewBox="0 0 24 24" style="width:${11 * u}px;height:${11 * u}px"><path d="M4 12a8 8 0 1 0 2.3-5.7M4 4v5h5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
-  const dial = (name, a, id) => `<button class="dial" data-a="${a}"><div style="display:flex;align-items:center;gap:${4 * u}px;justify-content:center"><span class="play" id="${id}P" style="font-size:${8 * u}px"></span>${small(name, 11)}</div><div id="${id}" class="ell" style="${fT(25 * u)};line-height:1.1;font-variant-numeric:tabular-nums"></div></button>`;
-  const timer = `<div style="display:flex;flex-direction:column;height:100%;gap:${2 * u}px">${dial('타이머', 'timer', 'dTimer')}<div style="display:flex;gap:${5 * u}px">${mini(T.mins + '분', 'mins')}${mini(reset, 'treset')}</div></div>`;
-  const watch = `<div style="display:flex;flex-direction:column;height:100%;gap:${2 * u}px">${dial('스톱워치', 'watch', 'dWatch')}<div style="display:flex">${mini(reset, 'wreset')}</div></div>`;
+  const dial = (name, a, id) => `<button class="dial" data-a="${a}">${small(name, 11)}<div id="${id}" class="ell" style="${fT(25 * u)};line-height:1.1;font-variant-numeric:tabular-nums"></div></button>`;
+  const go = (a, id) => `<button class="mini go" data-a="${a}" id="${id}G" data-chip="${esc(chip)}" style="height:${20 * u}px;${fB(12 * u)};${chip};flex:1"></button>`;      // 시작 · 멈춤 (글은 live() 가 써요)
+  const again = a => `<button class="again" data-a="${a}" aria-label="처음으로" style="width:${22 * u}px;height:${22 * u}px;top:${-3 * u}px;right:${-4 * u}px">${reset}</button>`;      // 처음으로: 칸 오른쪽 위
+  const timer = `<div style="position:relative;display:flex;flex-direction:column;height:100%;gap:${2 * u}px">${dial('타이머', 'timer', 'dTimer')}<div style="display:flex;gap:${5 * u}px">${mini(T.mins + '분', 'mins')}${go('timer', 'dTimer')}</div>${again('treset')}</div>`;
+  const watch = `<div style="position:relative;display:flex;flex-direction:column;height:100%;gap:${2 * u}px">${dial('스톱워치', 'watch', 'dWatch')}<div style="display:flex">${go('watch', 'dWatch')}</div>${again('wreset')}</div>`;
   // 이번 주 기록: 그날 칸에 글이 있거나 할 일을 끝낸 날
   const t0 = new Date(now.getFullYear(), now.getMonth(), now.getDate()), mon = new Date(t0 - ((t0.getDay() + 6) % 7) * 864e5), tk = M.todayKey(now);
   const days = [...Array(7)].map((_, i) => M.todayKey(new Date(mon.getFullYear(), mon.getMonth(), mon.getDate() + i)));
@@ -344,11 +367,19 @@ function wallBox() {
 // ── 움직이는 것 (타이머 · 스톱워치) · 칸 맞추기
 const fmt = s => { const n = Math.floor(s), h = Math.floor(n / 3600); return h > 0 ? `${h}:${String(Math.floor(n / 60) % 60).padStart(2, '0')}:${String(n % 60).padStart(2, '0')}` : `${Math.floor(n / 60)}:${String(n % 60).padStart(2, '0')}`; };
 const remain = () => T.end ? Math.max(0, (T.end - Date.now()) / 1000) : T.left ?? T.mins * 60;
+function goBtn(sel, on, rang) {
+  const g = el.querySelector(sel); if (!g) return;
+  const t = rang ? '\u2713 확인' : on ? '\u275A\u275A 멈춤' : '\u25B6 시작';
+  if (g.textContent !== t) g.textContent = t;
+  g.style.cssText = g.style.cssText.replace(/;?background:[^;]*|;?color:[^;]*/g, '') + (on ? `;background:${WATER};color:#fff` : `;${g.dataset.chip};color:${INK}`);
+  g.setAttribute('aria-label', rang ? '다 됐어요, 확인' : on ? '멈추기' : '시작하기');
+}
 function live() {
   if (T.end && Date.now() >= T.end) { T.end = null; T.left = null; T.rang = true; try { navigator.vibrate?.([200, 100, 200]); } catch { } }
   const a = el.querySelector('#dTimer'), b = el.querySelector('#dWatch');
-  if (a) { a.textContent = T.rang ? '다 됐어요' : fmt(Math.ceil(remain())); el.querySelector('#dTimerP').textContent = T.end ? '\u275A\u275A' : '\u25B6'; el.querySelector('#dTimerP').style.color = T.end ? WATER : SUB; }
-  if (b) { b.textContent = fmt(T.kept + (T.from ? (Date.now() - T.from) / 1000 : 0)); el.querySelector('#dWatchP').textContent = T.from ? '\u275A\u275A' : '\u25B6'; el.querySelector('#dWatchP').style.color = T.from ? WATER : SUB; }
+  if (a) { a.textContent = T.rang ? '다 됐어요' : fmt(Math.ceil(remain())); goBtn('#dTimerG', !!T.end, T.rang); }
+  if (b) { b.textContent = fmt(T.kept + (T.from ? (Date.now() - T.from) / 1000 : 0)); goBtn('#dWatchG', !!T.from, false); }
+  hands();
   fitMonth(); fitEvents(); fitTodos();
 }
 
@@ -387,6 +418,9 @@ document.addEventListener('click', async e => {
   if (a === 'dday') { close(); H.go?.('events'); return; }
   if (a === 'timer') { if (T.rang) { T.rang = false; T.left = null; } else if (T.end) { T.left = remain(); T.end = null; } else { T.end = Date.now() + remain() * 1000; T.left = null; } live(); return; }
   if (a === 'mins') { T.end = null; T.left = null; T.rang = false; T.mins = MINS.find(m => m > T.mins) || MINS[0]; localStorage.setItem('dakku-web-restMins', T.mins); draw(); return; }
+  if (a === 'mprev' || a === 'mnext') { shiftM += a === 'mprev' ? -1 : 1; draw(); return; }
+  if (a === 'mnow') { shiftM = 0; draw(); return; }
+  if (a === 'reload') { if (DESK) location.reload(); else { const q = new URL(location.href); q.searchParams.set('dash', '1'); location.replace(q); } return; }
   if (a === 'treset') { T.end = null; T.left = null; T.rang = false; live(); return; }
   if (a === 'watch') { if (T.from) { T.kept += (Date.now() - T.from) / 1000; T.from = null; } else T.from = Date.now(); live(); return; }
   if (a === 'wreset') { T.from = null; T.kept = 0; live(); return; }
@@ -443,6 +477,10 @@ const CSS = `
 #dash .dbtn:hover{opacity:1}
 #dash .dx{left:10px}
 #dash .dl{right:10px}
+#dash .dr{right:${DESK ? 10 : 70}px}${DESK ? '\n#dash .dr{opacity:0;transition:opacity .3s}#dash:hover .dr{opacity:.6}' : ''}
+#dash .again{position:absolute;border:0;background:none;color:${SUB};padding:0;display:flex;align-items:center;justify-content:center;cursor:pointer}
+#dash .marr{border:0;border-radius:99px;color:${INK};padding:0;cursor:pointer;flex:none}
+#dash .mnow{border:0;background:none;padding:2px 6px;cursor:pointer;font-family:inherit}
 #dash .rbx{position:fixed;inset:0;z-index:10;background:rgba(0,0,0,.28);display:flex;align-items:center;justify-content:center}
 #dash .rbin{position:relative;display:flex;flex-direction:column;align-items:center}
 #dash .rb{border:0;background:none;color:${INK};font-family:inherit;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:0}
