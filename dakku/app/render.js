@@ -108,7 +108,7 @@ function monthGridHtml(y, m, notes, events, spans, shape, mon, blank) {
     inner += `<div style="height:${u(M.lanesIn(bs, Math.floor((g.first + d - 1) / 7)) * laneH)}"></div>`;
     for (const t of (events[k] || []).slice(0, 2)) inner += `<div class="ev ell" style="font-size:${u(small ? 17 : 21)};max-width:${u(c.w - 16)};padding:${u(1)} ${u(5)};border-radius:${u(5)};margin-top:${u(2)}">${esc(t)}</div>`;
     const n = notes[k];
-    if (n) inner += `<div class="note" style="font-size:${u(16)};width:${u(c.w - 14)};-webkit-line-clamp:${Math.max(1, Math.floor((c.h - 50) / 20))};margin-top:${u(2)}">${esc(n)}</div>`;
+    if (n) inner += `<div class="note" style="white-space:pre-line;font-size:${u(16)};width:${u(c.w - 14)};-webkit-line-clamp:${Math.max(1, Math.floor((c.h - 50) / 20))};margin-top:${u(2)}">${esc(n.trim())}</div>`;   // 한 일마다 한 줄 (앱처럼 줄 바꿈 그대로, 2026-12-23 문쌤)
     h += `<div class="cell" style="left:${u(c.x + 10)};top:${u(c.y + 8)};width:${u(c.w - 10)};height:${u(c.h - 8)}">${inner}</div>`;
   }
   for (const b of bs) {

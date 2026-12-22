@@ -245,6 +245,7 @@ export function renderAll() {
   if (!S.pages.length) banner('아직 속지가 없어요. 위 메뉴의 속지 넣기로 넣어요.');
   if (!M.MAPS && S.pages.some(p => M.isMap(p.kind))) M.loadMaps().then(() => S.pages.filter(p => M.isMap(p.kind)).forEach(p => rerender(p.id)));
   paintTools();
+  import('./side.js').then(m => m.drawSide());      // 넓은 화면: 왼쪽 쪽 목록 · 오른쪽 목차 띠
 }
 function drawPage(s, p, i = S.pages.indexOf(p)) {
   const wide = isWide(p);
