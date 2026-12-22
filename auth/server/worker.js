@@ -61,7 +61,7 @@ export default {
   async fetch(req, env) {
     if (req.method === "OPTIONS") return new Response(null, { headers: cors(req) });
     const url = new URL(req.url);
-    if (req.method !== "POST" || !["/kakao", "/merge", "/maum", "/maum/stats", "/maum/tstat", "/ai2027", "/note10", "/math/kid"].includes(url.pathname)) return json(req, { error: "없는 주소예요" }, 404);
+    if (req.method !== "POST" || !["/kakao", "/merge", "/maum", "/maum/stats", "/maum/tstat", "/dakku/stats", "/ai2027", "/note10", "/math/kid"].includes(url.pathname)) return json(req, { error: "없는 주소예요" }, 404);
     // 📝 2027ai 연수 AI 총평: 닉네임만 쓰는 연수라 로그인 표 없이, ai2027.js 가 IP 마다 하루 횟수로 막아요
     if (url.pathname === "/ai2027") return ai2027(req, env, json);
     // 📒 우리반 생기부노트: 선생님 PC 마다 키를 넣지 않게 이 서버 키로 Claude (note10.js 가 로그인 표 · 관리자 확인)
@@ -70,6 +70,31 @@ export default {
     if (url.pathname === "/maum/tstat") return tstat(req, env, json);
     /* 📊 POST /maum/stats { idToken } — 마음한편 관리자 숫자 (moontr.site/maum/#admin). 관리자 구글 계정만.
        AI 마음 티쳐 날마다 횟수 · 쓴 사람 수 · 위험한 말 횟수 + 다른 기기와 맞춘 계정 수(Firestore maum_users 아래 칸 수). 기록 내용은 읽지 않아요 */
+    /* 📒 POST /dakku/stats { idToken } — DAKKU 계정 수만 (2026-12-22, 관리자 허브 스토어 앱 표). 관리자 구글 계정만.
+       dakku_users 의 칸 수 · 마지막으로 맞춘 때(t, 밀리초)만 세요. 다이어리 내용(m · 쪽 · 사진)은 읽지 않아요 */
+    if (url.pathname === "/dakku/stats") {
+      const body = await req.json().catch(() => ({}));
+      const a = await lookup(body.idToken);
+      if (a.err) return json(req, { error: a.err }, 401);
+      const em = String(a.u.email || "").toLowerCase();
+      if (!(em === "anstjsdud@sen.go.kr" || (em === "bellachord@gmail.com" && a.u.emailVerified))) return json(req, { error: "관리자만 볼 수 있어요" }, 403);
+      try {
+        const sa = JSON.parse(env.FB_SA || ""), tok = await adminToken(sa);
+        const count = async (since) => {
+          const q = { from: [{ collectionId: "dakku_users" }] };
+          if (since) q.where = { fieldFilter: { field: { fieldPath: "t" }, op: "GREATER_THAN_OR_EQUAL", value: { doubleValue: since } } };
+          const r = await fetch(`https://firestore.googleapis.com/v1/projects/${sa.project_id}/databases/(default)/documents:runAggregationQuery`, { method: "POST",
+            headers: { Authorization: "Bearer " + tok, "Content-Type": "application/json" },
+            body: JSON.stringify({ structuredAggregationQuery: { structuredQuery: q, aggregations: [{ alias: "n", count: {} }] } }) });
+          const j = await r.json(); if (!r.ok) throw new Error(((j[0] || j).error || {}).message || r.status);
+          return Number(j[0]?.result?.aggregateFields?.n?.integerValue || 0);
+        };
+        // 오늘 = 우리나라 시각 0시부터
+        const k = new Date(Date.now() + 9 * 36e5); k.setUTCHours(0, 0, 0, 0); const t0 = k.getTime() - 9 * 36e5;
+        const [all, d1, w7] = await Promise.all([count(0), count(t0), count(Date.now() - 7 * 864e5)]);
+        return json(req, { all, d1, w7 });
+      } catch (e) { return json(req, { error: String(e.message).slice(0, 80) }, 500); }
+    }
     if (url.pathname === "/maum/stats") {
       const body = await req.json().catch(() => ({}));
       const a = await lookup(body.idToken);
