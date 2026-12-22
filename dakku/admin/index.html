@@ -6,11 +6,10 @@
 <meta name="robots" content="noindex">
 <title>DAKKU 관리자</title>
 <link rel="icon" href="/dakku/icon-180.png">
-<!-- DAKKU(아이폰 · 아이패드 다이어리 앱) 관리자 화면 (2026-12-22, 똑똑한판 관리자 화면을 본떠 만듦)
-     다이어리 내용은 본인 로그인만 읽어요 (관리자도 못 봐요) → 숫자만 보여요
-     · 로그인 계정: 로그인 서버 moontr-auth POST /dakku/stats (계정 수 · 마지막으로 쓴 때만 셈)
-     · 다운로드: 함수 iinoteStats (firebase/iinote-pulse, IOS_APPS 에 6840938826) — 아침 9시 반에 모아요
-     · 별점 · 지금 버전: 애플 공개 주소 itunes.apple.com/lookup -->
+<!-- DAKKU(아이폰 앱) 관리자 화면 (2026-12-22, DAKKU 관리자 화면과 같은 모양)
+     기록 내용은 쓰는 사람만 봐요 → 숫자만 보여요
+     · 앱 안 숫자: 로그인 서버 moontr-auth POST /hub/counts (dakku_users 의 계정 수 · 마지막으로 쓴 때(t)만 셈) · 날마다: POST /hub/days (12/22부터 쌓임)
+     · 다운로드: 함수 iinoteStats · 별점 · 지금 버전: 애플 공개 주소 itunes.apple.com/lookup -->
 <style>
 :root{--ink:#26221E;--sub:#7A736B;--line:#E9E3DA;--bg:#F7F4EE;--card:#fff;--blue:#2F7BD9;--green:#2E9E5B;--red:#D2402F}
 *{box-sizing:border-box}
@@ -60,6 +59,7 @@ th{color:var(--sub);font-weight:500;font-size:13px}
   <div id="body" hidden>
     <section class="card"><h2>앱스토어 상태 <small>우리나라 앱스토어</small></h2><div id="store"><p class="msg">불러오는 중...</p></div></section>
     <section class="card"><h2>로그인 계정 <small>로그인해서 쓰는 사람</small></h2><div id="accts"><p class="msg">불러오는 중...</p></div></section>
+    <section class="card" id="hdBox" hidden><h2>날마다 <small>오늘 쓴 계정 · 12/22부터 셈</small></h2><table><thead><tr><th>날짜</th><th>수</th></tr></thead><tbody id="hdays"></tbody></table></section>
     <section class="card"><h2>다운로드 <small id="when"></small></h2><div id="nums"><p class="msg">불러오는 중...</p></div></section>
     <section class="card" id="chartBox" hidden><h2>30일 다운로드 <small>하루에 새로 받은 수</small></h2><div id="chart"></div></section>
     <section class="card" id="dayBox" hidden><h2>날짜별 <small>최근 14일</small></h2><table><thead><tr><th>날짜</th><th>새로 받기</th><th>다시 받기</th><th>업데이트</th></tr></thead><tbody id="days"></tbody></table></section>
@@ -103,13 +103,19 @@ function lookup(){
   s.onerror = () => { $('#store').innerHTML = '<p class="msg">앱스토어 정보를 읽지 못했어요.</p>'; };
   document.head.appendChild(s);
 }
-/* 로그인 계정: 로그인 서버가 계정 수만 세어 줘요 */
+/* 앱 안 숫자: 로그인 서버가 개수만 세어 줘요 (내용은 안 읽어요) */
+const KEY = 'dakku';
+const authPost = async path => { const r = await fetch(AUTH_SV + path, { method:'POST', headers:{ 'Content-Type':'application/json' }, body: JSON.stringify({ idToken: await auth.currentUser.getIdToken() }) });
+  const j = await r.json().catch(() => ({})); if (!r.ok || j.error) throw new Error(j.error || ('서버 ' + r.status)); return j; };
 async function accts(){
   try {
-    const r = await fetch(AUTH_SV + '/dakku/stats', { method:'POST', headers:{ 'Content-Type':'application/json' }, body: JSON.stringify({ idToken: await auth.currentUser.getIdToken() }) });
-    const j = await r.json().catch(() => ({})); if (!r.ok || j.error) throw new Error(j.error || ('서버 ' + r.status));
-    $('#accts').innerHTML = `<div class="kv">${cell('로그인 계정', n(j.all), '지금까지')}${cell('오늘 쓴 계정', n(j.d1), '오늘 0시부터')}${cell('7일 쓴 계정', n(j.w7), '최근 7일')}</div>`;
-  } catch (e){ $('#accts').innerHTML = `<p class="msg">계정 숫자를 읽지 못했어요 (${esc(e.message)})</p>`; }
+    const o = (await authPost('/hub/counts'))[KEY]; if (!o || o.error) throw new Error(o?.error || '숫자가 없어요');
+    $('#accts').innerHTML = `<div class="kv">${cell('로그인 계정', n(o.all), '지금까지')}${cell('오늘 쓴 계정', n(o.d1), '오늘 0시부터')}${cell('7일 쓴 계정', n(o.w7), '최근 7일')}</div>`;
+  } catch (e){ $('#accts').innerHTML = `<p class="msg">숫자를 읽지 못했어요 (${esc(e.message)})</p>`; }
+  try {
+    const D = (await authPost('/hub/days')).days || {}, ks = Object.keys(D).filter(k => KEY in D[k]).sort().reverse().slice(0, 30);
+    $('#hdBox').hidden = !ks.length; $('#hdays').innerHTML = ks.map(k => `<tr><td>${md(k)}</td><td>${n(D[k][KEY])}</td></tr>`).join('');
+  } catch (e){ $('#hdBox').hidden = true; }
 }
 /* 다운로드: 통계 함수 */
 async function load(refresh){
