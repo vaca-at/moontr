@@ -1252,6 +1252,16 @@ service cloud.firestore {
       allow delete: if tripMe() && resource.data.owner == request.auth.uid;
     }
 
+    // 🐱 고양이의 하루 (아이폰 앱): catUsers/{로그인 번호} = { coins: 츄르 수, owned: 산 소품 개수, updatedAt: 고친 때(밀리초) }
+    //    (2026-12-22 규칙 더함: 앱은 12-14부터 쓰는데 규칙이 없어 저장이 막혀 있었어요) 본인만 읽고 쓰고 지워요. 관리자는 읽기만
+    match /catUsers/{uid} {
+      allow read: if (request.auth != null && request.auth.uid == uid) || isTeacher();
+      allow delete: if request.auth != null && request.auth.uid == uid;
+      allow create, update: if request.auth != null && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['coins', 'owned', 'updatedAt'])
+        && request.resource.data.coins is int && request.resource.data.owned is int && request.resource.data.updatedAt is int;
+    }
+
     // 📒 DAKKU 다이어리 꾸미기 (아이폰 · 아이패드 앱, 2026-12-20): 로그인하면 다이어리를 계정에 두어 기기끼리 이어 써요
     //    dakku_users/{로그인 번호} = { m: 쪽 순서 · 처음 정한 순서 · 즐겨찾기 글씨체 · 종이 설정(JSON 글), t: 고친 때 }
     //    dakku_users/{로그인 번호}/pages/{쪽 번호} = { j: 쪽 하나(JSON 글), d: 펜 그림(바이트), t: 고친 때 }
