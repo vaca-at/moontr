@@ -10,16 +10,16 @@ const LOOK_KEY = 'dakku-web-dash-look', REST_KEY = 'dakku-web-rest';
 // ── 모양 (RestLook.all 과 같은 순서 · 같은 값)
 export const LOOKS = [
   { name: '테이프 다꾸', back: '#F2EDE3', frame: 'paper', rows: ['clock', 'pair', 'events', 'tiles'], head: 'plain', card: '#fff', round: 14, shadow: 0.05, chip: '#F6EFDF',
-    tapes: { 0: ['st_tape_heart_coral', -3, false], 1: ['st_tape_gingham_yellow', -2, true], 2: ['st_tape_grid_pink', 2, true], 3: ['shop_washi_148', -2, true] },
-    pets: { 1: 'shop_animal_185', 2: 'shop_animal_153', 3: 'shop_animal_161' },
-    buddy: ['shop_animal_57', 'shop_animal_169', 'shop_daily_16', 'shop_animal_121', 'shop_animal_17', 'shop_animal_25'], sample: ['shop_animal_57', 'shop_daily_176', 'shop_daily_136'] },
+    tapes: { 0: ['st_tape_heart_coral', -3, false], 1: ['st_tape_gingham_yellow', -2, true], 2: ['st_tape_grid_pink', 2, true], 3: ['st_tape_gingham_mint', -2, true] },
+    pets: { 1: 'shop_daily_3', 2: 'shop_daily_7', 3: 'shop_daily_2' },
+    buddy: ['shop_daily_8', 'shop_daily_2', 'shop_daily_16', 'shop_daily_10', 'shop_daily_19', 'shop_daily_65'], sample: ['shop_daily_16', 'shop_daily_3', 'shop_daily_10'] },
   { name: '말랑이', base: 1, frame: 'soft', rows: ['big', 'tiles', 'pairR', 'events'], head: 'pill', back: '#FFFEFA', line: 'rgba(74,59,54,.8)', lw: 2.2, round: 26, shadow: 0, chipLine: true,
-    tapes: { 2: ['st_tape_stripe_yellow', -2, true] }, pets: { 1: 'shop_mochi_41', 3: 'shop_mochi_1' },
+    tapes: { 2: ['st_tape_stripe_yellow', -2, true] }, pets: { 1: 'dash_mochi_glasses', 2: 'dash_mochi_camellia', 3: 'shop_mochi_1' },
     buddy: ['shop_mochi_161', 'shop_mochi_1', 'shop_mochi_21', 'shop_mochi_41', 'shop_mochi_61', 'shop_mochi_181'], sample: ['shop_mochi_161', 'shop_mochi_31', 'shop_mochi_41'] },
-  { name: '크리스마스', frame: 'stitch', rows: ['clock', 'events', 'pair', 'tiles'], head: 'ribbon', back: '#2F5A49', pattern: 11, patternColor: 'rgba(255,255,255,.10)', shadow: 0.18, chip: '#FBE3DF',
+  { name: '크리스마스', frame: 'stitch', rows: ['clock', 'events', 'pair', 'tiles'], head: 'ribbon', back: '#6B1D2A', pattern: 11, patternColor: 'rgba(243,210,122,.30)', shadow: 0.22, chip: '#FBE3DF',
     tapes: { 0: ['st_tape_gingham_red', -4, false], 1: ['st_tape_stripe_red', -2, true], 2: ['st_tape_gingham_mint', 2, true], 3: ['st_tape_dots_red', -2, true] },
-    pets: { 1: 'shop_xmas_10', 2: 'shop_xmas_3', 3: 'shop_xmas_7' },
-    buddy: ['shop_xmas_39', 'shop_xmas_27', 'shop_xmas_30', 'shop_xmas_32', 'shop_xmas_34', 'shop_xmas_18'], sample: ['shop_xmas_27', 'shop_xmas_3', 'shop_xmas_7'] },
+    pets: { 1: 'shop_xmas_14', 2: 'shop_xmas_3', 3: 'shop_xmas_7' },   // 2026-12-23 문쌤: 동물 없이 (와인빛 바탕 + 금빛 별, 앱은 반짝임)
+    buddy: ['shop_xmas_23', 'shop_xmas_9', 'shop_xmas_11', 'shop_xmas_1', 'shop_xmas_59', 'shop_xmas_18'], sample: ['shop_xmas_9', 'shop_xmas_3', 'shop_xmas_7'] },
   { name: '겨울', frame: 'frost', rows: ['big', 'pair', 'tiles', 'events'], head: 'marker', back: '#DCEAF3', pattern: 12, patternColor: 'rgba(255,255,255,.85)', tile: 52, card: 'rgba(255,255,255,.72)', line: '#fff', lw: 2.4, round: 22, shadow: 0, chip: '#DDECF4',
     tapes: { 0: ['st_tape_star_sky', -4, false], 2: ['st_tape_dots_sky', 2, true], 3: ['st_tape_stripe_sky', -2, true] },
     pets: { 1: 'shop_xmas_1', 2: 'shop_xmas_5', 3: 'shop_xmas_6' },
@@ -37,18 +37,38 @@ export const LOOKS = [
 ].map(l => Object.assign({ base: 0, card: '#fff', lw: 1.4, round: 14, shadow: 0.05, chip: '#F6EFDF', chipLine: false, tapes: {}, pets: {}, tile: 46, patternColor: 'rgba(255,255,255,.12)' }, l));
 const lookAt = n => LOOKS[n] || LOOKS[0];
 
-let S, H, el, picked = +(localStorage.getItem(LOOK_KEY) || 0), boxOpen = false, pickOpen = false, tick, lastMin = '';
+// ── 바탕화면 (?desk): 대시보드만 창 가득. 모양은 ?desk&look=N (0~6) → 없으면 이 기기에 고른 것
+const QS = new URLSearchParams(location.search), DESK = QS.has('desk'), DESK_LOOK = 'dakku-web-desk-look';
+const clampLook = n => Math.max(0, Math.min(LOOKS.length - 1, Math.round(+n) || 0));
+let S, H, el, boxOpen = false, pickOpen = false, wallOpen = false, tick, lastMin = '';
+let picked = DESK ? clampLook(QS.get('look') ?? localStorage.getItem(DESK_LOOK) ?? localStorage.getItem(LOOK_KEY) ?? 0) : +(localStorage.getItem(LOOK_KEY) || 0);
+let insets = null;          // 바탕화면 둘레 여백 (네이티브 창이 메뉴 막대 · Dock 만큼 알려 줄 수 있어요)
+let ctlT;                   // 바탕화면 모양 단추 (마우스를 움직이면 잠깐 보여요)
+/** 모양 바꾸기 (바탕화면이면 바탕화면 모양으로 따로 기억) */
+export function setLook(n) { picked = clampLook(n); localStorage.setItem(DESK ? DESK_LOOK : LOOK_KEY, picked); if (el && !el.classList.contains('hide')) draw(); return picked; }
+export const lookNow = () => picked;
+export function setInsets(o) { insets = o ? { top: +o.top || 0, right: +o.right || 0, bottom: +o.bottom || 0, left: +o.left || 0 } : null; redraw(); }
+/** 자료가 바뀌었을 때 (열려 있을 때만) */
+export function redraw() { if (el && !el.classList.contains('hide')) draw(); }
+function deskInsets(W, Hh) {
+  if (insets) return insets;
+  const m = Math.round(Math.max(18, Math.min(W, Hh) * 0.028)), k = deskK(W, Hh);
+  return { top: m + 22, right: m, bottom: Math.round(Math.max(m + 6, 30 * k + 10)), left: m };      // 위는 맥 메뉴 막대만큼 더, 아래는 모양 단추 · 로그인 줄이 들어갈 만큼
+}
+/** 바탕화면 작은 단추 크기 (화면이 클수록 조금 크게) */
+function deskK(W, Hh) { return Math.min(1.6, Math.max(1, Math.min(W, Hh) / 820)); }
 const T = { mins: +(localStorage.getItem('dakku-web-restMins') || 10), end: null, left: null, rang: false, from: null, kept: 0 };
 const MINS = [5, 10, 15, 20, 30, 40, 50];
 
 export function open(state, hooks) {
   S = state; H = hooks; el = document.getElementById('dash');
   el.classList.remove('hide'); document.body.style.overflow = 'hidden'; document.body.classList.add('dashing'); const rf = document.getElementById('moontr-refresh'); if (rf) rf.style.visibility = 'hidden';
-  boxOpen = false; pickOpen = false;
+  boxOpen = false; pickOpen = false; wallOpen = false;
   draw();
   clearInterval(tick); tick = setInterval(() => { const m = new Date().getMinutes() + ':' + innerWidth + 'x' + innerHeight; if (m !== lastMin) draw(); else live(); }, 500);
 }
 function close(go) {
+  if (DESK) return;          // 바탕화면은 닫지 않아요
   el.classList.add('hide'); el.innerHTML = ''; document.body.style.overflow = ''; document.body.classList.remove('dashing'); const rf = document.getElementById('moontr-refresh'); if (rf) rf.style.visibility = ''; clearInterval(tick);
   if (go) H.go?.(go);
 }
@@ -58,24 +78,34 @@ addEventListener('resize', () => { if (el && !el.classList.contains('hide')) dra
 function draw() {
   const now = new Date(), L = lookAt(picked), W = innerWidth, Hh = innerHeight;
   lastMin = now.getMinutes() + ':' + W + 'x' + Hh;
-  const land = W > Hh, phone = Math.min(W, Hh) < 600;
+  const land = W > Hh, phone = Math.min(W, Hh) < 600, I = DESK ? deskInsets(W, Hh) : null;
+  el.style.padding = I ? `${I.top}px ${I.right}px ${I.bottom}px ${I.left}px` : '';
   let body, u;
   if (land) {
-    const pad = phone ? 22 : 28, w = W - pad * 2, h = Hh - (phone ? 34 : 56); u = phone ? Math.min(w / 740, h / 360) : Math.min(w / 800, h / 600); const gap = 12 * u;
+    const pad = phone ? 22 : 28, w = I ? W - I.left - I.right : W - pad * 2, h = I ? Hh - I.top - I.bottom : Hh - (phone ? 34 : 56); u = phone ? Math.min(w / 740, h / 360) : Math.min(w / 800, h / 600); const gap = 12 * u;
     body = `<div class="dz" style="width:${w}px;height:${h}px;display:flex;gap:${gap}px">
       <div style="width:${(w - gap) * 0.4}px;display:flex;flex-direction:column;gap:${gap}px">${clock(now, u, !phone, L)}<div style="flex:1;min-height:0;display:flex">${events(now, u, 1, L)}</div>${phone ? '' : `<div style="height:${h * 0.30}px;display:flex">${todos(now, u, L)}</div>`}</div>
       <div style="flex:1;display:flex;flex-direction:column;gap:${gap}px;min-width:0">
         ${phone ? `<div style="flex:1;display:flex;gap:${gap}px;min-height:0"><div style="width:${(w - gap) * 0.3}px;display:flex">${month(now, u, L)}</div>${todos(now, u, L)}</div>` : `<div style="flex:1;display:flex;min-height:0">${month(now, u, L)}</div>`}
         <div style="height:${(phone ? 0.44 : 0.32) * h}px">${tiles(now, u, L, false)}</div></div></div>`;
   } else {
-    const pad = !phone, w = W - (pad ? 64 : 32), h = Hh - (pad ? 72 : 68); u = pad ? Math.min(w / 600, h / 820) : Math.min(w / 360, h / 720); const gap = (pad ? 13 : 12) * u;
+    const pad = !phone, w = I ? W - I.left - I.right : W - (pad ? 64 : 32), h = I ? Hh - I.top - I.bottom : Hh - (pad ? 72 : 68); u = pad ? Math.min(w / 600, h / 820) : Math.min(w / 360, h / 720); const gap = (pad ? 13 : 12) * u;
     body = `<div class="dz" style="width:${w}px;height:${h}px;display:flex;flex-direction:column;gap:${gap}px">${L.rows.map(r => row(r, now, u, w, h, gap, pad, L)).join('')}</div>`;
   }
   const back = `background:${L.back};` + (L.pattern ? `background-image:${patternUrl(L.pattern, L.patternColor)};background-size:${patternSize(L.pattern, W, L.pattern >= 10 ? L.tile : null)}` : '');
   el.innerHTML = `<style>${CSS}</style><div class="dback" style="${back}" data-close="1"></div>${body}
-    <button class="dbtn dx" data-a="close" aria-label="다이어리로">${'\u2715'}</button><button class="dbtn dl" data-a="looks">모양</button>
-    ${boxOpen ? restBox(u, L) : ''}${pickOpen ? picker() : ''}`;
+    ${DESK ? deskBits(I, u) : `<button class="dbtn dx" data-a="close" aria-label="다이어리로">${'\u2715'}</button><button class="dbtn dl" data-a="looks">모양</button>`}
+    ${boxOpen ? restBox(u, L) : ''}${pickOpen ? picker() : ''}${wallOpen ? wallBox() : ''}`;
   live();
+}
+const dark = hex => { const v = parseInt(String(hex).slice(1, 7), 16); return ((v >> 16) * 299 + ((v >> 8) & 255) * 587 + (v & 255) * 114) / 1000 < 110; };
+/** 바탕화면에만: 오른쪽 위 모양 단추(마우스를 움직이면 잠깐) · 로그인 안 했으면 아래 조용한 한 줄 */
+function deskBits(I, u) {
+  const k = deskK(innerWidth, innerHeight), name = LOOKS[picked].name;
+  const ctl = `<div class="dskc ${ctlT ? 'on' : ''}" style="bottom:${Math.max(3, (I.bottom - 30 * k) / 2)}px;left:${I.left}px;font-size:${13 * k}px"><button data-a="lookprev" aria-label="앞 모양" style="width:${28 * k}px;height:${26 * k}px">\u2039</button><button data-a="looks" style="height:${26 * k}px;padding:0 ${10 * k}px">${esc(name)}</button><button data-a="looknext" aria-label="다음 모양" style="width:${28 * k}px;height:${26 * k}px">\u203A</button><button data-a="full" style="height:${26 * k}px;padding:0 ${10 * k}px">${document.fullscreenElement ? '전체 화면 끝' : '전체 화면'}</button></div>`;
+  const out = S.authKnown && !S.user && !S.demo
+    ? `<button class="dsko" data-a="login" style="bottom:${Math.max(3, (I.bottom - 20 * k) / 2)}px;font-size:${12.5 * k}px;color:${dark(LOOKS[picked].back) ? '#fff' : INK}">로그인하면 내 일정이 보여요</button>` : '';
+  return ctl + out;
 }
 function row(r, now, u, w, h, gap, pad, L) {
   if (r === 'clock') return clock(now, pad ? u * 1.35 : u, false, L);
@@ -129,7 +159,7 @@ function snowPath() {
 function paper(b, L, u, inner, extra = '') {
   const t = L.tapes[b], pet = L.pets[b];
   const tape = t ? `<img class="tp" src="${M.img(t[0])}" alt="" style="width:${74 * u}px;${t[2] ? `left:50%;top:0;transform:translate(-50%,-50%) rotate(${t[1]}deg)` : `left:${20 * u}px;top:${6 * u}px;transform:translate(-50%,-50%) rotate(${t[1] - 14}deg)`}">` : '';
-  const pw = (b === 2 ? 34 : 50) * u;
+  const pw = (b === 2 ? 46 : 50) * u;
   const petEl = pet ? `<img class="pet bob" src="${M.img(pet)}" alt="" style="width:${pw}px;height:${pw}px;right:${-5 * u}px;bottom:${-5 * u}px">` : '';
   return `<div class="card" data-close="1" style="${extra}"><div class="bg" data-close="1" style="${boxCss(L, L.round, u)}"></div>${boxDeco(L, L.round, u)}<div class="in" data-close="1">${inner}</div>${petEl}${tape}</div>`;
 }
@@ -211,8 +241,31 @@ function todos(now, u, L) {
     : `<svg viewBox="0 0 20 20" style="width:${16 * u}px;height:${16 * u}px;flex:none"><rect x="2" y="2" width="16" height="16" rx="2.5" fill="none" stroke="${SUB}" stroke-width="1.6"/></svg>`;
   const rows = show.map(t => `<button class="td" data-todo="${esc(t.id)}" data-day="${k}" style="height:${28 * u}px;gap:${7 * u}px;${fB(16 * u)}">${box(t.done)}<span class="ell" style="${t.done ? `color:${SUB};text-decoration:line-through` : ''}">${esc(t.text)}</span></button>`).join('');
   const empty = !l.length && !note ? `<div style="${fB(15 * u)};color:${SUB}">오늘은 비어 있어요</div>` : '';
-  const nt = note ? `<div class="tn" style="${fB(16 * u)};line-height:1.45;margin-top:${l.length ? 4 * u : 0}px">${esc(note)}</div>` : '';
-  return paper(3, L, u, `<div class="pad" style="padding:${14 * u}px ${12 * u}px ${12 * u}px;display:flex;flex-direction:column;gap:${6 * u}px;height:100%"><div style="display:flex;align-items:center">${head(!l.length && note ? '오늘' : '오늘 할 일', L, u)}<span style="flex:1"></span>${l.length ? `<span style="${fB(13 * u)};color:${SUB}">${l.filter(t => t.done).length} / ${l.length}</span>` : ''}</div><div class="tdl" data-r="${28 * u}" data-lh="${16 * u * 1.45}" style="flex:1;min-height:0;overflow:hidden">${rows}${empty}${nt}</div></div>`, 'flex:1');
+  // 그날 메모(체크 칸 없는 글): 할 일이 있으면 작은 '메모' 줄로 나눠서, 할 일처럼 보이지 않게
+  const nt = note ? `<div class="tm2" style="margin-top:${l.length ? 5 * u : 0}px;${l.length ? memoLine(L, u) + `;padding-top:${5 * u}px` : ''}"><div class="tn" style="${fB(15 * u)};line-height:1.45;color:${L.frame === 'pop' ? INK : '#6B5B52'}">${l.length ? memoTag(L, u) : ''}<span class="tnt" data-note="${esc(note)}">${esc(note)}</span></div></div>` : '';
+  return paper(3, L, u, `<div class="pad" style="padding:${14 * u}px ${12 * u}px ${12 * u}px;display:flex;flex-direction:column;gap:${6 * u}px;height:100%"><div style="display:flex;align-items:center">${head(!l.length && note ? '오늘' : '오늘 할 일', L, u)}<span style="flex:1"></span>${l.length ? `<span style="${fB(13 * u)};color:${SUB}">${l.filter(t => t.done).length} / ${l.length}</span>` : ''}</div><div class="tdl" data-r="${28 * u}" data-lh="${15 * 1.1 * u * 1.45}" style="flex:1;min-height:0;overflow:hidden">${rows}${empty}${nt}</div></div>`, 'flex:1');
+}
+
+/** '메모' 나눔: 할 일 아래 가는 줄(모양마다 칸 틀에 맞춘 선) + 글 앞 작은 '메모' 표 (제목 꾸밈과 같은 결) */
+function memoTag(L, u) {
+  const t = `font-size:${(12 * u * 1.1).toFixed(2)}px;line-height:1.35;display:inline-block;vertical-align:${(1.5 * u).toFixed(2)}px;margin-right:${6 * u}px;padding:0 ${6 * u}px;border-radius:99px`;
+  return {
+    pill: `<span style="${t};color:${INK};background:${L.chip}">메모</span>`,
+    ink: `<span style="${t};color:#fff;background:${L.line || INK}">메모</span>`,
+    marker: `<span style="${t};border-radius:0;padding:0 ${2 * u}px;color:${INK};background:linear-gradient(transparent 50%, ${L.chip} 50%, ${L.chip} 92%, transparent 92%)">메모</span>`,
+    ribbon: `<span style="${t};color:#fff;background:#C8463F">메모</span>`,
+  }[L.head] || `<span style="${t};color:${SUB};background:${L.chip}">메모</span>`;
+}
+function memoLine(L, u) {
+  return {
+    paper: `border-top:${Math.max(1, u)}px dashed rgba(74,59,54,.25)`,
+    soft: `border-top:${1.6 * u}px dotted rgba(74,59,54,.5)`,
+    stitch: `border-top:${1.4 * u}px dashed ${HRED}`,
+    frost: `border-top:${1.4 * u}px solid #BFD8E6`,
+    pop: `border-top:${1.6 * u}px solid ${L.line}`,
+    double: `border-top:${2.4 * u}px double ${L.line}`,
+    torn: `border-top:${2 * u}px dotted rgba(140,110,80,.5)`,
+  }[L.frame] || `border-top:${Math.max(1, u)}px solid rgba(74,59,54,.2)`;
 }
 
 // ── 작은 칸 여덟
@@ -239,7 +292,7 @@ function tiles(now, u, L, tight) {
   const t0 = new Date(now.getFullYear(), now.getMonth(), now.getDate()), mon = new Date(t0 - ((t0.getDay() + 6) % 7) * 864e5), tk = M.todayKey(now);
   const days = [...Array(7)].map((_, i) => M.todayKey(new Date(mon.getFullYear(), mon.getMonth(), mon.getDate() + i)));
   const wrote = days.map(k => k <= tk && (!!((S.meta.days || {})[k] || '').trim() || ((S.meta.todos || {})[k] || []).some(t => t.done)));
-  const week = `<div style="display:flex;flex-direction:column;justify-content:center;height:100%;gap:${5 * u}px"><div style="display:flex">${small('이번 주 기록')}<span style="flex:1"></span>${small(wrote.filter(Boolean).length + '일')}</div><div style="display:flex">${days.map((k, i) => `<div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:${2 * u}px"><span style="${fB(10 * u)};color:${k === tk ? INK : SUB}">${'월화수목금토일'[i]}</span><span style="height:${14 * u}px;display:flex;align-items:center">${wrote[i] ? pic(['st_heart_gloss_pink', 'shop_doodle_1'][st], 13) : `<span style="width:${9 * u}px;height:${9 * u}px;border-radius:50%;border:${u}px solid rgba(74,59,54,.18)"></span>`}</span></div>`).join('')}</div></div>`;
+  const week = `<div style="display:flex;flex-direction:column;justify-content:center;height:100%;gap:${5 * u}px"><div style="display:flex">${small('이번 주 기록')}<span style="flex:1"></span>${small(wrote.filter(Boolean).length + '일')}</div><div style="display:flex">${days.map((k, i) => `<div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:${2 * u}px"><span style="${fB(10 * u)};color:${k === tk ? INK : SUB}">${'월화수목금토일'[i]}</span><span style="height:${14 * u}px;display:flex;align-items:center">${wrote[i] ? pic('st_heart_gloss_pink', 13) : `<span style="width:${9 * u}px;height:${9 * u}px;border-radius:50%;border:${u}px solid rgba(74,59,54,.18)"></span>`}</span></div>`).join('')}</div></div>`;
   const pencils = pair(coin((tight ? 24 : 30) * u), big(String(M.balance(S.meta)), tight ? 20 : 22) + small('모은 연필'));
   const folder = `<div class="cc" style="gap:${3 * u}px">${[0, 1].map(r => `<div style="display:flex;gap:${4 * u}px">${[0, 1, 2, 3].map(c => boxPic(r * 4 + c, (tight ? 15 : 18) * u, st)).join('')}</div>`).join('')}${small('바로가기', 11)}</div>`;
   const gap = 8 * u;
@@ -270,7 +323,22 @@ function picker() {
         <div style="width:38px;display:flex;flex-direction:column;gap:6px">${[1, 2].map(k => `<div class="pc" style="flex:1"><div class="bg" style="${bx}"></div><img src="${M.img(l.sample[k])}" alt="" style="width:20px;height:20px"></div>`).join('')}</div>
         ${t ? `<img src="${M.img(t[0])}" alt="" style="position:absolute;left:3px;top:-13px;width:44px;transform:rotate(-12deg)">` : ''}</div><div class="pn">${i === picked ? '<span class="ck"></span>' : '<span class="ck no"></span>'}${esc(l.name)}</div></button>`;
     }).join('')}</div>
-    <label class="auto"><input type="checkbox" data-a="auto" ${auto ? 'checked' : ''}> 3분 동안 손대지 않으면 저절로 열기</label></div></div>`;
+    ${DESK ? '' : `<label class="auto"><input type="checkbox" data-a="auto" ${auto ? 'checked' : ''}> 3분 동안 손대지 않으면 저절로 열기 (화면보호기처럼)</label>
+    <div class="wrow"><button class="wbig" data-a="wall">바탕화면으로 쓰기</button><button class="wbig ghost" data-a="full">이 창을 전체 화면으로</button></div>`}</div></div>`;
+}
+/** 바탕화면으로 쓰기 안내 (교무실 타이쿤과 같은 방법: 주소 하나를 바탕화면 프로그램 · 크롬 시작 화면에) */
+const deskUrl = () => `${location.origin}/dakku/app/?desk&look=${picked}`;
+function wallBox() {
+  return `<div class="rbx" data-a="wallclose"><div class="pick wall"><div style="display:flex;align-items:center"><b style="font-weight:normal;font-size:19px">바탕화면으로 쓰기</b><span style="flex:1"></span><button class="dbtn" style="position:static" data-a="wallclose" aria-label="닫기">\u2715</button></div>
+    <p>컴퓨터 바탕화면이나 두 번째 모니터에 <b>대시보드만 가득</b> 띄워 둘 수 있어요. 일정 · 할 일은 5분마다 저절로 새로 받아요. 주소는 하나예요.</p>
+    <div class="wurl"><code>${esc(deskUrl())}</code><button class="wbig" data-a="wallcopy">주소 복사</button></div>
+    <ol class="wst">
+      <li><b>크롬 시작 화면 (프로그램 없이)</b> 크롬 설정 › 시작 그룹 › 특정 페이지 열기에 주소를 넣어요. 크롬을 켜면 대시보드가 열리고, 아래 왼쪽 [전체 화면]을 누르면 화면 가득 보여요.</li>
+      <li><b>맥 · Plash (무료)</b> App Store에서 Plash를 받아 메뉴 막대 아이콘 › Add Website에 주소를 넣어요. 로그인은 Plash의 Browsing Mode를 켜고 한 번 해요.</li>
+      <li><b>윈도우 · Lively Wallpaper (무료)</b> Microsoft Store에서 받아 [+] 배경 추가 › URL에 주소를 넣어요. 로그인은 그 배경의 ⋯ › 사용자 지정에서 한 번 해요.</li>
+    </ol>
+    <p class="wnote">바탕화면 프로그램 안에서 로그인이 막히면 크롬 시작 화면 방법이 가장 확실해요. 마우스를 움직이면 아래 왼쪽에 모양 바꾸기 · 전체 화면 단추가 잠깐 보여요.</p>
+    <div class="wrow"><button class="wbig" data-a="wallopen">지금 바탕화면으로 열어 보기</button></div></div></div>`;
 }
 
 // ── 움직이는 것 (타이머 · 스톱워치) · 칸 맞추기
@@ -288,7 +356,18 @@ function live() {
 document.addEventListener('click', async e => {
   if (!el || el.classList.contains('hide') || !el.contains(e.target)) return;
   const look = e.target.closest('[data-look]');
-  if (look) { picked = +look.dataset.look; localStorage.setItem(LOOK_KEY, picked); draw(); return; }
+  if (look) { setLook(+look.dataset.look); return; }
+  if (DESK) {
+    const lb = document.getElementById('loginBox');
+    if (lb && !lb.classList.contains('hide') && !e.target.closest('[data-a="login"]')) lb.classList.add('hide');
+    const da = e.target.closest('[data-a]')?.dataset.a;
+    if (da === 'lookprev' || da === 'looknext') { setLook((picked + (da === 'looknext' ? 1 : LOOKS.length - 1)) % LOOKS.length); return; }
+    if (da === 'login') { e.stopPropagation(); lb?.classList.toggle('hide'); return; }
+    if (da === 'full') { toggleFull(); return; }
+    // 다이어리로 가는 것(바로가기 · 디데이)은 새 창으로
+    const g = e.target.closest('[data-go]');
+    if (g || da === 'dday') { window.open(location.pathname, '_blank'); boxOpen = false; draw(); return; }
+  }
   const todo = e.target.closest('[data-todo]');
   if (todo) { const ok = await H.toggleTodo(todo.dataset.day, todo.dataset.todo); if (ok) draw(); return; }
   const go = e.target.closest('[data-go]');
@@ -297,6 +376,11 @@ document.addEventListener('click', async e => {
   if (a === 'auto') { localStorage.setItem(REST_KEY, b.checked ? 'on' : 'off'); return; }
   if (a === 'close') return close();
   if (a === 'looks') { pickOpen = true; draw(); return; }
+  if (a === 'full') { toggleFull(); return; }
+  if (a === 'wall') { pickOpen = false; wallOpen = true; draw(); return; }
+  if (a === 'wallcopy') { try { await navigator.clipboard.writeText(deskUrl()); b.textContent = '복사했어요'; } catch { b.textContent = '주소를 골라 복사해요'; } return; }
+  if (a === 'wallopen') { window.open(deskUrl(), '_blank'); return; }
+  if (a === 'wallclose') { if (e.target === b || e.target.closest('button[data-a="wallclose"]')) { wallOpen = false; draw(); } return; }
   if (a === 'pickclose') { if (e.target === b || e.target.closest('button[data-a="pickclose"]')) { pickOpen = false; draw(); } return; }
   if (a === 'box') { boxOpen = true; draw(); return; }
   if (a === 'boxclose') { if (e.target === b) { boxOpen = false; draw(); } return; }
@@ -308,7 +392,19 @@ document.addEventListener('click', async e => {
   if (a === 'wreset') { T.from = null; T.kept = 0; live(); return; }
   if (e.target.closest('[data-close]') && !e.target.closest('button')) close();
 });
-document.addEventListener('keydown', e => { if (e.key === 'Escape' && el && !el.classList.contains('hide')) { if (pickOpen || boxOpen) { pickOpen = boxOpen = false; draw(); } else close(); } });
+function toggleFull() {
+  if (document.fullscreenElement) document.exitFullscreen?.();
+  else (document.documentElement.requestFullscreen?.() || Promise.resolve()).catch(() => { });
+}
+document.addEventListener('fullscreenchange', () => { if (el && !el.classList.contains('hide')) draw(); });
+// 바탕화면: 두 번 누르면 전체 화면
+if (DESK) document.addEventListener('dblclick', e => { if (el && el.contains(e.target) && !e.target.closest('button')) toggleFull(); });
+// 바탕화면: 마우스를 움직이면 모양 단추를 잠깐 보여요
+if (DESK) addEventListener('mousemove', () => {
+  const c = el && el.querySelector('.dskc'); if (!c) return;
+  c.classList.add('on'); clearTimeout(ctlT); ctlT = setTimeout(() => { ctlT = null; c.classList.remove('on'); }, 2600);
+}, { passive: true });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && el && !el.classList.contains('hide')) { if (pickOpen || boxOpen || wallOpen) { pickOpen = boxOpen = wallOpen = false; draw(); } else close(); } });
 
 const CSS = `
 #dash{position:fixed;inset:0;z-index:80;display:flex;align-items:center;justify-content:center;color:${INK};font-family:'OngleipUnz',sans-serif;user-select:none;-webkit-user-select:none}
@@ -361,7 +457,23 @@ const CSS = `
 #dash .pn{display:flex;align-items:center;justify-content:center;gap:5px;font-size:15px}
 #dash .ck{width:14px;height:14px;border-radius:50%;background:${INK};box-shadow:inset 0 0 0 3px #F2EDE3, 0 0 0 1.5px ${INK}}
 #dash .ck.no{background:none;box-shadow:0 0 0 1.5px ${SUB}}
+#dash .dskc{position:absolute;z-index:6;display:flex;gap:2px;padding:2px;border-radius:99px;background:rgba(255,255,255,.72);box-shadow:0 1px 6px rgba(0,0,0,.08);opacity:0;transition:opacity .35s}
+#dash .dskc.on,#dash .dskc:hover,#dash .dskc:focus-within{opacity:1}
+#dash .dskc button{border:0;background:none;border-radius:99px;color:${INK};font:inherit;font-family:inherit;display:flex;align-items:center;justify-content:center;padding:0;white-space:nowrap;cursor:pointer}
+#dash .dskc button:hover{background:rgba(74,59,54,.08)}
+#dash .dsko{position:absolute;left:50%;transform:translateX(-50%);z-index:6;border:0;background:none;padding:2px 8px;color:inherit;font-family:inherit;opacity:.55;cursor:pointer;white-space:nowrap}
+#dash .dsko:hover{opacity:.9;text-decoration:underline}
 #dash .auto{display:flex;align-items:center;gap:8px;font-size:15px;padding-top:4px}
+#dash .wrow{display:flex;gap:8px;flex-wrap:wrap}
+#dash .wbig{border:0;border-radius:99px;background:${INK};color:#fff;font-family:inherit;font-size:15px;padding:9px 16px;cursor:pointer}
+#dash .wbig.ghost{background:rgba(74,59,54,.08);color:${INK}}
+#dash .wall p{margin:0;font-size:15px;line-height:1.55}
+#dash .wall b{font-weight:normal;color:${INK}}
+#dash .wurl{display:flex;gap:8px;align-items:center;background:#fff;border-radius:12px;padding:8px 8px 8px 12px}
+#dash .wurl code{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;user-select:all;-webkit-user-select:all}
+#dash .wst{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:9px;font-size:14.5px;line-height:1.55}
+#dash .wst b{display:block;font-size:15.5px}
+#dash .wnote{color:${SUB};font-size:13.5px!important}
 `;
 
 // 앱과 같이: 칸 높이 ÷ 한 줄(28u) 만큼만 할 일을 보이고, 남은 줄에 그날 메모(체크 칸 없는 글)를 잘라 보여요
@@ -370,10 +482,14 @@ function fitTodos() {
     const H = l.clientHeight, rh = +l.dataset.r, lh = +l.dataset.lh, rows = Math.max(1, Math.floor(H / rh));
     const tds = [...l.querySelectorAll('.td')];
     tds.forEach((t, i) => { t.style.display = i < rows ? '' : 'none'; });
-    const shown = Math.min(rows, tds.length), left = rows - shown, nt = l.querySelector('.tn');
+    const shown = Math.min(rows, tds.length), wrap = l.querySelector('.tm2'), nt = l.querySelector('.tn');
     if (!nt) continue;
-    const room = H - shown * rh - (shown ? 4 : 0), lines = Math.min(left, Math.floor(room / lh));
-    if (lines <= 0) { nt.style.display = 'none'; continue; }
+    wrap.style.display = '';
+    const cs = getComputedStyle(wrap), hh = parseFloat(cs.marginTop) + parseFloat(cs.paddingTop) + parseFloat(cs.borderTopWidth);
+    const room = H - shown * rh - hh, lines = Math.floor(room / lh + 0.05);
+    if (lines <= 0) { wrap.style.display = 'none'; continue; }
     nt.style.display = '-webkit-box'; nt.style.webkitBoxOrient = 'vertical'; nt.style.webkitLineClamp = String(lines); nt.style.whiteSpace = 'pre-line';
+    const tt = nt.querySelector('.tnt'), raw = tt.dataset.note, n = raw.split('\n').filter(x => x.trim());      // 줄이 모자라면 ' · ' 로 이어서
+    tt.textContent = n.length > lines ? n.join(' · ') : raw;
   }
 }

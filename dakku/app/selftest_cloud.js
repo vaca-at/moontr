@@ -2,7 +2,7 @@
 // 앱이 쓴 펜 그림 d · 지갑 · 모르는 칸이 남는지, 그새 앱이 고친 것과 겹쳐도 합쳐지는지 봐요. (진짜 서버에는 아무것도 보내지 않아요)
 import * as M from './model.js';
 import * as Sync from './sync.js';
-import { S, changed, flushNow, orderEdit, metaEdit, metaIdle, useCloud, useLocal, renderAll } from './app.js';
+import { S, changed, flushNow, orderEdit, metaEdit, metaIdle, useCloud, useLocal, renderAll, repull, openDrawer, inkSrc, mineSrc } from './app.js';
 
 const BASE = 'https://firestore.googleapis.com/v1/projects/moon-d528d/databases/(default)/documents/';
 const db = new Map(); let tick = 0;
@@ -104,8 +104,46 @@ export async function run(out) {
     ok(`쪽 쓰기 ${pp.length}번 모두 j · t 만 (updateMask)`, pp.length > 0 && pp.every(c => /updateMask\.fieldPaths=j&updateMask\.fieldPaths=t(&|$)/.test(c) && (c.match(/updateMask/g) || []).length === 2));
     ok(`설정 쓰기 ${mp.length}번 모두 m · t 만 + 그새 안 바뀌었을 때만`, mp.length > 0 && mp.every(c => (c.match(/updateMask/g) || []).length === 2 && c.includes('fieldPaths=m') && c.includes('currentDocument.updateTime')));
     await metaIdle();
+    // 9) 앱이 올린 펜 그림 ink-{쪽} · 내 스티커 mine-… (투명 PNG)
+    const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
+    const P4 = 'DDDDDDDD-4444-4444-8444-444444444444', am3 = m(); am3.order.push(P4);
+    put(`dakku_users/U1/pages/${P4}`, { j: { stringValue: JSON.stringify({ id: P4, kind: 'blank', paper: 1, items: [] }) }, d: { bytesValue: 'AAE=' }, t: { doubleValue: 3 } });
+    put('dakku_users/U1', { m: { stringValue: JSON.stringify(am3) }, t: { doubleValue: Date.now() } });
+    put(`dakku_users/U1/photos/ink-${P1}`, { b: { bytesValue: PNG }, t: { doubleValue: 10 } });
+    put('dakku_users/U1/photos/mine-my_abc12345', { b: { bytesValue: PNG }, t: { doubleValue: 11 } });
+    put('dakku_users/U1/photos/mine-my_old00000', { b: { bytesValue: PNG }, t: { doubleValue: 9 } });
+    Sync.__picCacheClear();
+    await useCloud('U1');
+    const inkGets = () => calls.filter(c => c.startsWith(`GET dakku_users/U1/photos/ink-${P1}`)).length;
+    await inkSrc(P1); await new Promise(r => setTimeout(r, 50));
+    const sec = id => document.querySelector(`section[data-id="${id}"]`);
+    ok('펜 그림: 쪽 위에 그림이 얹힘 (안내 글 없음)', /^blob:/.test(sec(P1)?.querySelector('.inkl img.ink')?.src || '') && !sec(P1).querySelector('.inknote'));
+    await inkSrc(P4); await new Promise(r => setTimeout(r, 50));
+    ok('펜 그림: 그림을 아직 안 올린 쪽은 작은 안내만', !!sec(P4)?.querySelector('.inknote') && !sec(P4).querySelector('img.ink'));
+    ok('펜 그림: 펜 없는 쪽엔 아무것도 없음', S.pages.filter(p => p.id !== P1 && p.id !== P4).every(p => !sec(p.id)?.querySelector('.inkl')));
+    const g0 = inkGets();
+    S.pages.find(p => p.id === P1).items.push(M.newItem('sticker', { asset: 'st_heart_gloss_red' })); changed(P1); await flushNow();
+    renderAll(); await inkSrc(P1);
+    ok('펜 그림: 웹에서 쪽을 저장해도 다시 받지 않음', g0 === 1 && inkGets() === 1);
+    // 앱이 다시 그림 → 쪽 t · 그림 t 가 바뀜 → 새로 받아요
+    const pj = db.get(`dakku_users/U1/pages/${P1}`); put(`dakku_users/U1/pages/${P1}`, Object.assign({}, pj.fields, { t: { doubleValue: Date.now() + 5 } }));
+    put(`dakku_users/U1/photos/ink-${P1}`, { b: { bytesValue: PNG }, t: { doubleValue: 20 } });
+    await repull(true); await inkSrc(P1);
+    ok('펜 그림: 앱에서 다시 그리면 새로 받음', inkGets() === 2);
+    // 내 스티커: 서랍 맨 앞 칸 · 붙이기 · 저장 · 그리기
+    ok('내 스티커: mine- 둘을 새것부터', S.mine.join() === 'my_abc12345,my_old00000');
+    openDrawer(); await new Promise(r => setTimeout(r, 80));
+    const tab0 = document.querySelector('#tabs button')?.textContent, btn = document.querySelector('#grid button[data-n="my_abc12345"]');
+    ok('내 스티커: 서랍 첫 칸 · 그림이 보임', tab0 === '내 스티커' && /^blob:/.test(btn?.querySelector('img')?.src || ''));
+    sec(P1).scrollIntoView({ block: "center" }); S.cur = P1; btn.click(); await flushNow();
+    const placed = j(`dakku_users/U1/pages/${P1}`).items.find(i => i.asset === 'my_abc12345');
+    ok('내 스티커: 붙이면 앱과 같은 이름(my_…)의 스티커로 저장 · 앱 모양', placed && placed.kind === 'sticker' && M.checkPage(j(`dakku_users/U1/pages/${P1}`)).length === 0);
+    await mineSrc('my_abc12345'); await new Promise(r => setTimeout(r, 50));
+    ok('내 스티커: 쪽에 그림으로 그려짐', /^blob:/.test(sec(P1)?.querySelector(`.item[data-id="${placed?.id}"] img`)?.src || ''));
+    ok('내 스티커 · 펜 그림: photos 에는 아무것도 쓰지 않음', !calls.some(c => /^(PATCH|DELETE) dakku_users\/U1\/photos\/(ink|mine)-/.test(c)));
+    document.getElementById('drawer').classList.remove('open');
   } catch (e) { console.error(e); out.push('틀림 [가짜 서버] 멈춤: ' + e.message); }
   finally {
-    window.fetch = realFetch; window.__dakkuTest = false; Sync.__testUser(null); S.book = null; useLocal(); renderAll();
+    window.fetch = realFetch; window.__dakkuTest = false; Sync.__testUser(null); Sync.__picCacheClear(); S.book = null; useLocal(); renderAll();
   }
 }

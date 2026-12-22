@@ -141,6 +141,38 @@ export function photoUrl(uid, name) {
   })().catch(() => '');
   return photoCache[name];
 }
+/** photos 에 있는 이름 · 올린 때(t) 모두 (바이트는 받지 않아요) → { 이름: t }. 못 물으면 null
+ *  앱이 올리는 것: ink-{쪽 번호} = 펜 그림 PNG(투명 바탕, 쪽 크기), mine-… = 내가 만든 스티커 PNG */
+export async function listPhotos(uid) {
+  try {
+    const out = {}; let token = '';
+    do {
+      const { code, o } = await req(`dakku_users/${uid}/photos?pageSize=300&mask.fieldPaths=t` + (token ? '&pageToken=' + encodeURIComponent(token) : ''));
+      if (code === 404 || !o) break;
+      for (const d of o.documents || []) out[decodeURIComponent(lastName(d.name))] = t(d.fields);
+      token = o.nextPageToken || '';
+    } while (token);
+    return out;
+  } catch { return null; }
+}
+/** 그림 문서 하나 → blob 주소 ('' = 없음). ver 가 같으면 받아 둔 것을 써요 (ver 가 바뀌면 새로 받아요) */
+const picCache = {};
+export function picUrl(uid, name, ver = '') {
+  const c = picCache[name];
+  if (c && c.ver === ver) return c.p;
+  const p = (async () => {
+    const { code, o } = await req(`dakku_users/${uid}/photos/${encodeURIComponent(name)}`);
+    const b = code === 200 && o?.fields?.b?.bytesValue; if (!b) return '';
+    const bin = atob(b), a = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i);
+    return URL.createObjectURL(new Blob([a], { type: 'image/png' }));
+  })().catch(() => '');
+  if (c) c.p.then(u => { if (u) setTimeout(() => URL.revokeObjectURL(u), 5000); });      // 예전 그림은 조금 뒤 놓아 줘요
+  picCache[name] = { ver, p };
+  return p;
+}
+/** 웹이 쪽을 저장해도 펜 그림은 그대로 → 받아 둔 그림의 ver 만 바꿔요 (다시 받지 않게) */
+export function picRekey(name, from, to) { const c = picCache[name]; if (c && c.ver === from) c.ver = to; }
+export const __picCacheClear = () => { for (const k in picCache) delete picCache[k]; };
 /** 사진 올리기 (850KB 안). 이름은 앱처럼 번호.jpg */
 export async function putPhoto(uid, name, bytes) {
   let s = ''; const a = new Uint8Array(bytes); for (let i = 0; i < a.length; i += 0x8000) s += String.fromCharCode.apply(null, a.subarray(i, i + 0x8000));

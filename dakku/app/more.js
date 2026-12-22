@@ -5,7 +5,7 @@ import { pageBase, coverBase, patternUrl, patternSize, esc } from './render.js';
 import * as Sync from './sync.js';
 import {
   S, toast, changed, renderAll, rerender, addText, openDrawer, metaEdit, orderEdit, rerenderCal, pageById,
-  flushNow, useCloud, openDash, SVG, photoSrc, LOCAL_PHOTO, targetPage, status, metaIdle,
+  flushNow, useCloud, openDash, SVG, photoSrc, LOCAL_PHOTO, targetPage, status, metaIdle, picsReady, hasInk,
 } from './app.js';
 
 const $ = s => document.querySelector(s);
@@ -395,7 +395,7 @@ export function pageMenu(p) {
     else if (a === 'index') { sh.close(); indexSheet(); }
     else if (a === 'png') { sh.close(); exportPng(p); }
     else if (a === 'del') {
-      sh.body.querySelector('[data-ask]').innerHTML = `<div class="grp" style="padding:14px"><div style="font-size:17px;margin-bottom:6px">이 쪽을 지울까요?</div><p class="snote">붙인 스티커 · 글 · 칸에 쓴 글${S.ink.has(p.id) ? ' · 앱에서 그린 펜 그림' : ''}이 함께 지워져요. 다른 기기에서도 지워져요.</p><div style="display:flex;gap:8px;justify-content:flex-end"><button class="sbtn" data-a="keep">그대로 두기</button><button class="sbtn warn" data-a="really">지우기</button></div></div>`;
+      sh.body.querySelector('[data-ask]').innerHTML = `<div class="grp" style="padding:14px"><div style="font-size:17px;margin-bottom:6px">이 쪽을 지울까요?</div><p class="snote">붙인 스티커 · 글 · 칸에 쓴 글${hasInk(p) ? ' · 앱에서 그린 펜 그림' : ''}이 함께 지워져요. 다른 기기에서도 지워져요.</p><div style="display:flex;gap:8px;justify-content:flex-end"><button class="sbtn" data-a="keep">그대로 두기</button><button class="sbtn warn" data-a="really">지우기</button></div></div>`;
     }
     else if (a === 'keep') sh.body.querySelector('[data-ask]').innerHTML = '';
     else if (a === 'really') { sh.close(); await orderEdit(S.pages.filter(x => x.id !== p.id), { removed: [p.id] }); toast('지웠어요'); }
@@ -743,9 +743,10 @@ export async function shelfSheet() {
 }
 
 // ════════ 내보내기: 한 쪽 그림(PNG) · 모든 쪽 인쇄 · PDF
-function printAll() {
+async function printAll() {
   S.sel = null; renderAll();
   toast('인쇄 창에서 "PDF로 저장"을 고르면 PDF 가 돼요');
+  await picsReady();          // 펜 그림 · 사진 · 내 스티커를 받은 뒤에
   setTimeout(() => print(), 400);
 }
 const toData = async url => { const b = await (await fetch(url)).blob(); return await new Promise(r => { const f = new FileReader(); f.onload = () => r(f.result); f.readAsDataURL(b); }); };
@@ -771,6 +772,7 @@ export async function exportPng(p) {
   toast('그림을 만드는 중…');
   try {
     const prevSel = S.sel; if (prevSel) { S.sel = null; rerender(p.id); }
+    await picsReady([p]);       // 펜 그림 · 사진 · 내 스티커가 종이에 들어온 뒤에
     const paper = document.querySelector(`section[data-id="${p.id}"] .paper`);
     const W = 800, H = Math.round(W * paper.offsetHeight / paper.offsetWidth);
     const clone = paper.cloneNode(true);

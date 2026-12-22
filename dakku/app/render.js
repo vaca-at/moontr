@@ -222,7 +222,12 @@ function slotLayer(p, ctx) {
 
 // ── 스티커 · 글 · 사진 하나 (안쪽 모양만, 자리는 app.js)
 export function itemInner(it, photoUrl) {
-  if (it.kind === 'sticker') return `<img src="${M.img(it.asset)}" alt="" draggable="false" style="width:${(26 * it.scale).toFixed(3)}cqw">`;
+  if (it.kind === 'sticker') {
+    const w = (26 * it.scale).toFixed(3);
+    // 내가 만든 스티커(my_…)는 서버 photos/mine-… 그림 (photoUrl 로 받아요). 받기 전 · 못 받으면 빈 자리만
+    if (String(it.asset || '').startsWith('my_')) return photoUrl ? `<img src="${photoUrl}" alt="" draggable="false" style="width:${w}cqw">` : `<div class="nomine" style="width:${w}cqw;height:${w}cqw"></div>`;
+    return `<img src="${M.img(it.asset)}" alt="" draggable="false" style="width:${w}cqw">`;
+  }
   if (it.kind === 'photo') {
     const w = 40 * it.scale, fr = it.frame || 0;
     const pic = photoUrl ? `<img src="${photoUrl}" alt="" draggable="false" style="width:${w.toFixed(3)}cqw;display:block">` : `<div class="nophoto" style="width:${w.toFixed(3)}cqw;height:${w.toFixed(3)}cqw">사진</div>`;

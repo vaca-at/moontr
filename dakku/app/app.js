@@ -13,12 +13,18 @@ export const S = {
   uid: null, user: null,
   meta: null, pages: [],
   ink: new Set(),     // 펜 그림이 있는 쪽
+  pageT: {},          // 쪽 번호 → 서버에서 받은 t (펜 그림을 다시 받을지 정해요)
+  photoT: null,       // photos 이름 → t (ink-… · mine-… 를 알아요). 못 물었으면 null
+  mine: [], mineDoc: {},   // 내가 만든 스티커 (앱 my_… 이름) · 그 이름 → photos 문서 이름
   base: {},           // 쪽 번호 → { raw: 마지막으로 맞춘 j, updateTime }
   dirty: new Set(),
   sel: null, editing: null, cur: null,
   saving: false, lastSync: 0, demo: Q.has('demo'),
   book: null,         // null = 첫 다이어리, 아니면 책장의 다른 다이어리 번호
+  desk: Q.has('desk'), // 바탕화면 (?desk): 대시보드만 창 가득, 5분마다 · 날이 바뀌면 다시 받아요
+  authKnown: false,   // 로그인했는지 알게 됐는지 (모르는 동안엔 '로그인하면…' 줄을 보이지 않아요)
 };
+if (S.desk) document.documentElement.classList.add('desk');
 window.__dakku = S;
 
 // ── 작은 도우미
@@ -56,6 +62,7 @@ export function saveLocal() { if (S.demo) return; localStorage.setItem(LOCAL, JS
 function useLocal() {
   const d = loadLocal();
   S.mode = 'local'; S.meta = d.meta; S.pages = orderPages(d.meta, d.pages); S.ink = new Set(); S.base = {}; S.dirty.clear();
+  S.pageT = {}; S.photoT = null; S.mine = []; S.mineDoc = {};
   if (S.demo) addDemo();
   status('이 브라우저에만 저장돼요');
 }
@@ -68,7 +75,7 @@ function orderPages(meta, pages) {
 /** 화면 찍기용 본보기 일정 · 할 일 (?demo, 저장하지 않아요) */
 function addDemo() {
   const t = M.today(), k = n => M.key(M.addDays(t, n));
-  S.meta.events = [{ id: M.uuid(), date: k(3), title: '가족 여행', dday: false }, { id: M.uuid(), date: k(3), title: '성탄 미사', dday: false }, { id: M.uuid(), date: k(9), title: '한 해 돌아보기', dday: false },
+  S.meta.events = [{ id: M.uuid(), date: k(3), title: '가족 여행', dday: false }, { id: M.uuid(), date: k(3), title: '친구들과 파티', dday: false }, { id: M.uuid(), date: k(9), title: '한 해 돌아보기', dday: false },
     { id: M.uuid(), date: k(10), title: '해돋이 보기', dday: false }, { id: M.uuid(), date: k(24), title: '엄마 생일', dday: false }, { id: M.uuid(), date: k(47), title: '설날 귀성', dday: false }, { id: M.uuid(), date: k(70), title: '개학', dday: true }];
   S.meta.todos = { [k(0)]: [{ id: M.uuid(), text: '수학 숙제 걷기', done: false }, { id: M.uuid(), text: '우유 사기', done: false }, { id: M.uuid(), text: '보고서 보내기', done: true }] };
   S.meta.days = { [k(0)]: '운동 30분\n책 20쪽' };
@@ -84,10 +91,15 @@ async function useCloud(uid) {
     banner('이 계정에는 아직 다이어리가 없어요. 아이폰 · 아이패드 DAKKU 앱에서 같은 계정으로 로그인하면 여기서도 같은 다이어리가 보여요. 지금은 이 브라우저 다이어리를 보여 드려요.');
     return;
   }
-  const [remote, ink] = await Promise.all([Sync.listPages(uid, S.book), Sync.pagesWithInk(uid, S.book)]);
+  if (S.desk) {        // 바탕화면: 대시보드에 쓰는 설정(일정 · 할 일 · 메모)만 받아요
+    S.mode = 'cloud'; S.uid = uid; S.meta = meta.meta; S.metaUpdate = meta.updateTime; S.pages = []; S.lastSync = Date.now();
+    renderAll(); return;
+  }
+  const [remote, ink, photos] = await Promise.all([Sync.listPages(uid, S.book), Sync.pagesWithInk(uid, S.book), Sync.listPhotos(uid)]);
   S.mode = 'cloud'; S.uid = uid; S.meta = meta.meta; S.metaUpdate = meta.updateTime;
-  S.base = {}; S.dirty.clear();
-  for (const [id, r] of Object.entries(remote)) S.base[id] = { raw: r.raw, updateTime: r.updateTime };
+  S.base = {}; S.dirty.clear(); S.pageT = {};
+  for (const [id, r] of Object.entries(remote)) { S.base[id] = { raw: r.raw, updateTime: r.updateTime }; S.pageT[id] = r.t; }
+  readPhotos(photos);
   S.pages = (meta.meta.order || []).filter(id => remote[id]).map(id => remote[id].page);
   S.ink = ink || new Set();
   S.inkUnknown = !ink;
@@ -96,22 +108,69 @@ async function useCloud(uid) {
   renderAll();
 }
 /** 다른 기기에서 고친 것 받기 (창으로 돌아올 때) */
-async function repull() {
-  if (S.mode !== 'cloud' || S.dirty.size || S.saving || S.editing || Date.now() - S.lastSync < 15000) return;
+async function repull(force = false) {
+  if (S.mode !== 'cloud' || S.dirty.size || S.saving || S.editing || (!force && Date.now() - S.lastSync < 15000)) return false;
   S.lastSync = Date.now();
   try {
-    const meta = await Sync.getMeta(S.uid, S.book); if (!meta) return;
-    const remote = await Sync.listPages(S.uid, S.book);
-    if (S.dirty.size || S.editing) return;
-    const changed = meta.updateTime !== S.metaUpdate || Object.keys(remote).some(id => S.base[id]?.updateTime !== remote[id].updateTime);
-    if (!changed) return;
-    S.meta = meta.meta; S.metaUpdate = meta.updateTime;
-    S.base = {}; for (const [id, r] of Object.entries(remote)) S.base[id] = { raw: r.raw, updateTime: r.updateTime };
-    S.pages = (meta.meta.order || []).filter(id => remote[id]).map(id => remote[id].page);
-    const ink = await Sync.pagesWithInk(S.uid, S.book); if (ink) S.ink = ink;
+    const meta = await Sync.getMeta(S.uid, S.book); if (!meta) return false;
+    if (S.desk) {         // 바탕화면: 설정만
+      if (meta.updateTime === S.metaUpdate) return false;
+      S.meta = meta.meta; S.metaUpdate = meta.updateTime; renderAll(); return true;
+    }
+    const [remote, photos] = await Promise.all([Sync.listPages(S.uid, S.book), Sync.listPhotos(S.uid)]);
+    if (S.dirty.size || S.editing) return false;
+    const changed = meta.updateTime !== S.metaUpdate || Object.keys(remote).some(id => S.base[id]?.updateTime !== remote[id].updateTime) || Object.keys(remote).length !== Object.keys(S.base).length;
+    const picsChanged = photos && JSON.stringify(picsOf(photos)) !== JSON.stringify(picsOf(S.photoT || {}));      // 앱이 펜 그림 · 내 스티커를 새로 올림
+    if (!changed && !picsChanged) return false;
+    if (photos) readPhotos(photos);
+    if (changed) {
+      S.meta = meta.meta; S.metaUpdate = meta.updateTime;
+      S.base = {}; S.pageT = {}; for (const [id, r] of Object.entries(remote)) { S.base[id] = { raw: r.raw, updateTime: r.updateTime }; S.pageT[id] = r.t; }
+      S.pages = (meta.meta.order || []).filter(id => remote[id]).map(id => remote[id].page);
+      const ink = await Sync.pagesWithInk(S.uid, S.book); if (ink) { S.ink = ink; S.inkUnknown = false; }
+    }
     renderAll(); toast('다른 기기에서 고친 것을 받았어요');
     status('이어 쓰기 켜짐 · ' + clock(new Date()) + '에 맞췄어요');
-  } catch { }
+    return true;
+  } catch { return false; }
+}
+/** photos 목록 중 펜 그림 · 내 스티커만 (바뀌었는지 볼 때) */
+const picsOf = o => Object.fromEntries(Object.entries(o).filter(([n]) => n.startsWith('ink-') || n.startsWith('mine-')).sort());
+/** photos 목록 → 내 스티커 이름들. 앱 이름 my_… 를 photos 의 mine-… 에서 찾아요 (mine-my_… 와 mine-… 둘 다 알아들어요) */
+function readPhotos(list) {
+  S.photoT = list || null; S.mine = []; S.mineDoc = {};
+  if (!list) return;
+  for (const [n] of Object.entries(list).filter(([n]) => n.startsWith('mine-')).sort((a, b) => b[1] - a[1])) {
+    const x = n.slice(5).replace(/\.png$/i, ''), asset = x.startsWith('my_') ? x : 'my_' + x;
+    if (!S.mineDoc[asset]) { S.mineDoc[asset] = n; S.mine.push(asset); }
+  }
+}
+// ── 펜 그림 (앱이 올린 photos/ink-{쪽 번호}, 투명 PNG) · 내 스티커 (photos/mine-…)
+export const hasInk = p => S.mode === 'cloud' && !!p && (S.ink.has(p.id) || (!!S.inkUnknown && !!S.photoT && ('ink-' + p.id) in S.photoT));
+const inkVer = id => `${S.photoT?.['ink-' + id] ?? ''}|${S.pageT[id] ?? ''}`;
+/** 펜 그림 주소 ('' = 아직 없음). 쪽 t · 그림 t 가 그대로면 받아 둔 것 */
+export function inkSrc(id) {
+  if (S.mode !== 'cloud') return Promise.resolve('');
+  if (S.photoT && !(('ink-' + id) in S.photoT)) return Promise.resolve('');
+  return Sync.picUrl(S.uid, 'ink-' + id, inkVer(id));
+}
+export const isMine = it => it.kind === 'sticker' && String(it.asset || '').startsWith('my_');
+/** 내 스티커 그림 주소 ('' = 못 찾음, 로그인 안 함) */
+export function mineSrc(asset) {
+  if (S.mode !== 'cloud') return Promise.resolve('');
+  const doc = S.mineDoc[asset];
+  if (doc) return Sync.picUrl(S.uid, doc, String(S.photoT?.[doc] ?? ''));
+  if (S.photoT) return Promise.resolve('');
+  return Sync.picUrl(S.uid, 'mine-' + asset).then(u => u || Sync.picUrl(S.uid, 'mine-' + asset.replace(/^my_/, '')));
+}
+/** 인쇄 · 그림 저장 전에: 펜 그림 · 사진 · 내 스티커를 다 받을 때까지 */
+export async function picsReady(pages = S.pages) {
+  const w = [];
+  for (const p of pages) {
+    if (hasInk(p)) w.push(inkSrc(p.id));
+    for (const it of p.items || []) { if (isMine(it)) w.push(mineSrc(it.asset)); else if (it.kind === 'photo' && it.asset) w.push(photoSrc(it.asset)); }
+  }
+  await Promise.all(w); await new Promise(r => setTimeout(r, 60));
 }
 
 // ── 저장 (고친 뒤 2초)
@@ -139,6 +198,7 @@ async function save() {
         rerender(id);
       }
       S.base[id] = { raw: r.raw, updateTime: r.updateTime };
+      { const was = inkVer(id); S.pageT[id] = r.t; Sync.picRekey('ink-' + id, was, inkVer(id)); }      // 웹은 펜 그림을 건드리지 않으니 다시 받지 않아요
       if (JSON.stringify(p) === r.raw) S.dirty.delete(id);
     }
     status(S.dirty.size ? '저장하는 중…' : '이어 쓰기 켜짐 · ' + clock(new Date()) + '에 저장했어요');
@@ -172,9 +232,10 @@ function capFor(p) {
   if (M.isDaily(p.kind)) { const d = M.dayOf(S.pages, p.id); return `${n} · ${d.getUTCMonth() + 1}월 ${d.getUTCDate()}일`; }
   return n;
 }
-const isWide = p => M.WIDE_KINDS.has(p.kind) && !p.shape && p.wide === true && S.ink.has(p.id);
-export { useCloud, useLocal, openDash, status, SVG, isWide };
+const isWide = p => M.WIDE_KINDS.has(p.kind) && !p.shape && p.wide === true && hasInk(p);
+export { useCloud, useLocal, openDash, status, SVG, isWide, repull };
 export function renderAll() {
+  if (S.desk) { import('./dash.js').then(m => m.redraw()); return; }      // 바탕화면은 대시보드만
   const main = $('#main'); main.innerHTML = '';
   $('#title').innerHTML = esc(S.meta.title || '나의 다이어리') + (S.meta.subtitle ? `<small>${esc(S.meta.subtitle)}</small>` : '');
   const cv = document.createElement('section'); cv.className = 'sheet cover'; cv.dataset.id = 'cover';
@@ -190,8 +251,13 @@ function drawPage(s, p, i = S.pages.indexOf(p)) {
   s.className = 'sheet' + (wide ? ' wide' : '');
   const pat = p.pattern != null ? `<div class="b" style="inset:0;background-image:${patUrl(p.pattern)};background-size:${patternSize(p.pattern, '100%')}"></div>` : '';
   const base = wide ? `<div class="inknote" style="left:2.5cqw;right:auto;top:2cqw;bottom:auto">가로로 그린 쪽이라 틀은 앱에서 보여요</div>` : pageBase(p, ctx());
-  s.innerHTML = `<div class="paper" style="background:${M.paperColor(p.paper)}">${pat}${base}<div class="items"></div>${S.ink.has(p.id) ? '<div class="inknote">펜 그림은 앱에서 보여요</div>' : ''}</div><div class="cap"><span>${esc(capFor(p))}</span><span class="capr">${i + 1}<button class="pmenu" data-pmenu="${p.id}" type="button" aria-label="이 쪽 메뉴">${SVG.more}</button></span></div>`;
+  const ink = hasInk(p);
+  s.innerHTML = `<div class="paper" style="background:${M.paperColor(p.paper)}">${pat}${base}${ink ? '<div class="inkl"></div>' : ''}<div class="items"></div></div><div class="cap"><span>${esc(capFor(p))}</span><span class="capr">${i + 1}<button class="pmenu" data-pmenu="${p.id}" type="button" aria-label="이 쪽 메뉴">${SVG.more}</button></span></div>`;
   drawItems(s, p, false, wide);
+  if (ink) {
+    const box = s.querySelector('.inkl');
+    inkSrc(p.id).then(url => { if (box.isConnected) box.innerHTML = url ? `<img class="ink" src="${url}" alt="" draggable="false">` : '<div class="inknote">펜 그림은 앱에서 보여요</div>'; });
+  }
 }
 import { patternUrl, patternSize } from './render.js';
 const patUrl = k => patternUrl(k, 'rgba(74,59,54,.055)');
@@ -216,7 +282,8 @@ function itemEl(it, locked, wide) {
     t.addEventListener('keydown', e => { if (e.key === 'Escape') t.blur(); });
     setTimeout(() => { t.focus(); const r = document.createRange(); r.selectNodeContents(t); r.collapse(false); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); }, 0);
   }
-  if (it.kind === 'photo' && it.asset) photoSrc(it.asset).then(url => { if (url && el.isConnected) { let h = itemInner(it, url); if (wide) h = h.replace(/([\d.]+)cqw/g, (_, v) => (v * 800 / 1131).toFixed(3) + 'cqw'); el.innerHTML = h; if (S.sel === it.id) addHandles(el); } });
+  const later = it.kind === 'photo' && it.asset ? photoSrc(it.asset) : isMine(it) ? mineSrc(it.asset) : null;
+  if (later) later.then(url => { if (url && el.isConnected) { let h = itemInner(it, url); if (wide) h = h.replace(/([\d.]+)cqw/g, (_, v) => (v * 800 / 1131).toFixed(3) + 'cqw'); el.innerHTML = h; if (S.sel === it.id) addHandles(el); } });
   if (S.sel === it.id && !locked && S.editing !== it.id) addHandles(el);
   return el;
 }
@@ -421,12 +488,21 @@ $('#tools').addEventListener('pointerdown', e => { if (S.editing && e.target.clo
 let groups = [], tab = 0;
 export function openDrawer() {
   groups = M.stickerGroups(S.meta);
+  if (S.mode === 'cloud') {      // 로그인하면: 앱에서 만든 내 스티커 (있으면 맨 앞, 없으면 맨 뒤에 안내)
+    const g = { key: 'mine', name: '내 스티커', files: S.mine.slice(), mine: true };
+    if (g.files.length) groups.unshift(g); else groups.push(g);
+  }
+  tab = Math.min(tab, groups.length - 1);
   $('#tabs').innerHTML = groups.map((g, i) => `<button data-i="${i}" class="${i === tab ? 'on' : ''}">${esc(g.name)}</button>`).join('');
   paintGrid(); $('#drawer').classList.add('open');
 }
 function paintGrid() {
   const g = groups[tab] || groups[0];
-  $('#grid').innerHTML = g.files.map(f => `<button data-n="${esc(f)}"><img loading="lazy" src="${M.img(f)}" alt=""></button>`).join('');
+  if (g.mine) {
+    $('#grid').innerHTML = g.files.length ? g.files.map(f => `<button data-n="${esc(f)}"><img data-mine="${esc(f)}" alt=""></button>`).join('')
+      : '<p class="gnote">아직 내 스티커가 없어요. 아이폰 · 아이패드 DAKKU 앱에서 종이 위 글이나 사진을 꾹 눌러 고른 뒤 \'내 스티커로\'를 누르면 여기에도 보여요.</p>';
+    $('#grid').querySelectorAll('img[data-mine]').forEach(im => mineSrc(im.dataset.mine).then(u => { if (u) im.src = u; else im.closest('button')?.remove(); }));
+  } else $('#grid').innerHTML = g.files.map(f => `<button data-n="${esc(f)}"><img loading="lazy" src="${M.img(f)}" alt=""></button>`).join('');
   $('#grid').scrollTop = 0;
   [...$('#tabs').children].forEach((b, i) => b.classList.toggle('on', i === tab));
 }
@@ -447,7 +523,7 @@ $('#logoutBtn').addEventListener('click', async () => { await flushNow(); await 
 export async function flushNow() { if (S.dirty.size) { clearTimeout(saveT); await save(); } }
 Sync.watch(async u => {
   if (window.__dakkuTest) return;          // ?selftest=cloud 가 가짜 서버로 시험하는 동안
-  S.user = u;
+  S.user = u; S.authKnown = true;
   $('#loginOut').classList.toggle('hide', !!u); $('#loginIn').classList.toggle('hide', !u);
   $('#loginBtn').textContent = u ? '내 계정' : '로그인';
   if (u) {
@@ -455,6 +531,7 @@ Sync.watch(async u => {
     $('#loginBox').classList.add('hide');
     try { await useCloud(u.uid); } catch (e) { console.error(e); useLocal(); renderAll(); banner('서버에서 다이어리를 받지 못했어요. 인터넷을 확인하고 새로고침해 주세요.'); }
   } else if (S.mode === 'cloud' || !S.meta) { S.uid = null; useLocal(); renderAll(); }
+  if (S.desk) renderAll();
 });
 addEventListener('focus', repull);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') repull(); else flushNow(); });
@@ -540,11 +617,40 @@ setInterval(() => {
   if (Date.now() - idle > 180000) openDash();
 }, 5000);
 
+// ── 바탕화면 (?desk): 네이티브 창이 부를 수 있게 window.__dakkuDesk = { look, looks, setLook(n), refresh(), setInsets({top,right,bottom,left}) }
+let deskDay = M.todayKey(), deskBusy = null, deskLast = 0;
+/** 다시 받기: 로그인 = 서버 설정, 아니면 이 브라우저 다이어리 → 대시보드 다시 그리기 */
+function deskRefresh() {
+  deskLast = Date.now();
+  return deskBusy ||= (async () => {
+    try {
+      if (S.mode === 'cloud') await repull(true);
+      else if (!S.demo) { const d = loadLocal(); S.meta = d.meta; S.pages = orderPages(d.meta, d.pages); }
+      (await import('./dash.js')).redraw();
+    } catch (e) { console.error(e); } finally { deskBusy = null; }
+    return true;
+  })();
+}
+async function startDesk() {
+  const D = await import('./dash.js');
+  window.__dakkuDesk = {
+    get look() { return D.lookNow(); }, looks: D.LOOKS.map(l => l.name),
+    setLook: n => D.setLook(n), refresh: deskRefresh, setInsets: o => D.setInsets(o),
+  };
+  setInterval(deskRefresh, 5 * 60 * 1000);
+  setInterval(() => { const d = M.todayKey(); if (d !== deskDay) { deskDay = d; deskRefresh(); } }, 20 * 1000);
+  const soon = () => { if (Date.now() - deskLast > 15000) deskRefresh(); };      // 창으로 돌아올 때 (15초에 한 번까지)
+  addEventListener('focus', soon);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') soon(); });
+  addEventListener('storage', e => { if (e.key === LOCAL && S.mode === 'local') deskRefresh(); });      // 같은 브라우저 다른 창에서 고침
+}
+
 // ── 시작
 (async function start() {
+  if (S.desk) await startDesk();
   loadFonts();
   await M.loadCatalog();
   if (!S.user) { useLocal(); renderAll(); }
   if (Q.has('selftest')) (await import('./selftest.js')).run();
-  if (Q.has('dash')) openDash();
+  if (Q.has('dash') || S.desk) openDash();
 })();
