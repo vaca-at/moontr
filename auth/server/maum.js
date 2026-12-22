@@ -273,6 +273,16 @@ export class Quota extends DurableObject {
   async add(key, by = 1) { const n = ((await this.ctx.storage.get(key)) || 0) + by; await this.ctx.storage.put(key, n); return n; }
   async fetch(req) {
     const u = new URL(req.url), day = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10), st = this.ctx.storage;
+    // 📊 관리자 허브 '하루 이용자 비교' (방 이름 'hub'): h:날짜:앱 = 그날 쓴 수 (큰 값만 남겨요)
+    if (u.pathname === '/hubput') {
+      const v = await req.json().catch(() => ({}));
+      for (const [k, n] of Object.entries(v)) { const key = `h:${day}:${k}`, old = (await st.get(key)) || 0; if (+n > old) await st.put(key, +n); }
+      return Response.json({ ok: true });
+    }
+    if (u.pathname === '/hubget') {
+      const days = {}; for (const [k, v] of await st.list({ prefix: 'h:' })) { const [, d, name] = k.split(':'); (days[d] = days[d] || {})[name] = v; }
+      return Response.json({ days });
+    }
     if (u.pathname === '/mark') { await this.add(`s:${day}:${u.searchParams.get('k')}`); return Response.json({ ok: true }); }
     if (u.pathname === '/stats') {
       const days = {}, all = await st.list({ prefix: 's:' });

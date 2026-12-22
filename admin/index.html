@@ -855,10 +855,18 @@ const IOS_APPS = [
 ];
 /* 👥 하루 이용자 비교표 (2026-12-16): 앱마다 따로 있던 '하루에 쓴 사람' 숫자를 한 표에
    아이아이노트 = iinoteStats 의 visits(방문 기기) · 타이쿤 = site_devices(기기, 타이쿤 관리자 화면에서 뺀 내 기기는 빼요) · 먼저 플래너 = first_stat 의 쓴 날짜(로그인한 학생)
-   마음한편 = AI 마음 티쳐 쓴 사람 · 1일1국 = 국 도우미를 쓴 기기 · 수학한장 = math_stat 의 쓴 날짜(가족). 나머지 앱은 하루 이용자를 세지 않아요. 세는 법이 달라서 앱끼리보다 같은 앱의 날짜끼리 견줘요
+   마음한편 = AI 마음 티쳐 쓴 사람 · 1일1국 = 국 도우미를 쓴 기기 · 수학한장 = math_stat 의 쓴 날짜(가족) · DAKKU · 고양이의 하루 · 여행한편 · Wifi Analyzer = 로그인 서버가 날마다 남긴 오늘 쓴 수(12/22부터). 똑똑한판만 세지 않아요. 세는 법이 달라서 앱끼리보다 같은 앱의 날짜끼리 견줘요
    새 앱이 하루 숫자를 세기 시작하면 USERS 에 한 줄 더해요: 앱스토어 번호 : { how, unit, load → { 날짜: 수 } } */
 const tokenNow = async () => auth.currentUser.getIdToken();
+// 📒 DAKKU · 🐱 고양이 · 🧳 여행 · 📶 와이파이 (2026-12-22): 로그인 서버가 날마다 '오늘 쓴 수'를 남겨요 (/hub/days, 12/22부터 쌓여요)
+let hubDaysP = null;
+const hubDay = app => (hubDaysP ||= authStat('/hub/counts').catch(() => {}).then(() => authStat('/hub/days')))
+  .then(j => Object.fromEntries(Object.entries(j.days || {}).filter(([, o]) => app in o).map(([k, o]) => [k, o[app]])));
 const USERS = {
+  '6849829081': { how:'로그인하고 쓴 계정 · 12/22부터 셈', unit:'명', load: () => hubDay('dakku') },
+  '6846738340': { how:'로그인해서 백업한 계정 · 12/22부터 셈', unit:'명', load: () => hubDay('cat') },
+  '6845864228': { how:'같이 보기를 올린 계정 · 12/22부터 셈', unit:'명', load: () => hubDay('trip') },
+  '6847946077': { how:'쓴 학교 코드 · 12/22부터 셈', unit:'곳', load: () => hubDay('wifi') },
   '6831842667': { how:'방문한 기기 · 웹 + 앱', unit:'대', ii:true },
   '6834141029': { how:'방문한 기기 · 웹 + 앱', unit:'대', load: async () => {
     const [snap, me] = await Promise.all([getDocs(query(collection(db, 'site_devices'), where('app', 'in', ['desk', 'deskapp', 'deskios']))), getDoc(doc(db, 'desk_admin', 'me')).catch(() => null)]);
@@ -880,6 +888,7 @@ let usersData = null;   // { 앱스토어 번호: { days } 또는 { error } }
 function renderUsers(force){
   const box = $('#homeUsers'); if (!box) return;
   if (!usersData || force){
+    hubDaysP = null;
     const U = usersData = {};
     Object.entries(USERS).forEach(([id, u]) => { if (u.load) u.load().then(days => { U[id] = { days }; }, e => { console.error('하루 이용자', id, e); U[id] = { error: e.code || e.message }; }).then(() => { if (cur === 'home' && usersData === U) renderUsers(); }); });
   }
