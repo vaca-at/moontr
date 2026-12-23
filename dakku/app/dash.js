@@ -77,15 +77,16 @@ addEventListener('resize', () => { if (el && !el.classList.contains('hide')) dra
 function draw() {
   const now = new Date(), L = lookAt(picked), W = innerWidth, Hh = innerHeight;
   lastMin = now.getMinutes() + ':' + W + 'x' + Hh;
+  loadSky();
   const land = W > Hh, phone = Math.min(W, Hh) < 600, I = DESK ? deskInsets(W, Hh) : null;
   el.style.padding = I ? `${I.top}px ${I.right}px ${I.bottom}px ${I.left}px` : '';
   let body, u;
   if (land) {
     const pad = phone ? 22 : 28, w = I ? W - I.left - I.right : W - pad * 2, h = I ? Hh - I.top - I.bottom : Hh - (phone ? 34 : 56); u = phone ? Math.min(w / 740, h / 360) : Math.min(w / 800, h / 600); const gap = 12 * u;
     body = `<div class="dz" style="width:${w}px;height:${h}px;display:flex;gap:${gap}px">
-      <div style="width:${(w - gap) * 0.4}px;display:flex;flex-direction:column;gap:${gap}px">${clock(now, u, !phone, L)}<div style="flex:1;min-height:0;display:flex;gap:${gap}px">${events(now, u, 1, L, true)}${checks(u, L, phone)}</div>${phone ? '' : `<div style="height:${h * 0.30}px;display:flex">${todos(now, u, L)}</div>`}</div>
+      <div style="width:${(w - gap) * 0.4}px;display:flex;flex-direction:column;gap:${gap}px">${clock(now, u, !phone, L)}<div style="flex:1;min-height:0;display:flex;gap:${gap}px">${events(now, u, 1, L, true)}${todos(now, u, L)}</div>${phone ? '' : `<div style="height:${h * 0.30}px;display:flex">${checks(u, L)}</div>`}</div>
       <div style="flex:1;display:flex;flex-direction:column;gap:${gap}px;min-width:0">
-        ${phone ? `<div style="flex:1;display:flex;gap:${gap}px;min-height:0"><div style="width:${(w - gap) * 0.3}px;display:flex">${month(now, u, L)}</div>${todos(now, u, L)}</div>` : `<div style="flex:1;display:flex;min-height:0">${month(now, u, L)}</div>`}
+        ${phone ? `<div style="flex:1;display:flex;gap:${gap}px;min-height:0"><div style="width:${(w - gap) * 0.3}px;display:flex">${month(now, u, L)}</div>${checks(u, L)}</div>` : `<div style="flex:1;display:flex;min-height:0">${month(now, u, L)}</div>`}
         <div style="height:${(phone ? 0.44 : 0.32) * h}px">${tiles(now, u, L, false)}</div></div></div>`;
   } else {
     const pad = !phone, w = I ? W - I.left - I.right : W - (pad ? 64 : 32), h = I ? Hh - I.top - I.bottom : Hh - (pad ? 72 : 68); u = pad ? Math.min(w / 600, h / 820) : Math.min(w / 360, h / 720); const gap = (pad ? 13 : 12) * u;
@@ -112,10 +113,10 @@ function row(r, now, u, w, h, gap, pad, L) {
   if (r === 'clock') return clock(now, pad ? u * 1.35 : u, false, L);
   if (r === 'big') return clock(now, pad ? u * 1.25 : u * 0.95, true, L);
   if (r === 'pair' || r === 'pairR') {
-    const mw = pad ? (w - gap) * 0.56 : (w - gap) / 2, mo = `<div style="width:${mw}px;flex:none;display:flex">${month(now, u, L)}</div>`, td = todos(now, u, L);
+    const mw = pad ? (w - gap) * 0.56 : (w - gap) / 2, mo = `<div style="width:${mw}px;flex:none;display:flex">${month(now, u, L)}</div>`, td = checks(u, L);     // 달력 | 체크리스트 (2026-12-23 문쌤: 오늘 할 일과 자리 바꿈)
     return `<div style="height:${h * (pad ? 0.33 : 0.27)}px;flex:none;display:flex;gap:${gap}px">${r === 'pair' ? mo + td : td + mo}</div>`;
   }
-  if (r === 'events') return `<div style="flex:1;min-height:0;display:flex;gap:${gap}px">${events(now, u, 1, L, !pad)}<div style="width:${(w - gap) * (pad ? 0.44 : 0.47)}px;flex:none;display:flex">${checks(u, L)}</div></div>`;   // 일정 | 늘 보이는 체크리스트
+  if (r === 'events') return `<div style="flex:1;min-height:0;display:flex;gap:${gap}px">${events(now, u, 1, L, !pad)}<div style="width:${(w - gap) * (pad ? 0.44 : 0.47)}px;flex:none;display:flex">${todos(now, u, L)}</div></div>`;   // 일정 | 오늘 할 일
   if (r === 'tiles') return `<div style="height:${h * 0.22}px;flex:none">${tiles(now, u, L, !pad)}</div>`;
   return '';
 }
@@ -218,6 +219,44 @@ function events(now, u, cols, L, compact = false) {
   const list = `<div class="evs" data-rowh="${rowH}" data-cols="${cols}" style="column-count:${cols};column-gap:${16 * u}px">${rows.join('')}</div>`;
   return paper(1, L, u, `<div class="pad" style="padding:${14 * u}px ${12 * u}px ${12 * u}px;display:flex;flex-direction:column;gap:${8 * u}px;height:100%">${head('다가오는 일정', L, u)}${up.length ? list : `<div style="${fB(15 * u)};color:${SUB}">넣어 둔 일정이 없어요</div>`}</div>`, 'flex:1');
 }
+// ── 날씨 (Open-Meteo, 키 없이 · 도시 좌표만 보내요). 한 시간에 한 번, 여섯 시간 지난 것은 안 보여요
+export const CITIES = [['서울', 37.567, 126.978], ['인천', 37.456, 126.705], ['수원', 37.264, 127.029], ['춘천', 37.881, 127.730], ['강릉', 37.752, 128.876], ['청주', 36.642, 127.489], ['대전', 36.350, 127.385], ['세종', 36.480, 127.289], ['천안', 36.815, 127.114], ['전주', 35.824, 127.148], ['광주', 35.160, 126.853], ['목포', 34.812, 126.392], ['여수', 34.760, 127.662], ['대구', 35.871, 128.601], ['안동', 36.568, 128.730], ['포항', 36.019, 129.343], ['울산', 35.538, 129.311], ['부산', 35.180, 129.076], ['창원', 35.228, 128.681], ['제주', 33.500, 126.531]];
+const CITY_KEY = 'dakku-web-city', SKY_KEY = 'dakku-web-sky';
+let sky = null, skyBusy = false, skyTried = 0, skyTomorrow = false;
+try { sky = JSON.parse(localStorage.getItem(SKY_KEY) || 'null'); } catch {}
+const skyCity = () => { const c = localStorage.getItem(CITY_KEY); return CITIES.some(x => x[0] === c) ? c : '서울'; };
+const skyGood = () => sky && sky.city === skyCity() && Date.now() - sky.at < 6 * 3600e3 ? sky : null;
+function skyName(c, day) {
+  if (c === 0) return [day ? 'sun' : 'moon', '맑음'];
+  if (c === 1) return [day ? 'sun' : 'moon', '대체로 맑음'];
+  if (c === 2) return ['cloud', '구름 조금'];
+  if (c === 3) return ['cloud', '흐림'];
+  if (c === 45 || c === 48) return ['cloud', '안개'];
+  if (c >= 51 && c <= 57) return ['rain', '약한 비'];
+  if (c === 65 || c === 82) return ['rain', '많은 비'];
+  if ((c >= 61 && c <= 67) || c === 80 || c === 81) return ['rain', '비'];
+  if (c === 75 || c === 86) return ['snow', '많은 눈'];
+  if ((c >= 71 && c <= 77) || c === 85) return ['snow', '눈'];
+  if (c >= 95) return ['storm', '천둥 번개'];
+  return ['cloud', '흐림'];
+}
+async function loadSky(force = false) {
+  const g = skyGood();
+  if (skyBusy || (!force && g && Date.now() - g.at < 3600e3)) return;
+  if (Date.now() - skyTried < (force ? 5e3 : 300e3) && sky?.city === skyCity()) return;
+  const c = CITIES.find(x => x[0] === skyCity()); skyTried = Date.now(); skyBusy = true;
+  try {
+    const r = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${c[1]}&longitude=${c[2]}&current=temperature_2m,weather_code,is_day&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=Asia%2FSeoul&forecast_days=4`);
+    if (!r.ok) throw new Error('sky ' + r.status);
+    const j = await r.json(), [kind, word] = skyName(j.current.weather_code, j.current.is_day === 1);
+    sky = { city: c[0], at: Date.now(), t: Math.round(j.current.temperature_2m), kind, word,
+      days: j.daily.time.map((k, i) => ({ key: k, hi: Math.round(j.daily.temperature_2m_max[i]), lo: Math.round(j.daily.temperature_2m_min[i]), rain: Math.round(j.daily.precipitation_probability_max[i] ?? 0) })) };
+    try { localStorage.setItem(SKY_KEY, JSON.stringify(sky)); } catch {}
+    if (el && !el.classList.contains('hide')) draw();
+  } catch (e) { console.warn('날씨를 받지 못했어요', e); }
+  finally { skyBusy = false; }
+}
+
 // ── 늘 보이는 체크리스트 (2026-12-23 문쌤, 앱 Rest.swift checks 와 같이): 날짜 없이 meta.checks. ＋ 넣기 · 누르면 체크 · ✕ 지우기
 let addingCheck = false;
 function checks(u, L, narrow = false) {
@@ -250,6 +289,7 @@ document.addEventListener('keydown', e => {
   if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); const v = e.target.value; addingCheck = false; addCheck(v); }
   if (e.key === 'Escape') { addingCheck = false; draw(); }
 });
+document.addEventListener('change', e => { if (e.target.dataset?.a === 'city' && el?.contains(e.target)) { localStorage.setItem(CITY_KEY, e.target.value); loadSky(true); draw(); } });
 document.addEventListener('focusout', e => { if (e.target.classList?.contains('cki') && addingCheck) { const v = e.target.value; addingCheck = false; if (v.trim()) addCheck(v); else draw(); } });
 
 // 칸에 들어가는 만큼만 보이게 (그리고 나서 줄 수를 맞춰요)
@@ -332,10 +372,16 @@ function tiles(now, u, L, tight) {
   const big = (t, s = 24) => `<div class="ell" style="${fT(s * u)};line-height:1.15">${t}</div>`;
   const small = (t, s = 12) => `<div class="ell" style="${fB(s * u)};color:${SUB};line-height:1.25">${t}</div>`;
   const pair = (a, b) => `<div style="display:flex;${tight ? 'flex-direction:column' : ''};align-items:center;gap:${(tight ? 1 : 5) * u}px;height:100%;justify-content:center"><div>${a}</div><div style="text-align:center;min-width:0">${b}</div></div>`;
-  // 날씨 대신 오늘 (웹은 날씨를 받지 않아요)
+  // 날씨 (2026-12-23, 앱 Sky 와 같이): 고른 도시만 물어봐요. 아직 못 받았으면 오늘 날짜 · 올해 남은 날
+  const sk = skyGood(), cityN = skyCity();
+  const skyPic = k => ({ sun: ['shop_diary_85', 'shop_doodle_21'], moon: ['shop_diary_81', 'shop_doodle_17'], cloud: ['shop_diary_83', 'shop_doodle_19'], rain: ['shop_diary_88', 'shop_doodle_24'], snow: ['shop_xmas_1', 'shop_doodle_49'], storm: ['shop_vivid_152', 'shop_doodle_193'] }[k] || ['shop_diary_83', 'shop_doodle_19'])[st];
+  const dayK = M.todayKey(skyTomorrow ? new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1) : now), sd = sk && sk.days.find(d => d.key === dayK);
   const today = pair(pic(['shop_daily_167', 'shop_mochi_161'][st], tight ? 24 : 32), big(`${now.getMonth() + 1}월 ${now.getDate()}일`, 18) + small(M.WD[now.getDay()] + '요일'));
   const y = now.getFullYear(), start = new Date(y, 0, 1), nd = Math.floor((new Date(y, now.getMonth(), now.getDate()) - start) / 864e5) + 1, all = (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0 ? 366 : 365;
   const year = `<div style="display:flex;flex-direction:column;justify-content:center;height:100%;gap:${4 * u}px"><div style="display:flex">${small(y + '년')}<span style="flex:1"></span>${small(Math.floor(nd / all * 100) + '%')}</div><div style="height:${7 * u}px;border-radius:99px;background:rgba(74,59,54,.1);overflow:hidden"><div style="height:100%;width:${nd / all * 100}%;background:${WATER};border-radius:99px"></div></div>${small('남은 날 ' + (all - nd) + '일')}</div>`;
+  const weather = sk ? pair(pic(skyPic(sk.kind), tight ? 26 : 36), (tight ? big(`${sk.t}° ${esc(sk.word)}`, 17) : big(`${sk.t}°`) + small(esc(sk.word))) + small(`${esc(cityN)} · Open-Meteo`, 8.5)) : today;
+  const degrees = sd ? pair(pic(sd.rain >= 50 ? 'shop_mochi_101' : sd.hi < 10 ? ['shop_animal_133', 'shop_mochi_65'][st] : sd.hi >= 27 ? ['shop_daily_7', 'shop_mochi_14'][st] : ['shop_animal_142', 'shop_mochi_106'][st], tight ? 25 : 34),
+    (tight ? '' : small(skyTomorrow ? '내일' : '오늘', 11)) + big(`${sd.hi}° / ${sd.lo}°`, 18) + small(`${tight ? (skyTomorrow ? '내일 ' : '오늘 ') : '비 · 눈 '}${sd.rain}%`)) : year;
   const e = M.mainDday(S.meta.events);
   const dd = e ? `<div class="cc">${big(esc(M.dday(e, M.ymd(M.todayKey(now)))), 27)}${small(esc(e.title), 14)}</div>` : `<div class="cc">${pic(['shop_plan_19', 'shop_mochi_31'][st], 28)}${small('디데이 정하기')}</div>`;
   const chip = L.chipLine ? `border:${u}px solid rgba(74,59,54,.6)` : `background:${L.chip}`;
@@ -345,7 +391,7 @@ function tiles(now, u, L, tight) {
   const go = (a, id) => `<button class="mini go" data-a="${a}" id="${id}G" data-chip="${esc(chip)}" style="height:${20 * u}px;${fB(12 * u)};${chip};flex:1"></button>`;      // 시작 · 멈춤 (글은 live() 가 써요)
   const again = a => `<button class="again" data-a="${a}" aria-label="처음으로" style="width:${22 * u}px;height:${22 * u}px;top:${-3 * u}px;right:${-4 * u}px">${reset}</button>`;      // 처음으로: 칸 오른쪽 위
   const timer = `<div style="position:relative;display:flex;flex-direction:column;height:100%;gap:${2 * u}px">${dial('타이머', 'timer', 'dTimer')}<div style="display:flex;gap:${5 * u}px">${mini(T.mins + '분', 'mins')}${go('timer', 'dTimer')}</div>${again('treset')}</div>`;
-  const watch = `<div style="position:relative;display:flex;flex-direction:column;height:100%;gap:${2 * u}px">${dial('스톱워치', 'watch', 'dWatch')}<div style="display:flex">${go('watch', 'dWatch')}</div>${again('wreset')}</div>`;
+  const watch = `<div style="position:relative;display:flex;flex-direction:column;height:100%;gap:${2 * u}px">${dial('스톱워치', 'watch', 'dWatch')}<div style="display:flex;justify-content:center"><div style="width:calc(50% - ${2.5 * u}px);display:flex">${go('watch', 'dWatch')}</div></div>${again('wreset')}</div>`;
   // 이번 주 기록: 그날 칸에 글이 있거나 할 일을 끝낸 날
   const t0 = new Date(now.getFullYear(), now.getMonth(), now.getDate()), mon = new Date(t0 - ((t0.getDay() + 6) % 7) * 864e5), tk = M.todayKey(now);
   const days = [...Array(7)].map((_, i) => M.todayKey(new Date(mon.getFullYear(), mon.getMonth(), mon.getDate() + i)));
@@ -354,7 +400,7 @@ function tiles(now, u, L, tight) {
   const pencils = pair(coin((tight ? 24 : 30) * u), big(String(M.balance(S.meta)), tight ? 20 : 22) + small('모은 연필'));
   const folder = `<div class="cc" style="gap:${3 * u}px">${[0, 1].map(r => `<div style="display:flex;gap:${4 * u}px">${[0, 1, 2, 3].map(c => boxPic(r * 4 + c, (tight ? 15 : 18) * u, st)).join('')}</div>`).join('')}${small('바로가기', 11)}</div>`;
   const gap = 8 * u;
-  return `<div style="display:flex;flex-direction:column;gap:${gap}px;height:100%"><div class="trow" style="gap:${gap}px">${cell(today)}${cell(year)}${cell(dd, 'dday')}${cell(timer)}</div><div class="trow" style="gap:${gap}px">${cell(week)}${cell(pencils)}${cell(watch)}${cell(folder, 'box')}</div></div>`;
+  return `<div style="display:flex;flex-direction:column;gap:${gap}px;height:100%"><div class="trow" style="gap:${gap}px">${cell(weather, 'sky')}${cell(degrees, sk ? 'skyday' : '')}${cell(dd, 'dday')}${cell(timer)}</div><div class="trow" style="gap:${gap}px">${cell(week)}${cell(pencils)}${cell(watch)}${cell(folder, 'box')}</div></div>`;
 }
 function coin(s) {
   return `<svg viewBox="0 0 100 100" style="width:${s}px;height:${s}px;flex:none"><circle cx="50" cy="50" r="45" fill="#F6CF6B" stroke="#8A6410" stroke-width="6"/><g transform="rotate(40 50 50)"><rect x="41" y="20" width="18" height="9" fill="#E98F88"/><rect x="41" y="29" width="18" height="31" fill="#FFFDF6"/><path d="M41 60h18l-9 20z" fill="#8A6410"/></g></svg>`;
@@ -381,6 +427,7 @@ function picker() {
         <div style="width:38px;display:flex;flex-direction:column;gap:6px">${[1, 2].map(k => `<div class="pc" style="flex:1"><div class="bg" style="${bx}"></div><img src="${M.img(l.sample[k])}" alt="" style="width:20px;height:20px"></div>`).join('')}</div>
         ${t ? `<img src="${M.img(t[0])}" alt="" style="position:absolute;left:3px;top:-13px;width:44px;transform:rotate(-12deg)">` : ''}</div><div class="pn">${i === picked ? '<span class="ck"></span>' : '<span class="ck no"></span>'}${esc(l.name)}</div></button>`;
     }).join('')}</div>
+    <label class="auto">날씨 도시 <select data-a="city" style="font:inherit;margin-left:6px;padding:3px 6px;border-radius:8px;border:1px solid rgba(74,59,54,.25);background:#fff;color:${INK}">${CITIES.map(([c]) => `<option ${c === skyCity() ? 'selected' : ''}>${c}</option>`).join('')}</select><span style="color:${SUB};font-size:13px;margin-left:8px">고른 도시의 날씨만 받아요 (내 위치는 쓰지 않아요)</span></label>
     ${DESK ? '' : `<label class="auto"><input type="checkbox" data-a="auto" ${auto ? 'checked' : ''}> 3분 동안 손대지 않으면 저절로 열기 (화면보호기처럼)</label>
     <div class="wrow"><button class="wbig" data-a="wall">바탕화면으로 쓰기</button><button class="wbig ghost" data-a="full">이 창을 전체 화면으로</button></div>`}</div></div>`;
 }
@@ -454,6 +501,9 @@ document.addEventListener('click', async e => {
   if (a === 'pickclose') { if (e.target === b || e.target.closest('button[data-a="pickclose"]')) { pickOpen = false; draw(); } return; }
   if (a === 'box') { boxOpen = true; draw(); return; }
   if (a === 'boxclose') { if (e.target === b) { boxOpen = false; draw(); } return; }
+  if (a === 'sky') { loadSky(true); return; }
+  if (a === 'skyday') { skyTomorrow = !skyTomorrow; draw(); return; }
+  if (a === 'city') return;
   if (a === 'dday') { close(); H.go?.('events'); return; }
   if (a === 'timer') { if (T.rang) { T.rang = false; T.left = null; } else if (T.end) { T.left = remain(); T.end = null; } else { T.end = Date.now() + remain() * 1000; T.left = null; } live(); return; }
   if (a === 'mins') { T.end = null; T.left = null; T.rang = false; T.mins = MINS.find(m => m > T.mins) || MINS[0]; localStorage.setItem('dakku-web-restMins', T.mins); draw(); return; }
