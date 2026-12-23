@@ -65,6 +65,11 @@ header{position:sticky;top:0;z-index:20;background:rgba(255,255,255,.85);backdro
 .pill:hover{border-color:var(--main)}
 .pill.on{background:var(--main);border-color:var(--main);color:#fff}
 .pill.dash{border-style:dashed;border-color:var(--main);color:var(--main)}
+.pill.inbox{background:var(--main);border-color:var(--main);color:#fff;font-weight:700;box-shadow:0 2px 0 rgba(0,0,0,.12)}
+.ibx-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px;margin:6px 0 16px}
+.ibx-card{border:1.5px solid var(--line);border-radius:14px;padding:12px 14px;background:#fff;display:flex;flex-direction:column;gap:6px}
+.ibx-card b{font-size:16px}.ibx-card .mini{flex:1}.ibx-card .cnt{font-size:12.5px;color:var(--main);font-weight:700}
+.ibx-h{margin:14px 0 4px;font-size:17px}
 .badge{font-size:12px;border-radius:99px;padding:2px 9px;background:var(--soft);color:var(--sub);border:1px dashed var(--line);font-family:var(--body)}
 
 main{padding:18px;max-width:1500px;margin:0 auto}
@@ -291,6 +296,7 @@ footer{text-align:center;color:var(--sub);font-size:12px;padding:20px}
   <nav class="nav" id="nav"></nav>
   <div class="right">
     <span class="badge" id="syncBadge">🔒 로그인 전</span>
+    <button class="pill inbox" id="inboxBtn" style="display:none" onclick="openInbox()" title="반 전체 자료를 넣는 곳을 한 화면에 모았어요">📥 자료 넣기</button>
     <button class="pill dash" id="adminBtn" style="display:none" onclick="openDash()">🛠 관리</button>
     <button class="pill dash" id="subjBtn" style="display:none" onclick="openSubjBulk()">📘 선택과목 넣기</button>
     <button class="pill dash" id="clubBtn" style="display:none" onclick="openClub()">🎨 동아리 업무</button>
@@ -551,6 +557,7 @@ let syncState = 'loading';
 function setSync(st) {
   syncState = st;
   $('#syncBadge').textContent = st === 'cloud' ? '☁️ 클라우드 저장 중' : '🔒 로그인 전';
+  $('#inboxBtn').style.display = st === 'cloud' ? '' : 'none';
   $('#adminBtn').style.display = st === 'cloud' ? '' : 'none';
   $('#clubBtn').style.display = st === 'cloud' ? '' : 'none';
   $('#subjBtn').style.display = st === 'cloud' ? '' : 'none';
@@ -819,6 +826,7 @@ function render() {
   const side = $('.side'); if (side) side.scrollTop = sideTop;
   window.scrollTo(0, winY);
   syncRoute();
+  if (RT.inbox && $('#modal').classList.contains('on')) { const mb = $('#mBody'), y = mb.scrollTop; mb.innerHTML = viewInbox(); mb.scrollTop = y; }   // 📥 자료 넣기 창도 새로 그려요 (미리 보기 · 넣은 수)
 }
 // 위쪽 메뉴로 '개인 상담 기록'에 들어오면 늘 맨 위 친구(테스트)의 상담 > 한눈에부터 (실제 학생 기록이 먼저 뜨지 않게)
 function go(t) {
@@ -2748,7 +2756,7 @@ function actParse(aoa, file) {
   return { rows, file, miss: rows.filter(r => !byNum(r.no)).map(r => r.no) };
 }
 async function actFile(input) { const f = input.files[0]; input.value = ''; if (!f) return; try { ACTP = actParse(await fileRows(f), f.name); render(); } catch (e) { toast('📥 ' + e.message); } }
-function actPaste() { const t = $('#actTsv')?.value || ''; if (!t.trim()) return toast('머리글 줄까지 복사해 붙여 넣어 주세요'); try { ACTP = actParse(tsvRows(t), '붙여 넣기'); render(); } catch (e) { toast('📥 ' + e.message); } }
+function actPaste(sfx = '') { const t = $('#actTsv' + sfx)?.value || ''; if (!t.trim()) return toast('머리글 줄까지 복사해 붙여 넣어 주세요'); try { ACTP = actParse(tsvRows(t), '붙여 넣기'); render(); } catch (e) { toast('📥 ' + e.message); } }
 function actSave() {
   const p = ACTP; if (!p) return; let add = 0, upd = 0, kids = 0;
   p.rows.forEach(r => {
@@ -2761,13 +2769,13 @@ function actSave() {
   });
   ACTP = null; render(); toast(`📥 ${kids}명 · 새로 ${add}개${upd ? ` · 고친 것 ${upd}개` : ''} 쌓았어요`);
 }
-function actBulkBox() {
+function actBulkBox(sfx = '') {
   const p = ACTP, n = p ? p.rows.reduce((s, r) => s + (byNum(r.no) ? r.list.length : 0), 0) : 0;
   return `<details class="box" style="margin-bottom:14px" ${p ? 'open' : ''}><summary class="hd blue" style="cursor:pointer;list-style:none"><span class="n">📥</span>반 전체 활동 넣기 <span class="sp mini" style="color:#fff">진로 특강 · 강연 기록 표</span></summary><div class="bd">
     <p class="mini" style="margin-top:0">머리글이 <b>학번(또는 번호) · 날짜 · 영역 · 제목 · 내용</b>인 엑셀을 올리거나, 머리글 줄까지 복사해 붙여 넣어요. 영역이 비어 있으면 '진로'로 쌓아요. 🔒 이름 칸은 저장하지 않아요. 같은 기록을 다시 올려도 두 번 쌓이지 않아요.</p>
     <div class="row"><label class="btn sm">📂 엑셀 올리기<input type="file" accept=".xlsx,.xls,.csv" hidden onchange="actFile(this)"></label></div>
-    <textarea id="actTsv" style="min-height:60px;margin-top:8px;font-size:12.5px" placeholder="또는 여기에 붙여 넣기 (머리글 줄 포함)"></textarea>
-    <button class="btn ghost sm" onclick="actPaste()">👀 미리 보기</button>
+    <textarea id="actTsv${sfx}" style="min-height:60px;margin-top:8px;font-size:12.5px" placeholder="또는 여기에 붙여 넣기 (머리글 줄 포함)"></textarea>
+    <button class="btn ghost sm" onclick="actPaste('${sfx}')">👀 미리 보기</button>
     ${p ? `<div class="item" style="margin-top:10px;background:var(--soft)"><b>미리 보기 · ${esc(p.file)}</b>
       <div class="mini" style="margin:4px 0">${p.rows.length}명 · 기록 ${n}개${p.miss.length ? ` (친구 목록에 없는 번호 ${p.miss.join(', ')} 는 건너뛰어요)` : ''}</div>
       <table class="mini" style="width:100%;border-collapse:collapse">${p.rows.slice(0, 40).map(r => `<tr><td style="padding:2px 6px;border-bottom:1px dashed var(--line);white-space:nowrap">${r.no}번</td><td style="padding:2px 6px;border-bottom:1px dashed var(--line)">${r.list.map(a => esc(a.title || a.text.slice(0, 30))).join(' · ')}</td></tr>`).join('')}</table>
@@ -3097,20 +3105,20 @@ async function selfFile(input) {
   const f = input.files[0]; input.value = ''; if (!f) return;
   try { SELFP = selfParse(await fileRows(f), f.name); render(); } catch (e) { toast('📝 ' + e.message); }
 }
-function selfPaste() { const t = $('#selfTsv')?.value || ''; if (!t.trim()) return toast('구글 시트에서 머리글 줄까지 복사해 붙여 넣어 주세요'); try { SELFP = selfParse(tsvRows(t), '붙여 넣기'); $('#selfTsv').value = ''; render(); } catch (e) { toast('📝 ' + e.message); } }
+function selfPaste(sfx = '') { const t = $('#selfTsv' + sfx)?.value || ''; if (!t.trim()) return toast('구글 시트에서 머리글 줄까지 복사해 붙여 넣어 주세요'); try { SELFP = selfParse(tsvRows(t), '붙여 넣기'); $('#selfTsv' + sfx).value = ''; render(); } catch (e) { toast('📝 ' + e.message); } }
 function selfSave() {
   const p = SELFP; if (!p) return; let n = 0;
   p.rows.forEach(r => { const st = byNum(r.no); if (!st) return; st.self = { a: r.a, etc: r.etc, at: Date.now(), file: p.file }; saveStudent(st); n++; });
   SELFP = null; render(); toast(`📝 자기평가서 ${n}명을 넣었어요`);
 }
 function setSelf(id, v) { const st = cur(); st.self ||= { a: {}, etc: [], at: Date.now(), file: '직접' }; v = String(v || '').trim(); if (v && !piiOk(v)) return render(); if (v) st.self.a[id] = v; else delete st.self.a[id]; saveStudent(st); }
-function selfBulkBox() {
+function selfBulkBox(sfx = '') {
   const has = D.students.filter(s => s.self && Object.keys(s.self.a || {}).length).length, p = SELFP;
   return `<details class="box" style="margin-bottom:14px" ${p ? 'open' : ''}><summary class="hd pink" style="cursor:pointer;list-style:none"><span class="n">📥</span>반 전체 자기평가서 넣기 <span class="sp mini" style="color:#fff">구글 폼 응답 · 지금 ${has}명</span></summary><div class="bd">
     <p class="mini" style="margin-top:0">구글 폼 [응답] → 초록 시트 아이콘(스프레드시트) → [파일 → 다운로드 → .xlsx] 로 받은 파일을 올리거나, 시트에서 <b>머리글 줄까지</b> 모두 복사해 붙여 넣어요. <b>학번</b> 또는 <b>번호</b> 칸으로 친구와 잇고, 🔒 이름 · 이메일 칸은 저장하지 않아요. 같은 친구를 다시 넣으면 새 답으로 바뀌어요.</p>
     <div class="row"><label class="btn sm">📂 응답 엑셀 올리기<input type="file" accept=".xlsx,.xls,.csv" hidden onchange="selfFile(this)"></label></div>
-    <textarea id="selfTsv" style="min-height:70px;margin-top:8px;font-size:12.5px" placeholder="또는 시트에서 복사해 여기에 붙여 넣기 (머리글 줄 포함)"></textarea>
-    <button class="btn ghost sm" onclick="selfPaste()">👀 미리 보기</button>
+    <textarea id="selfTsv${sfx}" style="min-height:70px;margin-top:8px;font-size:12.5px" placeholder="또는 시트에서 복사해 여기에 붙여 넣기 (머리글 줄 포함)"></textarea>
+    <button class="btn ghost sm" onclick="selfPaste('${sfx}')">👀 미리 보기</button>
     ${p ? `<div class="item" style="margin-top:10px;background:var(--soft)"><b>미리 보기 · ${esc(p.file)}</b>
       <div class="mini" style="margin:4px 0">우리반 ${p.rows.length}명${p.miss.length ? ` (친구 목록에 없는 번호 ${p.miss.join(', ')} 는 건너뛰어요)` : ''}${p.skip.length ? ` · 건너뛴 줄 ${p.skip.length}개` : ''}</div>
       <table class="mini" style="width:100%;border-collapse:collapse">${p.cols.map(c => `<tr><td style="padding:2px 6px;border-bottom:1px dashed var(--line)">${esc(c.h.slice(0, 60))}${c.h.length > 60 ? '…' : ''}</td><td style="padding:2px 6px;border-bottom:1px dashed var(--line);white-space:nowrap">${c.q ? `<b>${c.q.id} ${esc(c.q.t)}</b>` : '기타 답'}</td></tr>`).join('')}</table>
@@ -4847,6 +4855,53 @@ function openSubjBulk() {
   setTimeout(() => { const el = $('#sbPaste'); if (el) { el.closest('section').scrollIntoView({ behavior: 'smooth', block: 'start' }); el.focus(); } }, 120);
 }
 function dashRefresh() { $('#mBody').innerHTML = viewDash(); syncRoute(); }
+
+/* ---------------- 📥 자료 넣기 (2026-12-24): 담임이 자료를 넣는 곳을 한 창에 모았어요 ----------------
+   반 전체로 넣는 칸(자기평가서 · 진로 특강)은 이 창 안에서 바로 넣고, 나머지는 그 자리로 데려가요.
+   맨 아래 '📂 아이들이 낸 파일'은 친구마다 올린 독후감 · 보고서 파일 이름을 한눈에 보여 줘요 (파일 이름 속 이름은 올릴 때 이미 지웠어요) */
+function openInbox() {
+  if (syncState !== 'cloud') return toast('🔑 로그인한 뒤에 쓸 수 있어요');
+  openModal('📥 자료 넣기', viewInbox(), true); RT.inbox = true;
+}
+function goRec(n) { closeModal(); V.tab = 'rec'; V.sid = D.students[0]?.id || null; V.sec = n; render(); window.scrollTo(0, 0); }
+function viewInbox() {
+  const L = D.students, N = L.length, has = fn => L.filter(s => { try { return fn(s); } catch (e) { return false; } }).length;
+  const card = (ic, t, what, cnt, btn, act) => `<div class="ibx-card"><b>${ic} ${t}</b><span class="mini">${what}</span>${cnt != null ? `<span class="cnt">지금 ${cnt}명 / ${N}명</span>` : ''}<button class="btn sm" onclick="${act}">${btn}</button></div>`;
+  // 📂 아이들이 낸 파일 (독후감 · 보고서 · 기록장)
+  const files = [];
+  L.forEach(s => (s.reads || []).forEach(r => files.push({ s, r })));
+  files.sort((a, b) => (a.s.num || 99) - (b.s.num || 99) || String(b.r.date).localeCompare(String(a.r.date)));
+  const byKid = new Map(); files.forEach(x => { if (!byKid.has(x.s.id)) byKid.set(x.s.id, []); byKid.get(x.s.id).push(x); });
+  const fileList = byKid.size ? `<table class="dtable" style="width:100%"><tr><th style="width:150px">친구</th><th>낸 파일</th></tr>
+    ${[...byKid.values()].map(arr => { const s = arr[0].s; return `<tr><td style="vertical-align:top;white-space:nowrap">${s.num ? s.num + '번 ' : ''}${esc(sname(s))}<div class="mini">${arr.length}개</div></td>
+      <td>${arr.map(({ r }) => `<div style="padding:3px 0;border-bottom:1px dashed var(--line);cursor:pointer" onclick="closeModal();openStudent('${s.id}',${r.kind === '독후감' ? 15 : 24})" title="눌러서 그 친구 자료 보기"><span class="chip">${esc(r.kind || '자료')}</span> 📎 <b>${esc(r.file || r.title || '(이름 없는 파일)')}</b> <span class="mini">${esc(r.date || '')} · ${(r.text || '').length.toLocaleString()}자</span></div>`).join('')}</td></tr>`; }).join('')}</table>`
+    : '<div class="empty">아직 아이들이 낸 파일이 없어요. 친구 화면의 📖 독후감 · 🔬 보고서 · 기록장에서 올려요.</div>';
+  return `<p class="lead" style="margin-top:0">담임이 넣는 자료를 <mark>한곳</mark>에 모았어요. 🔒 이름 칸은 어느 곳에서도 저장하지 않아요.</p>
+    <h4 class="ibx-h">① 여기서 바로 넣기 <span class="mini">반 전체 표</span></h4>
+    ${selfBulkBox('_ibx')}
+    ${actBulkBox('_ibx')}
+    <h4 class="ibx-h">② 그 자리로 가서 넣기 <span class="mini">반 전체</span></h4>
+    <div class="ibx-grid">
+      ${card('🧪', '진로검사 소견', '검사 회사 엑셀 · PDF', has(s => s.test), '진로검사로 →', 'goRec(21)')}
+      ${card('🏅', '상벌점', '학교 상벌점 화면 표 붙여 넣기', has(s => meritOf(s).length), '상벌점으로 →', 'goRec(17)')}
+      ${card('📋', '나이스 기록', '출결 · 창체 · 세특 · 교과 · 봉사 엑셀', has(s => niceTexts(s).length), '관리 › 생기부 자료 →', "openDash('rec')")}
+      ${card('📊', '성적 파일', '모의고사 · 내신 성적 엑셀', null, '관리 › 성적 파일 →', "openDash('score')")}
+      ${card('🏫', '전교 성적', '전교 성적표 엑셀', null, '관리 › 전교 성적 →', "openDash('school')")}
+      ${card('📘', '선택과목', '수강신청 결과 붙여 넣기', has(s => subjOk(s)), '선택과목 넣기 →', 'openSubjBulk()')}
+      ${card('🎨', '동아리', '동아리 명단 붙여 넣기 · 캡처', has(s => clubOf(s)), '관리 › 우리반 명단 →', "openDash('roster')")}
+      ${card('🗓️', '공통 행사', '행사 계획표 사진 · 직접 넣기', null, '관리 › 공통 행사 →', "openDash('ev')")}
+      ${card('📷', '사진', '학급 활동 사진', null, '관리 › 사진 →', "openDash('photo')")}
+      ${card('📅', '달력 가져오기', '다른 달력 앱 캡처', null, '관리 › 달력 →', "openDash('cal')")}
+    </div>
+    <h4 class="ibx-h">③ 친구마다 넣기</h4>
+    <div class="ibx-grid">
+      ${card('📖', '독후감', '학생이 낸 파일 (hwpx · docx · pdf · 사진)', has(s => (s.reads || []).some(r => r.kind === '독후감')), '독후감으로 →', 'goRec(15)')}
+      ${card('🔬', '보고서 · 기록장', '탐구 보고서 · 활동 기록장 파일', has(s => (s.reads || []).some(r => r.kind !== '독후감')), '보고서로 →', 'goRec(24)')}
+      ${card('🧩', '성격 검사', '마음한편 검사 결과', has(s => s.maum), '성격 검사로 →', 'goRec(25)')}
+    </div>
+    <h4 class="ibx-h">📂 아이들이 낸 파일 <span class="mini">${files.length}개 · ${byKid.size}명</span></h4>
+    ${fileList}`;
+}
 function viewDash() {
   const tabs = [['roster', '👥 우리반 명단'], ['cal', '📅 달력 가져오기'], ['ev', '🗓️ 공통 행사'], ['photo', '📷 사진'], ['score', '📊 성적 파일'], ['school', '🏫 전교 성적'], ['rec', '📋 생기부 자료']];  $('#modal .sheet').classList.toggle('xwide', DASH.tab === 'school');   // 전교 성적은 표가 넓어서 창을 더 넓게
   return `<div class="row" style="margin-bottom:12px">${tabs.map(([k, t]) => `<button class="pill ${DASH.tab === k ? 'on' : ''}" onclick="DASH.tab='${k}';dashRefresh()">${t}</button>`).join('')}</div>
@@ -6296,8 +6351,8 @@ function cycleFont() { const t = ['unz', 'gaegu', 'dodum']; S.font = t[(t.indexO
 function toggleBig() { S.big = S.big === 'on' ? 'off' : 'on'; saveSettings(); render(); }
 
 /* ---------------- 모달·토스트 ---------------- */
-function openModal(t, html, wide) { $('#mTitle').textContent = t; $('#mBody').innerHTML = html; $('#modal .sheet').classList.toggle('wide', !!wide); $('#modal .sheet').classList.remove('xwide'); $('#modal').classList.add('on'); }
-function closeModal() { $('#modal').classList.remove('on'); if (RT.dash) { RT.dash = false; syncRoute(); } }
+function openModal(t, html, wide) { RT.inbox = false; $('#mTitle').textContent = t; $('#mBody').innerHTML = html; $('#modal .sheet').classList.toggle('wide', !!wide); $('#modal .sheet').classList.remove('xwide'); $('#modal').classList.add('on'); }
+function closeModal() { $('#modal').classList.remove('on'); RT.inbox = false; if (RT.dash) { RT.dash = false; syncRoute(); } }
 let tt; function toast(m) { const t = $('#toast'); t.textContent = m; t.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => t.classList.remove('on'), Math.max(2600, String(m).length * 70)); }   // 긴 안내는 더 오래
 $('#modal').addEventListener('click', e => { if (e.target.id === 'modal') closeModal(); });
 
