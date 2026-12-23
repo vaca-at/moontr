@@ -3,6 +3,7 @@
 import * as M from './model.js';
 import { pageBase, coverBase, patternUrl, patternSize, esc } from './render.js';
 import * as Sync from './sync.js';
+import * as P from './plan.js';
 import {
   S, toast, changed, renderAll, rerender, addText, openDrawer, metaEdit, orderEdit, rerenderCal, pageById,
   flushNow, useCloud, openDash, SVG, photoSrc, LOCAL_PHOTO, targetPage, status, metaIdle, picsReady, hasInk,
@@ -65,6 +66,7 @@ const CK = on => on ? '<svg viewBox="0 0 20 20"><rect x="1" y="1" width="18" hei
   : '<svg viewBox="0 0 20 20"><rect x="2" y="2" width="16" height="16" rx="3" fill="none" stroke="#857569" stroke-width="1.6"/></svg>';
 const STAR = on => `<svg viewBox="0 0 24 24" style="width:20px;height:20px"><path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.9L12 16.9l-5.2 2.8 1-5.9-4.3-4.1 5.9-.8z" fill="${on ? '#f0a040' : 'none'}" stroke="${on ? '#f0a040' : '#b5a99d'}" stroke-width="1.6" stroke-linejoin="round"/></svg>`;
 const ICON = {
+  plan: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="3" y="5" width="5" height="14" rx="1"/><rect x="10" y="5" width="4" height="14" rx="1"/><rect x="16" y="5" width="5" height="14" rx="1"/></svg>',
   memo: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 3h10l4 4v14H5z"/><path d="M9 10h6M9 14h6M9 18h3"/><path d="M15 3v4h4"/></svg>',
   add: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 3h9l4 4v14H6z"/><path d="M12 10v7M8.5 13.5h7"/></svg>',
   paper: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 0 0 16z" fill="currentColor" opacity=".35"/></svg>',
@@ -502,9 +504,21 @@ function paperSheet(p) {
     else if (p.kind.startsWith('weekly')) h += `<div class="grp-t">위클리 모양</div><div class="chips">${M.WEEKLY.map(k => `<button class="chip ${p.kind === k ? 'on' : ''}" data-kind="${k}">${esc(M.kindName(k).replace('위클리 (', '').replace(')', ''))}</button>`).join('')}</div>`;
     else if (M.isDaily(p.kind)) h += `<div class="grp-t">데일리 모양</div><div class="chips">${M.DAILY.map(k => `<button class="chip ${p.kind === k ? 'on' : ''}" data-kind="${k}">${esc(M.kindName(k).replace('데일리 (', '').replace(')', ''))}</button>`).join('')}</div>`;
     h += `<div class="grp-t">종이 색</div><div class="dots" style="gap:12px">${M.CAT.papers.map(([n, c], i) => `<button data-paper="${i}" style="border:0;background:none;display:flex;flex-direction:column;align-items:center;gap:4px;font-size:12px;padding:0"><span class="cdot ${p.paper === i ? 'on' : ''}" style="background:${c};width:40px;height:40px;display:block"></span>${esc(n)}</button>`).join('')}</div>`;
-    h += `<div class="grp-t">무늬</div><div class="chips"><button class="chip ${p.pattern == null ? 'on' : ''}" data-pat="">없음</button>${ownedPatterns().map(g => `<button class="chip ${p.pattern === g.pattern ? 'on' : ''}" data-pat="${g.pattern}">${esc(g.name)}</button>`).join('')}<button class="chip" data-shop>상점에서 더 보기</button></div>`;
+    // 무늬 (2026-12-23 문쌤: 있는 줄도 몰랐어요 → 여섯 가지를 다 그림으로, 안 산 것은 눌러서 상점으로)
+    const bg = (M.CAT.papers[p.paper] || M.CAT.papers[0])[1];
+    const patCell = g => { const on = (p.pattern ?? null) === (g ? g.pattern : null), own = !g || owned(g.id);
+      return `<button ${own ? `data-pat="${g ? g.pattern : ''}"` : 'data-shop'} style="border:0;background:none;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:12px;padding:0;width:66px;flex:none;cursor:pointer;color:var(--ink)">
+        <span style="position:relative;display:block;width:58px;height:58px;border-radius:10px;background:${bg};${g ? `background-image:${patternUrl(g.pattern, 'rgba(74,59,54,.24)', 15)};background-size:${patternSize(g.pattern, '100%', 15)};` : ''}box-shadow:inset 0 0 0 ${on ? 3 : 1}px ${on ? 'rgba(74,59,54,.75)' : 'rgba(0,0,0,.12)'}">${g ? '' : '<span style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--sub);font-size:20px">⦸</span>'}${own ? '' : '<span style="position:absolute;top:4px;right:4px;width:16px;height:16px;border-radius:50%;background:rgba(74,59,54,.55);color:#fff;font-size:9px;display:flex;align-items:center;justify-content:center">🔒</span>'}</span>
+        ${esc(g ? g.name : '없음')}<span class="snote" style="margin:0;font-size:11px">${own ? '&nbsp;' : `연필 ${g.price}`}</span></button>`; };
+    h += `<div class="grp-t">무늬</div><div style="display:flex;gap:8px;overflow-x:auto;padding:2px 0">${patCell(null)}${SHOP_PATTERNS.map(patCell).join('')}</div>`;
     h += `<div style="display:flex;gap:10px;margin-top:14px"><button class="sbtn" style="flex:1" data-all>모든 쪽을 이 종이로</button><button class="sbtn" style="flex:1" data-new>새 속지만 이 색으로</button></div>`;
     h += `<p class="snote">지금 새 속지 기본 색: ${esc((M.CAT.papers[Math.min(S.meta.fixedPaper ?? 1, M.CAT.papers.length - 1)] || ['크림'])[0])}${S.meta.autoPaper ? ' (그때그때 다른 색)' : ''}</p>`;
+    // 전체 속지 구성 (2026-12-23 문쌤: 종이 창에서 바로) — 설정의 '속지 구성'과 같은 것
+    const m = S.meta;
+    h += `<div class="grp-t">전체 속지 구성</div><div class="grp">
+      <div class="srow"><span class="grow">먼슬리 시작 요일</span><select data-mb="monStart"><option value="0" ${m.monStart ? '' : 'selected'}>일요일</option><option value="1" ${m.monStart ? 'selected' : ''}>월요일</option></select></div>
+      <div class="srow"><span class="grow">먼슬리 날짜</span><select data-mb="monBlank"><option value="0" ${m.monBlank ? '' : 'selected'}>넣기</option><option value="1" ${m.monBlank ? 'selected' : ''}>비워 두기</option></select></div></div>
+      <p class="snote">먼슬리 · 위클리 · 데일리 구성과 시작 달 ~ 끝 달은 앱의 종이 창 › '속지 구성 바꾸기'에서 바꿔요. 쓴 쪽은 지우지 않아요.</p>`;
     sh.body.innerHTML = h;
   }
   draw();
@@ -525,6 +539,7 @@ function paperSheet(p) {
     }
     if (e.target.closest('[data-new]')) { metaEdit(m => { m.autoPaper = false; m.fixedPaper = p.paper; }); sh.close(); toast('새 속지는 이 색으로 넣어요'); }
   });
+  sh.body.addEventListener('change', e => { const t = e.target; if (t.dataset.mb) { const v = t.value === '1'; metaEdit(m => { m[t.dataset.mb] = v; }); renderAll(); draw(); } });
 }
 
 // ════════ 목차 (IndexSheet)
@@ -676,6 +691,48 @@ export function photoSheet(bmp, page) {
   };
 }
 
+// ════════ 속지 구성 바꾸기 (앱 PlanPicker, 2026-12-23 문쌤: 웹 메뉴에서 바로). 쓴 쪽은 그대로, 빈 틀만 더하고 빼요
+export function planSheet() {
+  const now0 = P.guess(S.pages, S.meta); let plan = { ...now0 }, busy = false;
+  const sh = sheet('속지 구성', { wide: true, foot: true, done: '닫기' });
+  const strip = c => `<div class="pstrip">${[...P.STRIP[c]].map(k => `<span class="${k}">${k.toUpperCase()}</span>`).join('')}<em>…</em></div>`;
+  async function draw() {
+    const d = await P.apply(S.pages, S.meta, S.book, plan, hasInk, { ids: false }), kept = S.pages.filter(p => P.written(p, hasInk)).length;
+    const same = plan.combo === now0.combo && plan.from === now0.from && plan.to === now0.to && !!S.meta.plan;
+    sh.body.innerHTML = `<div class="snote" style="margin:0 2px 10px">지금: ${esc(P.NAME[now0.combo])} · ${P.ymText(now0.from)} ~ ${P.ymText(now0.to)}</div>
+      <div class="pcards">${P.ORDER.map(c => `<button class="pcard ${plan.combo === c ? 'on' : ''}" data-combo="${c}"><div class="pt"><b>${esc(P.NAME[c])}</b>${c === 1 ? '<span class="rec">추천</span>' : ''}<span class="grow"></span><span class="pc ${plan.combo === c ? 'on' : ''}"></span></div><div class="snote" style="margin:2px 0 0">${esc(P.NOTE[c])}</div>${strip(c)}</button>`).join('')}</div>
+      <div class="grp-t">기간</div><div class="grp"><div class="srow" style="gap:10px;flex-wrap:wrap"><label class="pmon">시작 달<input type="month" data-pm="from" value="${plan.from}"></label><span style="font-size:18px;color:var(--sub)">~</span><label class="pmon">끝 달<input type="month" data-pm="to" value="${plan.to}"></label></div></div>
+      <p class="snote">언제든 바꿀 수 있어요 · 쓴 내용은 그대로 남아요</p>
+      <div class="grp-t">바뀌는 것</div><div class="grp"><div class="srow">${d.add === 0 && d.drop === 0 ? '없어요' : `빈 틀 ${d.add}장 더하기 · ${d.drop}장 빼기`}</div></div>
+      <div class="grp-t">그대로인 것</div><div class="grp"><div class="srow" style="display:block;line-height:1.7">· 글 · 스티커 · 펜 · 사진이 있는 쪽 ${kept}장<br>· 달력 칸에 쓴 일정 · 메모 모두<br>· 노트 · 할 일 같은 다른 속지</div></div>
+      ${plan.combo !== 1 ? '<p class="snote">데일리는 이번 달까지 먼저 넣고, 다음 달은 앱을 열면 그달에 저절로 더해요.</p>' : ''}`;
+    sh.foot.innerHTML = `<div style="display:flex;align-items:center;gap:10px"><span class="grow snote" style="flex:1;margin:0">쓴 쪽은 지우지 않아요. 빈 틀만 더하고 빼요.</span><button class="sbtn main" data-plan-go ${same || busy ? 'disabled' : ''} style="font-size:17px;padding:9px 22px">${busy ? '바꾸는 중…' : '바꾸기'}</button></div>`;
+  }
+  draw();
+  sh.body.addEventListener('click', e => { const c = e.target.closest('[data-combo]'); if (c) { plan.combo = +c.dataset.combo; draw(); } });
+  sh.body.addEventListener('change', e => {
+    const f = e.target.dataset.pm; if (!f || !/^\d{4}-\d{2}$/.test(e.target.value)) return;
+    plan[f] = e.target.value;
+    if (plan.to < plan.from) { if (f === 'from') plan.to = plan.from; else plan.from = plan.to; }
+    const [fy, fm] = P.ymOf(plan.from), [ty, tm] = P.ymOf(plan.to);      // 5년이 넘으면 반대쪽을 당겨요
+    if (ty * 12 + tm - fy * 12 - fm >= 60) { if (f === 'from') { const x = fy * 12 + fm - 1 + 59; plan.to = `${Math.floor(x / 12)}-${String(x % 12 + 1).padStart(2, '0')}`; } else { const x = ty * 12 + tm - 1 - 59; plan.from = `${Math.floor(x / 12)}-${String(x % 12 + 1).padStart(2, '0')}`; } }
+    draw();
+  });
+  sh.foot.addEventListener('click', async e => {
+    if (!e.target.closest('[data-plan-go]') || busy) return;
+    busy = true; draw();
+    try {
+      const d = await P.apply(S.pages, S.meta, S.book, plan, hasInk);
+      const have = new Set(S.pages.map(p => p.id)), add = d.added.filter(p => !have.has(p.id));
+      for (const [p, f, v] of d.stamp) { p[f] = v; if (!d.removed.includes(p.id)) changed(p.id); }
+      const ok = await orderEdit(d.out, { added: add, removed: d.removed });
+      if (ok !== false) await metaEdit(m => { m.plan = { combo: plan.combo, from: plan.from, to: plan.to }; });
+      toast(ok === false ? '저장하지 못했어요 · 새로고침해 주세요' : `속지 구성을 바꿨어요 · 빈 틀 ${d.add}장 더하고 ${d.drop}장 뺐어요`);
+      sh.close();
+    } catch (err) { console.error(err); toast('속지 구성을 바꾸지 못했어요'); busy = false; draw(); }
+  });
+}
+
 // ════════ 메모 (2026-12-23 문쌤): 메뉴에서 쓰면 다이어리 맨 뒤 노트 속지(lined)에 날짜와 함께 들어가요.
 //  이 기기에서 지난번에 메모를 넣은 노트 쪽이 남아 있고 줄이 남으면 그 아래에 이어서, 아니면 새 노트 쪽을 맨 뒤에 넣어요.
 const MEMO_KEY = () => 'dakku-web-memo-page-' + (S.book || 'main'), MEMO_WRAP = 28;
@@ -731,12 +788,12 @@ export function memoSheet() {
 // ════════ 메뉴 (위쪽 '메뉴'). 넓은 화면은 왼쪽 세로 메뉴 + 오른쪽 넓은 칸, 휴대폰은 단추 칸
 const MENU = () => {
   const bal = M.balance(S.meta);
-  return [['memo', ICON.memo, '메모', '노트 속지에 들어가요'], ['add', ICON.add, '속지 넣기', ''], ['index', ICON.list, '목차', `${S.pages.length}쪽`], ['events', ICON.cal, '중요한 일정', '디데이'],
+  return [['memo', ICON.memo, '메모', '노트 속지에 들어가요'], ['add', ICON.add, '속지 넣기', ''], ['plan', ICON.plan, '속지 구성', P.NAME[P.guess(S.pages, S.meta).combo]], ['index', ICON.list, '목차', `${S.pages.length}쪽`], ['events', ICON.cal, '중요한 일정', '디데이'],
     ['photo', ICON.image, '사진 넣기', ''], ['shop', ICON.shop, '상점', S.meta.wallet ? `연필 ${bal}개` : ''], ['shelf', ICON.shelf, '책장', ''],
     ['print', ICON.print, '인쇄 · PDF', '모든 쪽'], ['dash', ICON.dash, '대시보드', '']];
 };
-const MENU_RUN = { memo: () => memoSheet(), add: () => addPageSheet(Math.max(-1, idx(targetPage() || { id: '' }))), index: indexSheet, events: eventsSheet, photo: () => addPhoto(), shop: shopSheet, shelf: shelfSheet, print: printAll, dash: openDash, settings: settingsSheet };
-const MENU_PANE = new Set(['memo', 'add', 'index', 'events', 'shop', 'shelf']);    // 오른쪽 칸에 여는 것 (나머지는 메뉴를 닫고 바로)
+const MENU_RUN = { plan: () => planSheet(), memo: () => memoSheet(), add: () => addPageSheet(Math.max(-1, idx(targetPage() || { id: '' }))), index: indexSheet, events: eventsSheet, photo: () => addPhoto(), shop: shopSheet, shelf: shelfSheet, print: printAll, dash: openDash, settings: settingsSheet };
+const MENU_PANE = new Set(['plan', 'memo', 'add', 'index', 'events', 'shop', 'shelf']);    // 오른쪽 칸에 여는 것 (나머지는 메뉴를 닫고 바로)
 let menuLast = 'index';
 export function mainMenu() {
   const split = innerWidth >= 760;
@@ -782,12 +839,13 @@ export function shopSheet() {
     }
     const card = g => {
       const own = owned(g.id), free = gift && !g.pattern && !!w, can = canBuy() && (free || bal >= g.price);
-      return `<div class="good">${g.pattern ? `<div class="pat" style="background-image:${patternUrl(g.pattern, 'rgba(74,59,54,.16)', 26)};background-size:${patternSize(g.pattern, '100%', 26)}"></div>` : `<img src="${M.img(g.cover)}" alt="${esc(g.name)} 크게 보기" data-peek="${g.id}" loading="lazy">`}
+      return `<div class="good">${g.pattern ? `<div class="pat" style="background-image:${patternUrl(g.pattern, 'rgba(74,59,54,.26)', 22)};background-size:${patternSize(g.pattern, '100%', 22)}"></div>` : `<img src="${M.img(g.cover)}" alt="${esc(g.name)} 크게 보기" data-peek="${g.id}" loading="lazy">`}
         <div class="nm">${esc(g.name)}</div><div class="bt">${g.pattern ? '' : '<span>200장</span>'}<span style="flex:1"></span>${own ? '<span style="color:var(--deep)">있어요</span>' : `<button class="sbtn ${can ? 'main' : ''}" data-buy="${g.id}" ${can ? '' : 'disabled'} style="padding:5px 12px"><span class="coin">${free ? '무료' : `<i></i>${g.price}`}</span></button>`}</div>
         ${!own && canBuy() && !free && bal < g.price ? `<div class="snote" style="margin:0">${g.price - bal}개 더 모으면 살 수 있어요</div>` : ''}</div>`;
     };
+    // 2026-12-23 문쌤: 무늬가 스티커 판 맨 아래라 있는 줄 몰랐어요 → 위로
+    h += `<div class="grp-t" style="font-size:18px;color:var(--ink)">종이 무늬 <small class="snote">표지와 속지 종이에 깔아요. 종이 창에서도 골라요</small></div><div class="goods">${SHOP_PATTERNS.map(card).join('')}</div>`;
     h += `<div class="grp-t" style="font-size:18px;color:var(--ink)">스티커 판 <small class="snote">한 판에 200장, 누르면 크게 보여요</small></div><div class="goods">${PACK_GOODS.map(card).join('')}</div>`;
-    h += `<div class="grp-t" style="font-size:18px;color:var(--ink)">무늬 <small class="snote">표지와 속지 종이에 깔아요</small></div><div class="goods">${SHOP_PATTERNS.map(card).join('')}</div>`;
     h += '<p class="snote" style="text-align:center">연필은 쓰면서 모으는 것이라 돈으로 살 수 없어요.</p>';
     sh.body.innerHTML = h;
     if (ask) sh.body.scrollTop = 0;
@@ -923,7 +981,7 @@ export function settingsSheet() {
     h += `<div class="grp-t">속지 구성</div><div class="grp">
       <div class="srow"><span class="grow">먼슬리 시작 요일</span><select data-mb="monStart"><option value="0" ${m.monStart ? '' : 'selected'}>일요일</option><option value="1" ${m.monStart ? 'selected' : ''}>월요일</option></select></div>
       <div class="srow"><span class="grow">먼슬리 날짜</span><select data-mb="monBlank"><option value="0" ${m.monBlank ? '' : 'selected'}>넣기</option><option value="1" ${m.monBlank ? 'selected' : ''}>비워 두기</option></select></div></div>
-      <p class="snote">시작 요일 · 날짜는 모든 먼슬리에 함께 적용돼요. 먼슬리 · 위클리 · 데일리 구성과 시작 달 ~ 끝 달은 앱의 '속지 구성 바꾸기'에서 바꿔요.</p>`;
+      <p class="snote">시작 요일 · 날짜는 모든 먼슬리에 함께 적용돼요. 먼슬리 · 위클리 · 데일리 구성과 시작 달 ~ 끝 달은 메뉴 › 속지 구성에서 바꿔요.</p>`;
     h += `<div class="grp-t">종이 · 글씨</div><div class="grp">
       <div class="srow"><span class="grow">새 속지는 그때그때 다른 색으로</span><input type="checkbox" data-mb="autoPaper" ${m.autoPaper ? 'checked' : ''}></div>
       ${m.autoPaper ? '' : `<div class="srow"><span class="grow">새 속지 종이 색</span><select data-mi="fixedPaper">${M.CAT.papers.map(([n], i) => `<option value="${i}" ${(m.fixedPaper ?? 1) === i ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></div>`}
@@ -934,7 +992,7 @@ export function settingsSheet() {
       <div class="srow"><span class="grow">모양</span><select data-look>${looks.map((l, i) => `<option value="${i}" ${i === look ? 'selected' : ''}>${esc(l.name)}</option>`).join('')}</select></div>
       <div class="srow"><span class="grow">지금 보기</span><button class="sbtn" data-a="dash">열기</button></div></div>`;
     h += `<div class="grp-t">도움</div><div class="grp"><div class="srow"><a class="grow" href="/dakku/guide/" target="_blank" rel="noopener">사용 설명서</a></div><div class="srow"><a class="grow" href="/dakku/privacy.html" target="_blank" rel="noopener">개인정보 처리방침</a></div></div>
-      <p class="snote">펜 그림 · 사진으로 스티커 만들기 · 속지 구성 바꾸기 · 잠금 · 위젯은 아이폰 · 아이패드 DAKKU 앱에서 해요.</p>`;
+      <p class="snote">펜 그림 · 사진으로 스티커 만들기 · 잠금 · 위젯은 아이폰 · 아이패드 DAKKU 앱에서 해요.</p>`;
     sh.body.innerHTML = h;
   }
   draw();

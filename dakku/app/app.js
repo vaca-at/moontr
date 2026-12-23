@@ -268,7 +268,7 @@ function drawPage(s, p, i = S.pages.indexOf(p)) {
   }
 }
 import { patternUrl, patternSize } from './render.js';
-const patUrl = k => patternUrl(k, 'rgba(74,59,54,.055)');
+const patUrl = k => patternUrl(k, 'rgba(74,59,54,.08)');      // 앱과 같은 진하기 (2026-12-23)
 export function rerender(id) { const s = document.querySelector(`section[data-id="${id}"]`); if (!s) return; if (id === 'cover') return renderAll(); drawPage(s, pageById(id)); }
 function drawItems(s, p, locked, wide) {
   const lay = s.querySelector('.items'); lay.innerHTML = '';
