@@ -642,6 +642,21 @@ service cloud.firestore {
     match /gt_categories/{id} { allow read: if true; allow write: if isTeacher(); }
     match /gt_items/{id}      { allow read: if true; allow write: if isTeacher(); }
     match /gt_memos/{id}      { allow read: if true; allow write: if isTeacher(); }
+    // 해외연수 방 배정 짝 (2026-12-23): 누구나 넣고 · 고치고 · 지워요. 문서 하나(main), 칸은 seats · at 만
+    match /gt_rooms/{id} {
+      allow read: if true;
+      allow create, update: if id == 'main' && request.resource.data.keys().hasOnly(['seats', 'at'])
+        && request.resource.data.seats is map && request.resource.data.seats.size() <= 300;
+      allow delete: if isTeacher();
+    }
+    // 방 배정 바뀐 기록: 누구나 남기고, 관리자만 읽고 지워요 (잘못 지운 것 되돌리기)
+    match /gt_rooms_log/{id} {
+      allow create: if request.resource.data.keys().hasOnly(['k', 'from', 'to', 'at'])
+        && request.resource.data.k is string && request.resource.data.k.size() < 40
+        && request.resource.data.from is string && request.resource.data.from.size() < 60
+        && request.resource.data.to is string && request.resource.data.to.size() < 60;
+      allow read, delete: if isTeacher();
+    }
 
     // 익명 접속 기록 (종류・카테고리명・시각만): 누구나 남기기(정해진 항목만), 관리자만 보기・지우기
     match /gt_logs/{id} {
