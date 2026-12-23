@@ -2695,7 +2695,7 @@ function drawCharts(st) {
 function secActs(st) {
   const cnt = a => st.acts.filter(x => x.area === a).length;
   const list = [...st.acts].filter(a => V.actFilter ? a.area === V.actFilter : true).sort((a, b) => b.date.localeCompare(a.date));
-  return `<div class="cols" style="grid-template-columns:minmax(0,1fr) minmax(0,1.4fr)">
+  return `${actBulkBox()}<div class="cols" style="grid-template-columns:minmax(0,1fr) minmax(0,1.4fr)">
     <div class="box"><div class="hd mustard"><span class="n">1</span>활동 쌓기</div><div class="bd">
       <p class="lead">독서도, 탐구도 <mark>하나씩</mark> 쌓아요.</p>
       <div class="row"><div class="field" style="flex:1"><label>날짜</label><input type="date" id="aDate" value="${today()}"></div>
@@ -2719,6 +2719,60 @@ function addAct() {
   if (!piiOk(title + ' ' + text)) return;
   st.acts.push({ id: uid(), date: $('#aDate').value || today(), area: $('#aArea').value, title, text });
   saveStudent(st); toast('🌱 쌓였어요'); render();
+}
+/* --- 📥 반 전체 활동 넣기 (2026-12-24): 진로 특강 · 강연 기록 같은 표를 한꺼번에 쌓아요 ---
+   표 머리글: 학번(또는 번호) · 날짜 · 영역 · 제목 · 내용. 🔒 이름 칸은 읽지 않고, 내용 속 이름은 '○○'로 바꿔요.
+   같은 친구 · 같은 영역 · 같은 날짜 · 같은 제목이 이미 있으면 새로 쌓지 않고 내용만 새것으로 바꿔요 (다시 올려도 두 번 안 쌓여요) */
+let ACTP = null;   // 미리 보기 { rows: [{ no, list: [{ date, area, title, text }] }], file, miss }
+function actParse(aoa, file) {
+  const hi = aoa.findIndex(r => r.some(c => /^(학번|번호)$/.test(String(c).trim())));
+  if (hi < 0) throw new Error('학번이나 번호 칸이 있는 머리글 줄을 찾지 못했어요');
+  const h = aoa[hi].map(x => String(x || '').trim()), ix = headIx(h);
+  const f = re => h.findIndex(x => re.test(x));
+  const iD = f(/날짜|일자/), iA = f(/^영역$/), iT = f(/제목|강좌|활동명/), iX = f(/내용|특기|피드백/);
+  if (iX < 0 && iT < 0) throw new Error('제목이나 내용 칸이 있어야 해요');
+  const by = new Map();
+  aoa.slice(hi + 1).forEach(r => {
+    const no = rowNo(r, ix); if (!no) return;
+    const name = ix.name >= 0 ? String(r[ix.name] || '').trim() : '';
+    const area = ACT_AREAS.includes(String(r[iA] || '').trim()) ? String(r[iA]).trim() : '진로';
+    const title = iT >= 0 ? scrubName(String(r[iT] || '').trim(), name) : '';
+    const text = iX >= 0 ? scrubName(String(r[iX] || '').trim(), name) : '';
+    if (!title && !text) return;
+    const d = String(r[iD] || '').trim().replace(/\./g, '-').replace(/-$/, ''), dm = d.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+    const date = dm ? `${dm[1]}-${dm[2].padStart(2, '0')}-${dm[3].padStart(2, '0')}` : today();
+    if (!by.has(no)) by.set(no, { no, list: [] });
+    by.get(no).list.push({ date, area, title, text });
+  });
+  const rows = [...by.values()].sort((a, b) => a.no - b.no);
+  return { rows, file, miss: rows.filter(r => !byNum(r.no)).map(r => r.no) };
+}
+async function actFile(input) { const f = input.files[0]; input.value = ''; if (!f) return; try { ACTP = actParse(await fileRows(f), f.name); render(); } catch (e) { toast('📥 ' + e.message); } }
+function actPaste() { const t = $('#actTsv')?.value || ''; if (!t.trim()) return toast('머리글 줄까지 복사해 붙여 넣어 주세요'); try { ACTP = actParse(tsvRows(t), '붙여 넣기'); render(); } catch (e) { toast('📥 ' + e.message); } }
+function actSave() {
+  const p = ACTP; if (!p) return; let add = 0, upd = 0, kids = 0;
+  p.rows.forEach(r => {
+    const st = byNum(r.no); if (!st) return; kids++;
+    r.list.forEach(a => {
+      const old = st.acts.find(x => x.area === a.area && x.date === a.date && (x.title || '') === a.title);
+      if (old) { if (old.text !== a.text) { old.text = a.text; upd++; } } else { st.acts.push({ id: uid(), ...a }); add++; }
+    });
+    saveStudent(st);
+  });
+  ACTP = null; render(); toast(`📥 ${kids}명 · 새로 ${add}개${upd ? ` · 고친 것 ${upd}개` : ''} 쌓았어요`);
+}
+function actBulkBox() {
+  const p = ACTP, n = p ? p.rows.reduce((s, r) => s + (byNum(r.no) ? r.list.length : 0), 0) : 0;
+  return `<details class="box" style="margin-bottom:14px" ${p ? 'open' : ''}><summary class="hd blue" style="cursor:pointer;list-style:none"><span class="n">📥</span>반 전체 활동 넣기 <span class="sp mini" style="color:#fff">진로 특강 · 강연 기록 표</span></summary><div class="bd">
+    <p class="mini" style="margin-top:0">머리글이 <b>학번(또는 번호) · 날짜 · 영역 · 제목 · 내용</b>인 엑셀을 올리거나, 머리글 줄까지 복사해 붙여 넣어요. 영역이 비어 있으면 '진로'로 쌓아요. 🔒 이름 칸은 저장하지 않아요. 같은 기록을 다시 올려도 두 번 쌓이지 않아요.</p>
+    <div class="row"><label class="btn sm">📂 엑셀 올리기<input type="file" accept=".xlsx,.xls,.csv" hidden onchange="actFile(this)"></label></div>
+    <textarea id="actTsv" style="min-height:60px;margin-top:8px;font-size:12.5px" placeholder="또는 여기에 붙여 넣기 (머리글 줄 포함)"></textarea>
+    <button class="btn ghost sm" onclick="actPaste()">👀 미리 보기</button>
+    ${p ? `<div class="item" style="margin-top:10px;background:var(--soft)"><b>미리 보기 · ${esc(p.file)}</b>
+      <div class="mini" style="margin:4px 0">${p.rows.length}명 · 기록 ${n}개${p.miss.length ? ` (친구 목록에 없는 번호 ${p.miss.join(', ')} 는 건너뛰어요)` : ''}</div>
+      <table class="mini" style="width:100%;border-collapse:collapse">${p.rows.slice(0, 40).map(r => `<tr><td style="padding:2px 6px;border-bottom:1px dashed var(--line);white-space:nowrap">${r.no}번</td><td style="padding:2px 6px;border-bottom:1px dashed var(--line)">${r.list.map(a => esc(a.title || a.text.slice(0, 30))).join(' · ')}</td></tr>`).join('')}</table>
+      <div class="row" style="margin-top:8px"><button class="btn" onclick="actSave()">💾 ${n}개 쌓기</button><button class="btn ghost sm" onclick="ACTP=null;render()">그만</button></div></div>` : ''}
+  </div></details>`;
 }
 
 /* ================= 📖 독후감 (2026-12-14) =================
@@ -3016,7 +3070,7 @@ function rowNo(r, ix) {
 }
 function headIx(h) {
   const f = re => h.findIndex(x => re.test(String(x).trim()));
-  return { sid: f(/학번/), cls: f(/^반$|^반\s*\(|^학급$/), no: f(/^번호$|^번$|^출석\s*번호$/), name: f(/^이름$|^성명$|^학생\s*이름$/) };
+  return { sid: f(/학번/), cls: f(/^반$|^반\s*\(|^학급$/), no: f(/^번호$|^번$|^출석\s*번호$/), name: f(/^이름$|^성명$|^학생\s*이름$|이름을\s*(작성|쓰|적|기입)/) };   // 구글 폼 '1-2. 본인의 이름을 작성하세요.' 같은 머리글도 이름 칸으로 봐요
 }
 
 /* --- 📝 자기평가서: 반 전체 올리기 --- */
