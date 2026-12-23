@@ -18,6 +18,7 @@ function paneSheet(host, title, { foot = false, onClose } = {}) {
   host.__cur?.close(true);
   host.innerHTML = `<div class="sh-h"><b>${esc(title)}</b><button type="button" data-x hidden></button></div><div class="sh-b"></div>${foot ? '<div class="sh-f"></div>' : ''}`;
   const api = { el: host, body: host.querySelector('.sh-b'), foot: host.querySelector('.sh-f'), title: t => { host.querySelector('.sh-h b').textContent = t; }, close, pane: true };
+  host.querySelector('[data-x]').addEventListener('click', e => e.stopPropagation());     // 숨은 '닫기'가 메뉴 창까지 닫지 않게
   let closed = false;
   // switching = 왼쪽에서 다른 것을 골라 바뀌는 것. 아니면(쪽으로 가기 · 다른 창 열기 …) 메뉴까지 닫아요
   async function close(switching = false) {
@@ -64,6 +65,7 @@ const CK = on => on ? '<svg viewBox="0 0 20 20"><rect x="1" y="1" width="18" hei
   : '<svg viewBox="0 0 20 20"><rect x="2" y="2" width="16" height="16" rx="3" fill="none" stroke="#857569" stroke-width="1.6"/></svg>';
 const STAR = on => `<svg viewBox="0 0 24 24" style="width:20px;height:20px"><path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.9L12 16.9l-5.2 2.8 1-5.9-4.3-4.1 5.9-.8z" fill="${on ? '#f0a040' : 'none'}" stroke="${on ? '#f0a040' : '#b5a99d'}" stroke-width="1.6" stroke-linejoin="round"/></svg>`;
 const ICON = {
+  memo: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 3h10l4 4v14H5z"/><path d="M9 10h6M9 14h6M9 18h3"/><path d="M15 3v4h4"/></svg>',
   add: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 3h9l4 4v14H6z"/><path d="M12 10v7M8.5 13.5h7"/></svg>',
   paper: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 0 0 16z" fill="currentColor" opacity=".35"/></svg>',
   copy: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V4H4v13h4"/></svg>',
@@ -674,15 +676,67 @@ export function photoSheet(bmp, page) {
   };
 }
 
+// ════════ 메모 (2026-12-23 문쌤): 메뉴에서 쓰면 다이어리 맨 뒤 노트 속지(lined)에 날짜와 함께 들어가요.
+//  이 기기에서 지난번에 메모를 넣은 노트 쪽이 남아 있고 줄이 남으면 그 아래에 이어서, 아니면 새 노트 쪽을 맨 뒤에 넣어요.
+const MEMO_KEY = () => 'dakku-web-memo-page-' + (S.book || 'main'), MEMO_WRAP = 28;
+function memoLines(text) {
+  const t = M.today(), wd = '일월화수목금토'[t.getUTCDay()], out = [`${t.getUTCMonth() + 1}월 ${t.getUTCDate()}일 (${wd}) 메모`];
+  for (const raw of text.replace(/\r/g, '').split('\n')) {
+    let l = raw.trimEnd(); if (!l) { out.push(''); continue; }
+    while (l.length > MEMO_WRAP) { let k = l.lastIndexOf(' ', MEMO_WRAP); if (k < MEMO_WRAP * 0.5) k = MEMO_WRAP; out.push(l.slice(0, k).trimEnd()); l = l.slice(k).trimStart(); }
+    out.push(l);
+  }
+  while (out.length > 1 && out[out.length - 1] === '') out.pop();
+  return out;
+}
+async function putMemo(text) {
+  const add = memoLines(text), cap = (M.slotsOf('lined') || []).length || 27;
+  let p = pageById(localStorage.getItem(MEMO_KEY()) || '');
+  if (p && p.kind === 'lined') {
+    const l = (p.lines || []).slice(); while (l.length && l[l.length - 1] === '') l.pop();
+    if (l.length + (l.length ? 1 : 0) + add.length <= cap) {
+      p.lines = l.length ? l.concat([''], add) : add; changed(p.id); rerender(p.id); return p;
+    }
+  }
+  const o = M.insertPages(S.meta, S.pages, 'lined', 1, S.pages.length - 1), np = o.added[0];
+  np.lines = add.slice(0, cap);
+  await orderEdit(o.pages, { added: o.added });
+  localStorage.setItem(MEMO_KEY(), np.id);
+  return np;
+}
+export function memoSheet() {
+  const sh = sheet('메모', { wide: true, foot: true, done: '닫기' });
+  sh.body.innerHTML = `<div class="snote" style="margin:2px 2px 10px">쓴 글은 다이어리 맨 뒤 노트 속지에 날짜와 함께 들어가요. 다음 메모는 같은 쪽 아래에 이어서, 쪽이 차면 새 노트 쪽에 넣어요.</div>
+    <textarea class="memo" data-memo-new placeholder="떠오른 생각, 장 볼 것, 들은 말 …" style="min-height:300px"></textarea>
+    <div data-memo-last class="snote" style="margin:10px 2px 0"></div>`;
+  sh.foot.innerHTML = `<div style="display:flex;align-items:center;gap:10px"><span class="grow snote" style="flex:1;margin:0">Ctrl · ⌘ + Enter 로도 넣어요</span><button class="sbtn main" data-memo-go style="font-size:17px;padding:9px 22px">다이어리에 넣기</button></div>`;
+  const ta = sh.body.querySelector('[data-memo-new]'), last = sh.body.querySelector('[data-memo-last]'), go = sh.foot.querySelector('[data-memo-go]');
+  setTimeout(() => ta.focus(), 50);
+  const run = async () => {
+    const v = ta.value; if (!v.trim()) { ta.focus(); return; }
+    go.disabled = true;
+    try {
+      const p = await putMemo(v), n = S.pages.findIndex(x => x.id === p.id) + 1;
+      ta.value = ''; ta.focus();
+      last.innerHTML = `${n}쪽 노트에 넣었어요 · <button class="sbtn" data-memo-see="${esc(p.id)}" style="padding:3px 12px">그 쪽 보기</button>`;
+      toast(`메모를 ${n}쪽에 넣었어요`);
+    } catch (e) { console.error(e); toast('메모를 넣지 못했어요'); }
+    go.disabled = false;
+  };
+  go.addEventListener('click', run);
+  ta.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && !e.isComposing) { e.preventDefault(); run(); } });
+  last.addEventListener('click', e => { const b = e.target.closest('[data-memo-see]'); if (b) { sh.close(); scrollToPage(b.dataset.memoSee); } });
+}
+
 // ════════ 메뉴 (위쪽 '메뉴'). 넓은 화면은 왼쪽 세로 메뉴 + 오른쪽 넓은 칸, 휴대폰은 단추 칸
 const MENU = () => {
   const bal = M.balance(S.meta);
-  return [['add', ICON.add, '속지 넣기', ''], ['index', ICON.list, '목차', `${S.pages.length}쪽`], ['events', ICON.cal, '중요한 일정', '디데이'],
+  return [['memo', ICON.memo, '메모', '노트 속지에 들어가요'], ['add', ICON.add, '속지 넣기', ''], ['index', ICON.list, '목차', `${S.pages.length}쪽`], ['events', ICON.cal, '중요한 일정', '디데이'],
     ['photo', ICON.image, '사진 넣기', ''], ['shop', ICON.shop, '상점', S.meta.wallet ? `연필 ${bal}개` : ''], ['shelf', ICON.shelf, '책장', ''],
     ['print', ICON.print, '인쇄 · PDF', '모든 쪽'], ['dash', ICON.dash, '대시보드', '']];
 };
-const MENU_RUN = { add: () => addPageSheet(Math.max(-1, idx(targetPage() || { id: '' }))), index: indexSheet, events: eventsSheet, photo: () => addPhoto(), shop: shopSheet, shelf: shelfSheet, print: printAll, dash: openDash, settings: settingsSheet };
-const MENU_PANE = new Set(['add', 'index', 'events', 'shop', 'shelf']);    // 오른쪽 칸에 여는 것 (나머지는 메뉴를 닫고 바로)
+const MENU_RUN = { memo: () => memoSheet(), add: () => addPageSheet(Math.max(-1, idx(targetPage() || { id: '' }))), index: indexSheet, events: eventsSheet, photo: () => addPhoto(), shop: shopSheet, shelf: shelfSheet, print: printAll, dash: openDash, settings: settingsSheet };
+const MENU_PANE = new Set(['memo', 'add', 'index', 'events', 'shop', 'shelf']);    // 오른쪽 칸에 여는 것 (나머지는 메뉴를 닫고 바로)
 let menuLast = 'index';
 export function mainMenu() {
   const split = innerWidth >= 760;

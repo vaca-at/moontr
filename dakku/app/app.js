@@ -80,6 +80,7 @@ function addDemo() {
     { id: M.uuid(), date: k(10), title: '해돋이 보기', dday: false }, { id: M.uuid(), date: k(24), title: '엄마 생일', dday: false }, { id: M.uuid(), date: k(47), title: '설날 귀성', dday: false }, { id: M.uuid(), date: k(70), title: '개학', dday: true }];
   S.meta.todos = { [k(0)]: [{ id: M.uuid(), text: '수학 숙제 걷기', done: false }, { id: M.uuid(), text: '우유 사기', done: false }, { id: M.uuid(), text: '보고서 보내기', done: true }] };
   S.meta.days = { [k(0)]: '운동 30분\n책 20쪽' };
+  S.meta.checks = ['택배 보내기', '세탁소 옷 찾기', '엄마 선물 고르기', '도서관 책 반납'].map((text, i) => ({ id: M.uuid(), text, done: i === 1 }));
   S.meta.wallet = { earned: { start: 1000 }, owned: {} };
 }
 
@@ -546,7 +547,7 @@ addEventListener('beforeunload', e => { if (S.dirty.size) { save(); if (S.mode =
 // ── 대시보드
 $('#dashBtn').addEventListener('click', () => openDash());
 $('#menuBtn').addEventListener('click', () => import('./more.js').then(m => m.mainMenu()));
-async function openDash() { const m = await import('./dash.js'); m.open(S, { toggleTodo, toast, go }); }
+async function openDash() { const m = await import('./dash.js'); m.open(S, { toggleTodo, toast, go, metaEdit }); }
 /** 대시보드 바로가기: 오늘 쪽 · 이번 달 · 이번 주 · 스티커 */
 function go(k) {
   const t = M.today(), tk = M.key(t);

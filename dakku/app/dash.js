@@ -1,6 +1,6 @@
 // DAKKU 웹 — 대시보드 (앱 Rest.swift · RestTiles.swift · RestLooks.swift 를 옮김)
 // 시계 · 다가오는 일정 · 이번 달 · 오늘 할 일 · 작은 칸 여덟. 빈 곳을 누르면 다이어리로 돌아가요.
-// 모양(LOOKS)은 자료만 더하면 늘어나요. 지금은 앱의 일곱 모양을 모두 넣어 두었어요.
+// 모양(LOOKS)은 자료만 더하면 늘어나요. 지금은 앱의 여섯 모양 (2026-12-23 그림일기는 컬러 손그림과 비슷해서 뺐어요).
 import * as M from './model.js';
 import { esc, patternUrl, patternSize } from './render.js';
 
@@ -27,9 +27,6 @@ export const LOOKS = [
   { name: '컬러 손그림', frame: 'pop', rows: ['clock', 'tiles', 'events', 'pairR'], head: 'ink', back: '#FFF3DA', line: '#1F1B1A', lw: 2.2, round: 12, shadow: 0, chip: '#FFE27A',
     pets: { 1: 'shop_vivid_147', 2: 'shop_vivid_82', 3: 'shop_vivid_88' },
     buddy: ['shop_vivid_81', 'shop_vivid_41', 'shop_vivid_13', 'shop_vivid_21', 'shop_vivid_31', 'shop_vivid_81'], sample: ['shop_vivid_41', 'shop_vivid_147', 'shop_vivid_88'] },
-  { name: '그림일기', frame: 'double', rows: ['big', 'events', 'pair', 'tiles'], head: 'marker', back: '#FBF8F0', pattern: 4, patternColor: 'rgba(143,199,220,.22)', line: '#3A3432', lw: 1.6, round: 3, shadow: 0, chip: '#FFF0B5',
-    pets: { 1: 'shop_diary_1', 2: 'shop_diary_161', 3: 'shop_diary_8' },
-    buddy: ['shop_diary_75', 'shop_diary_57', 'shop_diary_54', 'shop_diary_51', 'shop_diary_52', 'shop_diary_76'], sample: ['shop_diary_54', 'shop_diary_1', 'shop_diary_161'] },
   { name: '크레용', frame: 'torn', rows: ['clock', 'pairR', 'tiles', 'events'], head: 'pill', back: '#EADBC2', card: '#FFFDF7', round: 0, shadow: 0.16, chip: '#F5E1B5',
     tapes: { 0: ['st_tape_plain_yellow', -4, false], 2: ['st_tape_plain_coral', 2, true], 3: ['st_tape_plain_mint', -2, true] },
     pets: { 1: 'shop_crayon_63', 2: 'shop_crayon_26', 3: 'shop_crayon_8' },
@@ -37,8 +34,10 @@ export const LOOKS = [
 ].map(l => Object.assign({ base: 0, card: '#fff', lw: 1.4, round: 14, shadow: 0.05, chip: '#F6EFDF', chipLine: false, tapes: {}, pets: {}, tile: 46, patternColor: 'rgba(255,255,255,.12)' }, l));
 const lookAt = n => LOOKS[n] || LOOKS[0];
 
-// ── 바탕화면 (?desk): 대시보드만 창 가득. 모양은 ?desk&look=N (0~6) → 없으면 이 기기에 고른 것
+// ── 바탕화면 (?desk): 대시보드만 창 가득. 모양은 ?desk&look=N (0~5) → 없으면 이 기기에 고른 것
 const QS = new URLSearchParams(location.search), DESK = QS.has('desk'), DESK_LOOK = 'dakku-web-desk-look';
+// 그림일기(예전 5번)를 뺀 뒤: 이 기기에 기억한 번호를 한 번만 옮겨요 (5 → 4 컬러 손그림, 6 → 5 크레용)
+try { if (!localStorage.getItem('dakku-web-look-v2')) { for (const k of [LOOK_KEY, DESK_LOOK]) { const v = localStorage.getItem(k); if (v != null && +v >= 5) localStorage.setItem(k, +v - 1); } localStorage.setItem('dakku-web-look-v2', '1'); } } catch {}
 const clampLook = n => Math.max(0, Math.min(LOOKS.length - 1, Math.round(+n) || 0));
 let S, H, el, boxOpen = false, pickOpen = false, wallOpen = false, tick, lastMin = '';
 let picked = DESK ? clampLook(QS.get('look') ?? localStorage.getItem(DESK_LOOK) ?? localStorage.getItem(LOOK_KEY) ?? 0) : +(localStorage.getItem(LOOK_KEY) || 0);
@@ -84,7 +83,7 @@ function draw() {
   if (land) {
     const pad = phone ? 22 : 28, w = I ? W - I.left - I.right : W - pad * 2, h = I ? Hh - I.top - I.bottom : Hh - (phone ? 34 : 56); u = phone ? Math.min(w / 740, h / 360) : Math.min(w / 800, h / 600); const gap = 12 * u;
     body = `<div class="dz" style="width:${w}px;height:${h}px;display:flex;gap:${gap}px">
-      <div style="width:${(w - gap) * 0.4}px;display:flex;flex-direction:column;gap:${gap}px">${clock(now, u, !phone, L)}<div style="flex:1;min-height:0;display:flex">${events(now, u, 1, L)}</div>${phone ? '' : `<div style="height:${h * 0.30}px;display:flex">${todos(now, u, L)}</div>`}</div>
+      <div style="width:${(w - gap) * 0.4}px;display:flex;flex-direction:column;gap:${gap}px">${clock(now, u, !phone, L)}<div style="flex:1;min-height:0;display:flex;gap:${gap}px">${events(now, u, 1, L, true)}${checks(u, L, phone)}</div>${phone ? '' : `<div style="height:${h * 0.30}px;display:flex">${todos(now, u, L)}</div>`}</div>
       <div style="flex:1;display:flex;flex-direction:column;gap:${gap}px;min-width:0">
         ${phone ? `<div style="flex:1;display:flex;gap:${gap}px;min-height:0"><div style="width:${(w - gap) * 0.3}px;display:flex">${month(now, u, L)}</div>${todos(now, u, L)}</div>` : `<div style="flex:1;display:flex;min-height:0">${month(now, u, L)}</div>`}
         <div style="height:${(phone ? 0.44 : 0.32) * h}px">${tiles(now, u, L, false)}</div></div></div>`;
@@ -93,9 +92,11 @@ function draw() {
     body = `<div class="dz" style="width:${w}px;height:${h}px;display:flex;flex-direction:column;gap:${gap}px">${L.rows.map(r => row(r, now, u, w, h, gap, pad, L)).join('')}</div>`;
   }
   const back = `background:${L.back};` + (L.pattern ? `background-image:${patternUrl(L.pattern, L.patternColor)};background-size:${patternSize(L.pattern, W, L.pattern >= 10 ? L.tile : null)}` : '');
+  const typing = el.querySelector('.cki'), typed = typing ? typing.value : null;     // 체크리스트에 쓰던 글은 다시 그려도 그대로
   el.innerHTML = `<style>${CSS}</style><div class="dback" style="${back}" data-close="1"></div>${body}
     ${DESK ? deskBits(I, u) : `<button class="dbtn dx" data-a="close" aria-label="다이어리로">${'\u2715'}</button><button class="dbtn dl" data-a="looks">모양</button>`}<button class="dbtn dr" data-a="reload" aria-label="새로고침" title="새로고침 (고친 내용 바로 보기)">\u21BB</button>
     ${boxOpen ? restBox(u, L) : ''}${pickOpen ? picker() : ''}${wallOpen ? wallBox() : ''}`;
+  if (typed != null) { const i = el.querySelector('.cki'); if (i) { i.value = typed; i.focus(); } }
   live();
 }
 const dark = hex => { const v = parseInt(String(hex).slice(1, 7), 16); return ((v >> 16) * 299 + ((v >> 8) & 255) * 587 + (v & 255) * 114) / 1000 < 110; };
@@ -114,7 +115,7 @@ function row(r, now, u, w, h, gap, pad, L) {
     const mw = pad ? (w - gap) * 0.56 : (w - gap) / 2, mo = `<div style="width:${mw}px;flex:none;display:flex">${month(now, u, L)}</div>`, td = todos(now, u, L);
     return `<div style="height:${h * (pad ? 0.33 : 0.27)}px;flex:none;display:flex;gap:${gap}px">${r === 'pair' ? mo + td : td + mo}</div>`;
   }
-  if (r === 'events') return `<div style="flex:1;min-height:0;display:flex">${events(now, u, pad ? 2 : 1, L)}</div>`;
+  if (r === 'events') return `<div style="flex:1;min-height:0;display:flex;gap:${gap}px">${events(now, u, 1, L, !pad)}<div style="width:${(w - gap) * (pad ? 0.44 : 0.47)}px;flex:none;display:flex">${checks(u, L)}</div></div>`;   // 일정 | 늘 보이는 체크리스트
   if (r === 'tiles') return `<div style="height:${h * 0.22}px;flex:none">${tiles(now, u, L, !pad)}</div>`;
   return '';
 }
@@ -209,14 +210,48 @@ function clock(now, u, tall, L) {
 
 // ── 다가오는 일정
 const md = k => { const p = k.split('-').map(Number); return p.length === 3 ? `${p[1]}/${p[2]}` : k; };
-function events(now, u, cols, L) {
+function events(now, u, cols, L, compact = false) {
   const t = M.todayKey(now), up = (S.meta.events || []).filter(e => M.evLast(e) >= t).sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : a.title < b.title ? -1 : 1);
   const chip = L.chipLine ? `border:${u}px solid rgba(74,59,54,.6)` : `background:${L.chip}`;
   const rowH = 31 * u, today = M.ymd(t);
-  const rows = up.map(e => `<div class="er" style="height:${rowH}px;gap:${8 * u}px"><span class="ch" style="width:${50 * u}px;height:${23 * u}px;${fB(14 * u)};${chip}">${esc(M.dday(e, today))}</span><span style="${fB(15 * u)};color:${SUB};min-width:${50 * u}px">${md(e.date)}</span><span class="ell" style="${fB(17 * u)}">${esc(e.title)}</span></div>`);
+  const rows = up.map(e => `<div class="er" style="height:${rowH}px;gap:${8 * u}px"><span class="ch" style="width:${50 * u}px;height:${23 * u}px;${fB(14 * u)};${chip}">${esc(M.dday(e, today))}</span>${compact ? '' : `<span style="${fB(15 * u)};color:${SUB};min-width:${50 * u}px">${md(e.date)}</span>`}<span class="ell" style="${fB(17 * u)}">${esc(e.title)}</span></div>`);
   const list = `<div class="evs" data-rowh="${rowH}" data-cols="${cols}" style="column-count:${cols};column-gap:${16 * u}px">${rows.join('')}</div>`;
   return paper(1, L, u, `<div class="pad" style="padding:${14 * u}px ${12 * u}px ${12 * u}px;display:flex;flex-direction:column;gap:${8 * u}px;height:100%">${head('다가오는 일정', L, u)}${up.length ? list : `<div style="${fB(15 * u)};color:${SUB}">넣어 둔 일정이 없어요</div>`}</div>`, 'flex:1');
 }
+// ── 늘 보이는 체크리스트 (2026-12-23 문쌤, 앱 Rest.swift checks 와 같이): 날짜 없이 meta.checks. ＋ 넣기 · 누르면 체크 · ✕ 지우기
+let addingCheck = false;
+function checks(u, L, narrow = false) {
+  const l = S.meta.checks || [], show = l.filter(t => !t.done).concat(l.filter(t => t.done)), done = l.filter(t => t.done).length;
+  const box = (on) => on ? `<svg viewBox="0 0 20 20" style="width:${16 * u}px;height:${16 * u}px;flex:none"><rect x="1" y="1" width="18" height="18" rx="4" fill="${WATER}"/><path d="M5.5 10.5l3 3 6-7" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`
+    : `<svg viewBox="0 0 20 20" style="width:${16 * u}px;height:${16 * u}px;flex:none"><rect x="2" y="2" width="16" height="16" rx="2.5" fill="none" stroke="${SUB}" stroke-width="1.6"/></svg>`;
+  const chip = L.chipLine ? `border:${u}px solid rgba(74,59,54,.6);background:none` : `background:${L.chip}`;
+  const rows = show.map(t => `<div class="ckr" style="height:${26 * u}px"><button class="td" data-check="${esc(t.id)}" style="height:100%;gap:${7 * u}px;${fB(16 * u)};flex:1;min-width:0">${box(t.done)}<span class="ell" style="${t.done ? `color:${SUB};text-decoration:line-through` : ''}">${esc(t.text)}</span></button><button class="ckx" data-checkdel="${esc(t.id)}" aria-label="지우기" title="지우기" style="width:${24 * u}px;height:${24 * u}px;${fB(13 * u)}">\u2715</button></div>`).join('');
+  const input = addingCheck ? `<input class="cki" maxlength="60" placeholder="예: 우유 사기 (Enter)" style="height:${28 * u}px;${fB(15 * u)};margin-bottom:${4 * u}px">` : '';
+  const empty = !l.length && !addingCheck ? `<div style="${fB(14 * u)};color:${SUB};line-height:1.5">장 볼 것 · 챙길 것을<br>＋로 넣어 두세요</div>` : '';
+  return paper(4, L, u, `<div class="pad" style="padding:${14 * u}px ${12 * u}px ${12 * u}px;display:flex;flex-direction:column;gap:${6 * u}px;height:100%"><div style="display:flex;align-items:center;gap:${6 * u}px"><span style="white-space:nowrap">${head('체크리스트', L, u)}</span><span style="flex:1"></span>${l.length && !narrow ? `<span style="${fB(13 * u)};color:${SUB};white-space:nowrap">${done} / ${l.length}</span>` : ''}<button class="cka" data-a="checkadd" aria-label="체크리스트에 넣기" style="width:${30 * u}px;height:${26 * u}px;${fB(16 * u)};${chip}">＋</button></div><div class="ckl" data-r="${26 * u}" style="flex:1;min-height:0;overflow:hidden">${input}${rows}${empty}<div class="ckm" style="${fB(13 * u)};color:${SUB};height:${24 * u}px;display:none;align-items:center"></div></div></div>`, 'flex:1');
+}
+function fitChecks() {
+  for (const l of el.querySelectorAll('.ckl')) {
+    const rh = +l.dataset.r, inp = l.querySelector('.cki'), H = l.clientHeight - (inp ? inp.offsetHeight + 4 : 0), cks = [...l.querySelectorAll('.ckr')], more = l.querySelector('.ckm');
+    let fit = Math.max(1, Math.floor((H + 4) / rh));
+    if (cks.length > fit) fit = Math.max(0, fit - 1);
+    cks.forEach((c, i) => { c.style.display = i < fit ? '' : 'none'; });
+    more.style.display = cks.length > fit ? 'flex' : 'none'; more.textContent = `그 밖에 ${cks.length - fit}개`;
+  }
+}
+function addCheck(text) {
+  const t = text.trim(); if (!t) return;
+  const it = { id: M.uuid(), text: t, done: false };
+  H.metaEdit(m => { (m.checks ||= []).push({ ...it }); }).then(() => draw());
+  draw();
+}
+document.addEventListener('keydown', e => {
+  if (!e.target.classList?.contains('cki')) return;
+  if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); const v = e.target.value; addingCheck = false; addCheck(v); }
+  if (e.key === 'Escape') { addingCheck = false; draw(); }
+});
+document.addEventListener('focusout', e => { if (e.target.classList?.contains('cki') && addingCheck) { const v = e.target.value; addingCheck = false; if (v.trim()) addCheck(v); else draw(); } });
+
 // 칸에 들어가는 만큼만 보이게 (그리고 나서 줄 수를 맞춰요)
 function fitEvents() {
   for (const box of el.querySelectorAll('.evs')) {
@@ -380,7 +415,7 @@ function live() {
   if (a) { a.textContent = T.rang ? '다 됐어요' : fmt(Math.ceil(remain())); goBtn('#dTimerG', !!T.end, T.rang); }
   if (b) { b.textContent = fmt(T.kept + (T.from ? (Date.now() - T.from) / 1000 : 0)); goBtn('#dWatchG', !!T.from, false); }
   hands();
-  fitMonth(); fitEvents(); fitTodos();
+  fitMonth(); fitEvents(); fitTodos(); fitChecks();
 }
 
 // ── 누르기
@@ -399,6 +434,10 @@ document.addEventListener('click', async e => {
     const g = e.target.closest('[data-go]');
     if (g || da === 'dday') { window.open(location.pathname, '_blank'); boxOpen = false; draw(); return; }
   }
+  const ck = e.target.closest('[data-check]'), ckd = e.target.closest('[data-checkdel]');
+  if (ckd) { const id = ckd.dataset.checkdel; H.metaEdit(m => { const n = (m.checks || []).length; m.checks = (m.checks || []).filter(t => t.id !== id); if (m.checks.length === n) return false; }).then(() => draw()); draw(); return; }
+  if (ck) { const id = ck.dataset.check; H.metaEdit(m => { const t = (m.checks || []).find(x => x.id === id); if (!t) return false; t.done = !t.done; }).then(() => draw()); draw(); return; }
+  if (e.target.closest('[data-a="checkadd"]')) { addingCheck = true; draw(); el.querySelector('.cki')?.focus(); return; }
   const todo = e.target.closest('[data-todo]');
   if (todo) { const ok = await H.toggleTodo(todo.dataset.day, todo.dataset.todo); if (ok) draw(); return; }
   const go = e.target.closest('[data-go]');
@@ -465,6 +504,13 @@ const CSS = `
 #dash .dn.today{background:${WATER}}
 #dash .dn.dot::after{content:'';position:absolute;left:50%;bottom:calc(var(--z,12px)*.02);width:calc(var(--z,12px)*.24);height:calc(var(--z,12px)*.24);margin-left:calc(var(--z,12px)*-.12);border-radius:50%;background:#E79A93}
 #dash .td{display:flex;align-items:center;width:100%;border:0;background:none;padding:0;text-align:left;color:${INK};font-family:inherit}
+#dash .ckr{display:flex;align-items:center}
+#dash .ckx{flex:none;border:0;background:none;color:${SUB};opacity:0;cursor:pointer;border-radius:50%;font-family:inherit;padding:0}
+#dash .ckr:hover .ckx,#dash .ckx:focus-visible{opacity:.75}
+@media (hover:none){#dash .ckx{opacity:.4}}
+#dash .cka{flex:none;border-radius:99px;border:0;color:${INK};cursor:pointer;font-family:inherit;padding:0;display:flex;align-items:center;justify-content:center}
+#dash .cki{width:100%;box-sizing:border-box;border:1px solid rgba(74,59,54,.25);border-radius:8px;padding:0 8px;font-family:inherit;color:${INK};background:#fff;outline:none}
+#dash .cki:focus{border-color:${WATER}}
 #dash .tn{white-space:pre-line;overflow:hidden}
 #dash .trow{flex:1;display:flex;min-height:0}
 #dash .tl{position:relative;flex:1;min-width:0;display:flex}
