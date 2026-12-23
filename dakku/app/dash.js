@@ -44,6 +44,27 @@ let picked = DESK ? clampLook(QS.get('look') ?? localStorage.getItem(DESK_LOOK) 
 let insets = null;          // 바탕화면 둘레 여백 (네이티브 창이 메뉴 막대 · Dock 만큼 알려 줄 수 있어요)
 let ctlT;                   // 바탕화면 모양 단추 (마우스를 움직이면 잠깐 보여요)
 /** 모양 바꾸기 (바탕화면이면 바탕화면 모양으로 따로 기억) */
+// 대시보드 설정 (메뉴 › 대시보드): 작은 칸 고르기 · 움직이는 그림 끄기 (이 브라우저에만)
+export const TILES = [['weather', '날씨'], ['degrees', '기온'], ['dday', '디데이'], ['timer', '타이머'], ['week', '이번 주 기록'], ['pencils', '모은 연필'], ['watch', '스톱워치']];
+const TILE_KEY = 'dakku-web-dash-tiles', STILL_KEY = 'dakku-web-dash-still';
+export function tilesOn() { try { const v = JSON.parse(localStorage.getItem(TILE_KEY)); if (Array.isArray(v)) return TILES.map(t => t[0]).filter(k => v.includes(k)); } catch {} return TILES.map(t => t[0]); }
+export function setTiles(list) { localStorage.setItem(TILE_KEY, JSON.stringify(TILES.map(t => t[0]).filter(k => list.includes(k)))); redraw(); }
+export const still = () => localStorage.getItem(STILL_KEY) === '1';
+export function setStill(on) { localStorage.setItem(STILL_KEY, on ? '1' : '0'); redraw(); }
+export const auto = () => localStorage.getItem(REST_KEY) !== 'off';
+export function setAuto(on) { localStorage.setItem(REST_KEY, on ? 'on' : 'off'); }
+export const cityNow = () => skyCity();
+export function setCity(c) { localStorage.setItem(CITY_KEY, c); loadSky(true); redraw(); }
+/** 모양 고르기 칸 (대시보드 안 '모양' 창과 메뉴 › 대시보드가 같이 써요) */
+export function lookGrid() {
+  return `<div class="pgrid">${LOOKS.map((l, i) => {
+      const bx = boxCss(l, l.round * 0.55, 1), t = l.tapes[0];
+      return `<button type="button" class="pl ${i === picked ? 'on' : ''}" data-look="${i}"><div class="pv" style="background:${l.back};${l.pattern ? `background-image:${patternUrl(l.pattern, l.patternColor)};background-size:${patternSize(l.pattern, 150, l.pattern >= 10 ? 26 : null)}` : ''}">
+        <div class="pc" style="flex:1"><div class="bg" style="${bx}"></div><img src="${M.img(l.sample[0])}" alt=""><span>9:41</span></div>
+        <div style="width:38px;display:flex;flex-direction:column;gap:6px">${[1, 2].map(k => `<div class="pc" style="flex:1"><div class="bg" style="${bx}"></div><img src="${M.img(l.sample[k])}" alt="" style="width:20px;height:20px"></div>`).join('')}</div>
+        ${t ? `<img src="${M.img(t[0])}" alt="" style="position:absolute;left:3px;top:-13px;width:44px;transform:rotate(-12deg)">` : ''}</div><div class="pn">${i === picked ? '<span class="ck"></span>' : '<span class="ck no"></span>'}${esc(l.name)}</div></button>`;
+    }).join('')}</div>`;
+}
 export function setLook(n) { picked = clampLook(n); localStorage.setItem(DESK ? DESK_LOOK : LOOK_KEY, picked); if (el && !el.classList.contains('hide')) draw(); return picked; }
 export const lookNow = () => picked;
 export function setInsets(o) { insets = o ? { top: +o.top || 0, right: +o.right || 0, bottom: +o.bottom || 0, left: +o.left || 0 } : null; redraw(); }
@@ -79,12 +100,13 @@ function draw() {
   lastMin = now.getMinutes() + ':' + W + 'x' + Hh;
   loadSky();
   const land = W > Hh, phone = Math.min(W, Hh) < 600, I = DESK ? deskInsets(W, Hh) : null;
+  el.classList.toggle('still', still());
   el.style.padding = I ? `${I.top}px ${I.right}px ${I.bottom}px ${I.left}px` : '';
   let body, u;
   if (land) {
     const pad = phone ? 22 : 28, w = I ? W - I.left - I.right : W - pad * 2, h = I ? Hh - I.top - I.bottom : Hh - (phone ? 34 : 56); u = phone ? Math.min(w / 740, h / 360) : Math.min(w / 800, h / 600); const gap = 12 * u;
     body = `<div class="dz" style="width:${w}px;height:${h}px;display:flex;gap:${gap}px">
-      <div style="width:${(w - gap) * 0.4}px;display:flex;flex-direction:column;gap:${gap}px">${clock(now, u, !phone, L)}<div style="flex:1;min-height:0;display:flex;gap:${gap}px">${events(now, u, 1, L, true)}${todos(now, u, L)}</div>${phone ? '' : `<div style="height:${h * 0.30}px;display:flex">${checks(u, L)}</div>`}</div>
+      <div style="width:${(w - gap) * 0.4}px;display:flex;flex-direction:column;gap:${gap}px">${clock(now, u, !phone, L)}<div style="flex:1;min-height:0;display:flex;gap:${gap}px">${todos(now, u, L)}${events(now, u, 1, L, true)}</div>${phone ? '' : `<div style="height:${h * 0.30}px;display:flex">${checks(u, L)}</div>`}</div>
       <div style="flex:1;display:flex;flex-direction:column;gap:${gap}px;min-width:0">
         ${phone ? `<div style="flex:1;display:flex;gap:${gap}px;min-height:0"><div style="width:${(w - gap) * 0.3}px;display:flex">${month(now, u, L)}</div>${checks(u, L)}</div>` : `<div style="flex:1;display:flex;min-height:0">${month(now, u, L)}</div>`}
         <div style="height:${(phone ? 0.44 : 0.32) * h}px">${tiles(now, u, L, false)}</div></div></div>`;
@@ -116,7 +138,7 @@ function row(r, now, u, w, h, gap, pad, L) {
     const mw = pad ? (w - gap) * 0.56 : (w - gap) / 2, mo = `<div style="width:${mw}px;flex:none;display:flex">${month(now, u, L)}</div>`, td = checks(u, L);     // 달력 | 체크리스트 (2026-12-23 문쌤: 오늘 할 일과 자리 바꿈)
     return `<div style="height:${h * (pad ? 0.33 : 0.27)}px;flex:none;display:flex;gap:${gap}px">${r === 'pair' ? mo + td : td + mo}</div>`;
   }
-  if (r === 'events') return `<div style="flex:1;min-height:0;display:flex;gap:${gap}px">${events(now, u, 1, L, !pad)}<div style="width:${(w - gap) * (pad ? 0.44 : 0.47)}px;flex:none;display:flex">${todos(now, u, L)}</div></div>`;   // 일정 | 오늘 할 일
+  if (r === 'events') return `<div style="flex:1;min-height:0;display:flex;gap:${gap}px"><div style="width:${(w - gap) * (pad ? 0.44 : 0.47)}px;flex:none;display:flex">${todos(now, u, L)}</div>${events(now, u, 1, L, !pad)}</div>`;   // 오늘 할 일 | 일정 (2026-12-23 자리 바꿈)
   if (r === 'tiles') return `<div style="height:${h * 0.22}px;flex:none">${tiles(now, u, L, !pad)}</div>`;
   return '';
 }
@@ -264,7 +286,7 @@ function checks(u, L, narrow = false) {
   const box = (on) => on ? `<svg viewBox="0 0 20 20" style="width:${16 * u}px;height:${16 * u}px;flex:none"><rect x="1" y="1" width="18" height="18" rx="4" fill="${WATER}"/><path d="M5.5 10.5l3 3 6-7" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`
     : `<svg viewBox="0 0 20 20" style="width:${16 * u}px;height:${16 * u}px;flex:none"><rect x="2" y="2" width="16" height="16" rx="2.5" fill="none" stroke="${SUB}" stroke-width="1.6"/></svg>`;
   const chip = L.chipLine ? `border:${u}px solid rgba(74,59,54,.6);background:none` : `background:${L.chip}`;
-  const rows = show.map(t => `<div class="ckr" style="height:${26 * u}px"><button class="td" data-check="${esc(t.id)}" style="height:100%;gap:${7 * u}px;${fB(16 * u)};flex:1;min-width:0">${box(t.done)}<span class="ell" style="${t.done ? `color:${SUB};text-decoration:line-through` : ''}">${esc(t.text)}</span></button><button class="ckx" data-checkdel="${esc(t.id)}" aria-label="지우기" title="지우기" style="width:${24 * u}px;height:${24 * u}px;${fB(13 * u)}">\u2715</button></div>`).join('');
+  const rows = show.map(t => `<div class="ckr" style="min-height:${26 * u}px;padding:${3 * u}px 0"><button class="td" data-check="${esc(t.id)}" style="align-items:flex-start;text-align:left;gap:${7 * u}px;${fB(16 * u)};flex:1;min-width:0">${box(t.done).replace('flex:none', `flex:none;margin-top:${2 * u}px`)}<span style="line-height:1.3;word-break:keep-all;overflow-wrap:anywhere;${t.done ? `color:${SUB};text-decoration:line-through` : ''}">${esc(t.text)}</span></button><button class="ckx" data-checkdel="${esc(t.id)}" aria-label="지우기" title="지우기" style="width:${24 * u}px;height:${24 * u}px;${fB(13 * u)}">\u2715</button></div>`).join('');
   const input = addingCheck ? `<input class="cki" maxlength="60" placeholder="예: 우유 사기 (Enter)" style="height:${28 * u}px;${fB(15 * u)};margin-bottom:${4 * u}px">` : '';
   const empty = !l.length && !addingCheck ? `<div style="${fB(14 * u)};color:${SUB};line-height:1.5">장 볼 것 · 챙길 것을<br>＋로 넣어 두세요</div>` : '';
   return paper(4, L, u, `<div class="pad" style="padding:${14 * u}px ${12 * u}px ${12 * u}px;display:flex;flex-direction:column;gap:${6 * u}px;height:100%"><div style="display:flex;align-items:center;gap:${6 * u}px"><span style="white-space:nowrap">${head('체크리스트', L, u)}</span><span style="flex:1"></span>${l.length && !narrow ? `<span style="${fB(13 * u)};color:${SUB};white-space:nowrap">${done} / ${l.length}</span>` : ''}<button class="cka" data-a="checkadd" aria-label="체크리스트에 넣기" style="width:${30 * u}px;height:${26 * u}px;${fB(16 * u)};${chip}">＋</button></div><div class="ckl" data-r="${26 * u}" style="flex:1;min-height:0;overflow:hidden">${input}${rows}${empty}<div class="ckm" style="${fB(13 * u)};color:${SUB};height:${24 * u}px;display:none;align-items:center"></div></div></div>`, 'flex:1');
@@ -272,8 +294,11 @@ function checks(u, L, narrow = false) {
 function fitChecks() {
   for (const l of el.querySelectorAll('.ckl')) {
     const rh = +l.dataset.r, inp = l.querySelector('.cki'), H = l.clientHeight - (inp ? inp.offsetHeight + 4 : 0), cks = [...l.querySelectorAll('.ckr')], more = l.querySelector('.ckm');
-    let fit = Math.max(1, Math.floor((H + 4) / rh));
-    if (cks.length > fit) fit = Math.max(0, fit - 1);
+    cks.forEach(c => { c.style.display = ''; });      // 줄이 넘어가면 칸 높이가 달라서 실제 높이로 세요
+    let fit = 0, y = 0; const hs = cks.map(c => c.offsetHeight);
+    while (fit < cks.length && y + hs[fit] <= H) y += hs[fit++];
+    if (fit < cks.length) { while (fit > 0 && y + rh > H) y -= hs[--fit]; }
+    if (!fit && cks.length) fit = 1;
     cks.forEach((c, i) => { c.style.display = i < fit ? '' : 'none'; });
     more.style.display = cks.length > fit ? 'flex' : 'none'; more.textContent = `그 밖에 ${cks.length - fit}개`;
   }
@@ -367,7 +392,8 @@ function memoLine(L, u) {
 // ── 작은 칸 여덟
 function tiles(now, u, L, tight) {
   const st = L.base, r = Math.max(6, L.round - 2);
-  const cell = (inner, a = '', css = '') => `<div class="tl" ${a ? `data-a="${a}"` : 'data-close="1"'} style="${css}"><div class="bg" ${a ? '' : 'data-close="1"'} style="${boxCss(L, r, u)}"></div>${boxDeco(L, r, u)}<div class="tin" ${a ? '' : 'data-close="1"'} style="padding:${5 * u}px ${7 * u}px">${inner}</div></div>`;
+  const inPad = L.frame === 'stitch' || L.frame === 'double' ? `${8.5 * u}px ${9.5 * u}px` : `${5 * u}px ${7 * u}px`;      // 바늘땀 · 안쪽 줄 안으로 (2026-12-23)
+  const cell = (inner, a = '', css = '') => `<div class="tl" ${a ? `data-a="${a}"` : 'data-close="1"'} style="${css}"><div class="bg" ${a ? '' : 'data-close="1"'} style="${boxCss(L, r, u)}"></div>${boxDeco(L, r, u)}<div class="tin" ${a ? '' : 'data-close="1"'} style="padding:${inPad}">${inner}</div></div>`;
   const pic = (k, w) => `<img src="${M.img(k)}" alt="" style="width:${w * u}px;height:${w * u}px;object-fit:contain;flex:none">`;
   const big = (t, s = 24) => `<div class="ell" style="${fT(s * u)};line-height:1.15">${t}</div>`;
   const small = (t, s = 12) => `<div class="ell" style="${fB(s * u)};color:${SUB};line-height:1.25">${t}</div>`;
@@ -389,7 +415,7 @@ function tiles(now, u, L, tight) {
   const reset = `<svg viewBox="0 0 24 24" style="width:${11 * u}px;height:${11 * u}px"><path d="M4 12a8 8 0 1 0 2.3-5.7M4 4v5h5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
   const dial = (name, a, id) => `<button class="dial" data-a="${a}">${small(name, 11)}<div id="${id}" class="ell" style="${fT(25 * u)};line-height:1.1;font-variant-numeric:tabular-nums"></div></button>`;
   const go = (a, id) => `<button class="mini go" data-a="${a}" id="${id}G" data-chip="${esc(chip)}" style="height:${20 * u}px;${fB(12 * u)};${chip};flex:1"></button>`;      // 시작 · 멈춤 (글은 live() 가 써요)
-  const again = a => `<button class="again" data-a="${a}" aria-label="처음으로" style="width:${22 * u}px;height:${22 * u}px;top:${-3 * u}px;right:${-4 * u}px">${reset}</button>`;      // 처음으로: 칸 오른쪽 위
+  const again = a => `<button class="again" data-a="${a}" aria-label="처음으로" style="width:${22 * u}px;height:${22 * u}px;top:${(inPad[0] === '8' ? -6 : -3) * u}px;right:${(inPad[0] === '8' ? -7 : -4) * u}px">${reset}</button>`;      // 처음으로: 칸 오른쪽 위
   const timer = `<div style="position:relative;display:flex;flex-direction:column;height:100%;gap:${2 * u}px">${dial('타이머', 'timer', 'dTimer')}<div style="display:flex;gap:${5 * u}px">${mini(T.mins + '분', 'mins')}${go('timer', 'dTimer')}</div>${again('treset')}</div>`;
   const watch = `<div style="position:relative;display:flex;flex-direction:column;height:100%;gap:${2 * u}px">${dial('스톱워치', 'watch', 'dWatch')}<div style="display:flex;justify-content:center"><div style="width:calc(50% - ${2.5 * u}px);display:flex">${go('watch', 'dWatch')}</div></div>${again('wreset')}</div>`;
   // 이번 주 기록: 그날 칸에 글이 있거나 할 일을 끝낸 날
@@ -400,7 +426,10 @@ function tiles(now, u, L, tight) {
   const pencils = pair(coin((tight ? 24 : 30) * u), big(String(M.balance(S.meta)), tight ? 20 : 22) + small('모은 연필'));
   const folder = `<div class="cc" style="gap:${3 * u}px">${[0, 1].map(r => `<div style="display:flex;gap:${4 * u}px">${[0, 1, 2, 3].map(c => boxPic(r * 4 + c, (tight ? 15 : 18) * u, st)).join('')}</div>`).join('')}${small('바로가기', 11)}</div>`;
   const gap = 8 * u;
-  return `<div style="display:flex;flex-direction:column;gap:${gap}px;height:100%"><div class="trow" style="gap:${gap}px">${cell(weather, 'sky')}${cell(degrees, sk ? 'skyday' : '')}${cell(dd, 'dday')}${cell(timer)}</div><div class="trow" style="gap:${gap}px">${cell(week)}${cell(pencils)}${cell(watch)}${cell(folder, 'box')}</div></div>`;
+  const cellOf = { weather: cell(weather, 'sky'), degrees: cell(degrees, sk ? 'skyday' : ''), dday: cell(dd, 'dday'), timer: cell(timer), week: cell(week), pencils: cell(pencils), watch: cell(watch) };
+  const cs = tilesOn().map(k => cellOf[k]).concat(cell(folder, 'box')), top = cs.length <= 3 ? cs.length : Math.ceil(cs.length / 2);      // 고른 칸 + 바로가기를 두 줄로 (셋 이하는 한 줄)
+  const rowOf = l => `<div class="trow" style="gap:${gap}px">${l.join('')}</div>`;
+  return `<div style="display:flex;flex-direction:column;gap:${gap}px;height:100%">${rowOf(cs.slice(0, top))}${cs.length > top ? rowOf(cs.slice(top)) : ''}</div>`;
 }
 function coin(s) {
   return `<svg viewBox="0 0 100 100" style="width:${s}px;height:${s}px;flex:none"><circle cx="50" cy="50" r="45" fill="#F6CF6B" stroke="#8A6410" stroke-width="6"/><g transform="rotate(40 50 50)"><rect x="41" y="20" width="18" height="9" fill="#E98F88"/><rect x="41" y="29" width="18" height="31" fill="#FFFDF6"/><path d="M41 60h18l-9 20z" fill="#8A6410"/></g></svg>`;
@@ -420,13 +449,7 @@ function restBox(u, L) {
 function picker() {
   const auto = localStorage.getItem(REST_KEY) !== 'off';
   return `<div class="rbx" data-a="pickclose"><div class="pick"><div style="display:flex;align-items:center"><b style="font-weight:normal;font-size:19px">대시보드 모양</b><span style="flex:1"></span><button class="dbtn" style="position:static" data-a="pickclose" aria-label="닫기">\u2715</button></div>
-    <div class="pgrid">${LOOKS.map((l, i) => {
-      const bx = boxCss(l, l.round * 0.55, 1), t = l.tapes[0];
-      return `<button class="pl ${i === picked ? 'on' : ''}" data-look="${i}"><div class="pv" style="background:${l.back};${l.pattern ? `background-image:${patternUrl(l.pattern, l.patternColor)};background-size:${patternSize(l.pattern, 150, l.pattern >= 10 ? 26 : null)}` : ''}">
-        <div class="pc" style="flex:1"><div class="bg" style="${bx}"></div><img src="${M.img(l.sample[0])}" alt=""><span>9:41</span></div>
-        <div style="width:38px;display:flex;flex-direction:column;gap:6px">${[1, 2].map(k => `<div class="pc" style="flex:1"><div class="bg" style="${bx}"></div><img src="${M.img(l.sample[k])}" alt="" style="width:20px;height:20px"></div>`).join('')}</div>
-        ${t ? `<img src="${M.img(t[0])}" alt="" style="position:absolute;left:3px;top:-13px;width:44px;transform:rotate(-12deg)">` : ''}</div><div class="pn">${i === picked ? '<span class="ck"></span>' : '<span class="ck no"></span>'}${esc(l.name)}</div></button>`;
-    }).join('')}</div>
+    ${lookGrid()}
     <label class="auto">날씨 도시 <select data-a="city" style="font:inherit;margin-left:6px;padding:3px 6px;border-radius:8px;border:1px solid rgba(74,59,54,.25);background:#fff;color:${INK}">${CITIES.map(([c]) => `<option ${c === skyCity() ? 'selected' : ''}>${c}</option>`).join('')}</select><span style="color:${SUB};font-size:13px;margin-left:8px">고른 도시의 날씨만 받아요 (내 위치는 쓰지 않아요)</span></label>
     ${DESK ? '' : `<label class="auto"><input type="checkbox" data-a="auto" ${auto ? 'checked' : ''}> 3분 동안 손대지 않으면 저절로 열기 (화면보호기처럼)</label>
     <div class="wrow"><button class="wbig" data-a="wall">바탕화면으로 쓰기</button><button class="wbig ghost" data-a="full">이 창을 전체 화면으로</button></div>`}</div></div>`;
@@ -464,6 +487,14 @@ function live() {
   hands();
   fitMonth(); fitEvents(); fitTodos(); fitChecks();
 }
+
+// ── 옆으로 밀면 다른 모양 (2026-12-23, 터치 화면)
+let swX = null, swY = 0;
+document.addEventListener('touchstart', e => { if (!el || el.classList.contains('hide') || !el.contains(e.target) || e.touches.length !== 1 || pickOpen || boxOpen || wallOpen || e.target.closest('input, select, textarea')) { swX = null; return; } swX = e.touches[0].clientX; swY = e.touches[0].clientY; }, { passive: true });
+document.addEventListener('touchend', e => {
+  if (swX == null) return; const t = e.changedTouches[0], dx = t.clientX - swX, dy = t.clientY - swY; swX = null;
+  if (Math.abs(dx) > 90 && Math.abs(dx) > Math.abs(dy) * 1.8) setLook((picked + (dx < 0 ? 1 : LOOKS.length - 1)) % LOOKS.length);
+}, { passive: true });
 
 // ── 누르기
 document.addEventListener('click', async e => {
@@ -541,6 +572,7 @@ const CSS = `
 #dash .tp{position:absolute;pointer-events:none;z-index:3}
 #dash .pet{position:absolute;object-fit:contain;pointer-events:none;z-index:2}
 #dash .bob{animation:dbob 3s ease-in-out infinite}
+#dash.still *{animation:none!important}
 @keyframes dbob{50%{transform:translateY(-3.5%)}}
 @media (prefers-reduced-motion:reduce){#dash .bob{animation:none}}
 #dash .tm{font-variant-numeric:tabular-nums;white-space:nowrap}

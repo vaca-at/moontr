@@ -785,16 +785,46 @@ export function memoSheet() {
   last.addEventListener('click', e => { const b = e.target.closest('[data-memo-see]'); if (b) { sh.close(); scrollToPage(b.dataset.memoSee); } });
 }
 
+// ════════ 대시보드 설정 (메뉴 › 대시보드): 모양 · 움직이는 그림 · 작은 칸 고르기 · 날씨 도시. 이 브라우저에만 (앱과 따로)
+export function dashSheet() {
+  const sh = sheet('대시보드', { done: '닫기', foot: true });      // 메뉴 오른쪽 칸에 열리게 먼저 (import 를 기다리면 따로 뜬 창이 돼요)
+  sh.body.classList.add('dset');
+  let D;
+  import('./dash.js').then(m => { D = m; draw(); });
+  function draw() {
+    const on = D.tilesOn();
+    sh.body.innerHTML = `<div class="grp-t">모양</div>${D.lookGrid()}
+      <div class="grp-t">움직임</div><div class="grp"><div class="srow"><span class="grow">그림 살랑살랑 움직이기<br><small style="color:var(--sub)">끄면 인사하는 친구 · 펫 그림이 가만히 있어요</small></span><input type="checkbox" data-d="move" ${D.still() ? '' : 'checked'}></div></div>
+      <div class="grp-t">작은 칸 <small style="color:var(--sub)">${on.length} / ${D.TILES.length}개 · 바로가기는 늘 있어요</small></div><div class="grp dtl">${D.TILES.map(([k, n]) => `<label class="srow"><span class="grow">${esc(n)}</span><input type="checkbox" data-tile="${k}" ${on.includes(k) ? 'checked' : ''}></label>`).join('')}</div>
+      <div class="grp-t">날씨 도시</div><div class="grp"><div class="srow"><span class="grow">고른 도시의 날씨만 받아요<br><small style="color:var(--sub)">내 위치는 쓰지 않아요</small></span><select data-d="city">${D.CITIES.map(([c]) => `<option ${c === D.cityNow() ? 'selected' : ''}>${c}</option>`).join('')}</select></div></div>
+      <div class="grp-t">열기</div><div class="grp"><div class="srow"><span class="grow">3분 동안 손대지 않으면 저절로 열기</span><input type="checkbox" data-d="auto" ${D.auto() ? 'checked' : ''}></div></div>
+      <p class="snote">모양 · 작은 칸은 이 브라우저에만 기억해요. 앱은 앱대로 따로 골라요.</p>`;
+  }
+  sh.foot.innerHTML = `<div style="display:flex;justify-content:flex-end"><button type="button" class="sbtn main" data-d="open" style="font-size:17px;padding:9px 22px">대시보드 열기</button></div>`;
+  sh.foot.addEventListener('click', e => { if (e.target.closest('[data-d="open"]')) { sh.close(); openDash(); } });
+  sh.body.addEventListener('click', e => {
+    const l = e.target.closest('[data-look]'); if (l && D) { D.setLook(+l.dataset.look); draw(); return; }
+  });
+  sh.body.addEventListener('change', e => {
+    const t = e.target, d = t.dataset.d; if (!D) return;
+    if (t.dataset.tile) { D.setTiles([...sh.body.querySelectorAll('[data-tile]:checked')].map(x => x.dataset.tile)); draw(); }
+    if (d === 'move') D.setStill(!t.checked);
+    if (d === 'city') D.setCity(t.value);
+    if (d === 'auto') D.setAuto(t.checked);
+  });
+}
+
 // ════════ 메뉴 (위쪽 '메뉴'). 넓은 화면은 왼쪽 세로 메뉴 + 오른쪽 넓은 칸, 휴대폰은 단추 칸
 const MENU = () => {
   const bal = M.balance(S.meta);
-  return [['memo', ICON.memo, '메모', '노트 속지에 들어가요'], ['add', ICON.add, '속지 넣기', ''], ['plan', ICON.plan, '속지 구성', P.NAME[P.guess(S.pages, S.meta).combo]], ['index', ICON.list, '목차', `${S.pages.length}쪽`], ['events', ICON.cal, '중요한 일정', '디데이'],
-    ['photo', ICON.image, '사진 넣기', ''], ['shop', ICON.shop, '상점', S.meta.wallet ? `연필 ${bal}개` : ''], ['shelf', ICON.shelf, '책장', ''],
-    ['print', ICON.print, '인쇄 · PDF', '모든 쪽'], ['dash', ICON.dash, '대시보드', '']];
+  // 순서 (2026-12-23 문쌤): 속지 구성 · 목차 · 메모 · 중요한 일정 · 나머지. 사진 넣기는 아래 글 쓰기 막대에만
+  return [['plan', ICON.plan, '속지 구성', P.NAME[P.guess(S.pages, S.meta).combo]], ['index', ICON.list, '목차', `${S.pages.length}쪽`], ['memo', ICON.memo, '메모', '노트 속지에 들어가요'], ['events', ICON.cal, '중요한 일정', '디데이'],
+    ['add', ICON.add, '속지 넣기', ''], ['shop', ICON.shop, '상점', S.meta.wallet ? `연필 ${bal}개` : ''], ['shelf', ICON.shelf, '책장', ''],
+    ['print', ICON.print, '인쇄 · PDF', '모든 쪽'], ['dash', ICON.dash, '대시보드', '모양 · 작은 칸']];
 };
-const MENU_RUN = { plan: () => planSheet(), memo: () => memoSheet(), add: () => addPageSheet(Math.max(-1, idx(targetPage() || { id: '' }))), index: indexSheet, events: eventsSheet, photo: () => addPhoto(), shop: shopSheet, shelf: shelfSheet, print: printAll, dash: openDash, settings: settingsSheet };
-const MENU_PANE = new Set(['plan', 'memo', 'add', 'index', 'events', 'shop', 'shelf']);    // 오른쪽 칸에 여는 것 (나머지는 메뉴를 닫고 바로)
-let menuLast = 'index';
+const MENU_RUN = { plan: () => planSheet(), memo: () => memoSheet(), add: () => addPageSheet(Math.max(-1, idx(targetPage() || { id: '' }))), index: indexSheet, events: eventsSheet, photo: () => addPhoto(), shop: shopSheet, shelf: shelfSheet, print: printAll, dash: () => dashSheet(), settings: settingsSheet };
+const MENU_PANE = new Set(['plan', 'memo', 'add', 'index', 'events', 'shop', 'shelf', 'dash']);    // 오른쪽 칸에 여는 것 (나머지는 메뉴를 닫고 바로)
+let menuLast = 'plan';
 export function mainMenu() {
   const split = innerWidth >= 760;
   const sh = sheet('메뉴', { done: '닫기', wide: split, onClose: () => pane?.__cur?.close(true) });
