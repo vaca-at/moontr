@@ -111,10 +111,12 @@ export async function apply(pages, meta, book, plan, hasInk, { ids = true, now =
   for (const [l, ps] of Object.entries(pool)) for (const p of ps) if (!used.has(p.id)) {
     if (written(p, hasInk)) { (extra[monthKey(l)] ||= []).push([l, p]); keep += 1; } else removed.push(p.id);
   }
+  // 2026-12-23 문쌤: 먼슬리 · 위클리 · 데일리는 날짜 묶음 안에서만 이어지게 — 노트 · 여행 같은 날짜 없는 쪽은 날짜 묶음이 다 끝난 뒤에
   let out = front.slice();
-  for (const k of [...new Set([...Object.keys(blocks), ...Object.keys(extra), ...Object.keys(tail)])].sort()) {
-    out = out.concat(blocks[k] || [], (extra[k] || []).sort((a, b) => a[0].slice(1) < b[0].slice(1) ? -1 : a[0].slice(1) > b[0].slice(1) ? 1 : a[0] < b[0] ? -1 : 1).map(x => x[1]), tail[k] || []);
+  for (const k of [...new Set([...Object.keys(blocks), ...Object.keys(extra)])].sort()) {
+    out = out.concat(blocks[k] || [], (extra[k] || []).sort((a, b) => a[0].slice(1) < b[0].slice(1) ? -1 : a[0].slice(1) > b[0].slice(1) ? 1 : a[0] < b[0] ? -1 : 1).map(x => x[1]));
   }
+  for (const k of Object.keys(tail).sort()) out = out.concat(tail[k]);
   // 날짜 이름표를 박아 둘 쪽 (순서가 바뀌어도 날짜가 안 바뀌게)
   const stamp = [];
   for (const p of pages) {

@@ -252,7 +252,8 @@ export const WIDE_KINDS = new Set(['monthly', 'weekly', 'daily', 'daily_time', '
 
 // ── 스티커 판 (Stickers.swift 의 기본 일곱 판 + 상점 판)
 const FACE_ORDER = ['smile', 'wink', 'happy', 'laugh', 'love', 'star', 'wow', 'sleepy', 'meh', 'pout', 'cry', 'angry'];
-export const PACKS = [['vivid', '컬러 손그림'], ['diary', '그림일기'], ['xmas', '크리스마스 · 겨울'], ['sched', '하루 스케줄'], ['crayon', '크레용 그림'], ['tree', '나무 · 숲'], ['cut', '종이 오리기'], ['abc', '잡지 글자'], ['mochi', '말랑이 하루'], ['puffy', '볼록 단추 · 리본'], ['felt', '펠트 패치'], ['caption', '예능 자막'], ['washi', '그림 마스킹테이프'], ['paper', '물감 · 메모지'], ['pals', '꼬마 별친구'], ['animal', '동물'], ['friend', '친구 얼굴'], ['mind', '마음 챙김 말'], ['tape', '꾸밈 메모지'], ['daily', '간식 · 일상'], ['doodle', '검정 낙서']];
+// 순서 (2026-12-23 문쌤): 컬러 손그림 → 크레용 → 종이 오리기 → 나머지 (앱 Good.packs 와 같게)
+export const PACKS = [['vivid', '컬러 손그림'], ['crayon', '크레용 그림'], ['cut', '종이 오리기'], ['diary', '그림일기'], ['xmas', '크리스마스 · 겨울'], ['sched', '하루 스케줄'], ['tree', '나무 · 숲'], ['abc', '잡지 글자'], ['mochi', '말랑이 하루'], ['puffy', '볼록 단추 · 리본'], ['felt', '펠트 패치'], ['caption', '예능 자막'], ['washi', '그림 마스킹테이프'], ['paper', '물감 · 메모지'], ['pals', '꼬마 별친구'], ['animal', '동물'], ['friend', '친구 얼굴'], ['mind', '마음 챙김 말'], ['tape', '꾸밈 메모지'], ['daily', '간식 · 일상'], ['doodle', '검정 낙서']];
 const EXTRA = { mochi: [201, 202] }, DROP = { mochi: [71, 72] };     // 나중에 더한 그림(판 맨 앞) · 판에서 뺀 그림 (앱 Good.extra · drop 과 같이)
 const shopFiles = (k, n = 200) => (EXTRA[k] || []).concat(Array.from({ length: n }, (_, i) => i + 1).filter(i => !(DROP[k] || []).includes(i))).map(i => `shop_${k}_${i}`);
 export function stickerGroups(meta) {

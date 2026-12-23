@@ -9,12 +9,13 @@ const $ = s => document.querySelector(s);
 const TW = 84;
 
 function railGroup(k) {
+  if (k === 'year_cal') return '연간';      // 2026-12-23 문쌤: 연력을 지우면 '2027' 띠도 없어지게 (나머지 계획 속지는 '계획' 띠)
   if (k === 'monthly' || k === 'monthly_side' || k === 'monthly_blank') return '먼슬리';
   if (k.startsWith('weekly')) return '위클리';
   if (M.isDaily(k)) return '데일리';
   return (M.CAT?.pages || []).find(p => p.key === k)?.group || '';
 }
-const railName = g => ({ 날짜: '달력', 계획: String(M.baseYear(S.meta)), '빈 속지': '노트' })[g] || g;
+const railName = g => ({ 날짜: '달력', 연간: String(M.baseYear(S.meta)), '빈 속지': '노트' })[g] || g;
 
 function goTo(id) {
   S.cur = id === 'cover' ? null : id;
@@ -60,7 +61,7 @@ export function drawSide() {
   }), { root: L, rootMargin: '300px 0px' });
   L.querySelectorAll('.ph[data-th]').forEach(el => io.observe(el));
   // 오른쪽 목차 띠
-  const order = ['계획', '먼슬리', '위클리', '데일리'];
+  const order = ['연간', '먼슬리', '위클리', '데일리'];
   for (const p of M.CAT?.pages || []) if (p.group && !order.includes(p.group) && p.group !== '날짜') order.push(p.group);
   const have = new Set(S.pages.map(p => railGroup(p.kind)));
   R.innerHTML = `<button type="button" data-g="cover">${[...'표지'].map(c => `<i>${c}</i>`).join('')}</button>`
