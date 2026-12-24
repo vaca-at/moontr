@@ -6837,7 +6837,7 @@ function nwWrite(k) {
 }
 
 /* ---------- AI 탭 ---------- */
-const NW_SECS = [['talk', '메모 · 부탁', '하고 싶은 말을 편하게 · AI 가 알아서 나눠요'], ['brief', '할 일 총평', '오늘 할 일 3가지 · 이번 주 반 총평'], ['class', '우리 반 분석', '27명 한 줄 요약 · 역량 분포 · 얇은 생기부'], ['read', '학생 한 명 읽기', '사정관 눈으로 · 세 역량 · 예상 질문'], ['dir', '방향 봐 주기', '좋은 점 · 비슷한 점 · 좋아지면 좋은 점'], ['write', '글쓰기 도우미', '낸 파일 요약 · 세 칸 나눠 주기 · 초안']];
+const NW_SECS = [['talk', '메모 · 부탁', '하고 싶은 말을 편하게 · AI 가 알아서 나눠요'], ['brief', '할 일 총평', '오늘 할 일 3가지 · 이번 주 반 총평'], ['class', '우리 반 분석', '27명 한 줄 요약 · 역량 분포 · 얇은 생기부'], ['read', '학생 한 명 읽기', '사정관 눈으로 · 세 역량 · 예상 질문'], ['dir', '방향 봐 주기', '좋은 점 · 비슷한 점 · 좋아지면 좋은 점'], ['write', '글쓰기 도우미', '낸 파일 요약 · 세 칸 나눠 주기 · 초안'], ['setuk', '세특 점검', '분량 · 비슷함 · 이야기 · 근거 없는 문장']];
 function nwAiGo(k) { NW.ai = k; nwSet('nw-ai', k); render(); }
 function nwAst() { const L = nwList(); let st = L.find(s => s.id === NW.asid); if (!st) { st = L[0]; NW.asid = st?.id; } return st; }
 function nwAmove(d) { const L = nwList(), i = L.findIndex(s => s.id === nwAst()?.id), n = L[Math.min(L.length - 1, Math.max(0, i + d))]; if (n) { NW.asid = n.id; render(); } }
@@ -6848,7 +6848,7 @@ function nwAiView() {
   return `<div class="nw-ai"><div class="nw-anav"><div class="nw-money"><span class="nw-mini">이번 달 AI 값 (어림)</span><b>${nwWon(nwMonthWon())}</b><span class="nw-mini">moontr 서버 Claude</span></div>
     ${NW_SECS.map(([k, t, d], i) => `<button class="nw-nv ${NW.ai === k ? 'on' : ''}" onclick="nwAiGo('${k}')"><span class="n">${i}</span><span><b>${t}</b><small>${d}</small></span></button>`).join('')}
     <div class="nw-mini" style="padding:10px;line-height:1.6">보내는 것: 번호 · 동물 별칭 · 생기부 글뿐이에요. AI 가 쓴 문장은 받기를 눌러야 칸에 들어가요.</div></div>
-  <div class="nw-amain">${({ talk: nwVTalk, brief: nwVBrief, class: nwVClass, read: nwVRead, dir: nwVDir, write: nwVWrite })[NW.ai]()}</div></div>`;
+  <div class="nw-amain">${({ talk: nwVTalk, brief: nwVBrief, class: nwVClass, read: nwVRead, dir: nwVDir, write: nwVWrite, setuk: nwVSetuk })[NW.ai]()}</div></div>`;
 }
 // 0. 메모 · 부탁
 const NW_KIND = { '학생 메모': ['var(--main)', 'nw-c-no'], '걱정 · 할 일': ['#d9a33c', 'nw-c-mus'], '부탁': ['var(--ink2)', 'nw-c-ok'], '메모': ['#d8c6be', 'nw-c-bl'] };
@@ -6970,6 +6970,83 @@ function nwVWrite() { const st = nwAst(); if (!st) return ''; const d = st.aiWri
     <div class="nw-card"><h3>세 칸 나눠 주기<span class="sp">같은 이야기를 겹쳐 쓰지 않게</span></h3><table class="nw-split"><tr><th>재료</th><th>자율 · 자치</th><th>진로</th><th>행발</th></tr>${(d.split || []).map(x => `<tr><td>${esc(x.t)}</td>${['자율', '진로', '행특'].map(k => `<td>${x.area === k ? '<b style="color:var(--main)">●</b>' : ''}</td>`).join('')}</tr>`).join('')}</table>
       <div style="display:flex;align-items:center;gap:8px;margin-top:12px"><span class="nw-mini">이 재료로 세 칸 초안 · 받기 전에는 칸에 안 들어가요</span><button class="nw-b sm" style="margin-left:auto" onclick="nwDraft3(this)">세 칸 초안 쓰기</button></div>
       ${NW_AREAS.some(([k]) => st.nwDraft?.[k]) ? `<div class="nw-mini" style="margin-top:8px">초안 있음: ${NW_AREAS.filter(([k]) => st.nwDraft?.[k]).map(([k, l]) => `<a href="#" onclick="NW.wsid['${k}']='${st.id}';nwGo('${k}');return false">${l}</a>`).join(' · ')}</div>` : ''}</div></div>` : '<div class="nw-empty">[읽기]를 누르면 낸 파일과 기록에서 쓸 만한 장면을 뽑아 세 칸에 나눠 드려요</div>'}`; }
+// 6. 세특 점검 (2026-12-24) — 분량 · 비슷함은 앱이 셈(무료), 이야기 없음 · 근거 없음은 AI
+// 세특은 과목 선생님 글이라 고쳐 넣지 않고, 점검 결과와 '과목 선생님께 드릴 말'만 만들어요
+const SK = { min: +nwLS('nw-skmin', '60'), sim: +nwLS('nw-sksim', '50'), sel: null };
+const skYear = () => [...new Set(Object.values(RC).filter(d => d.kind === 'setuk').map(d => d.year))].sort((a, b) => b - a)[0] || nwYear();
+const skLabel = d => d.subj + (d.sem ? ' ' + d.sem : '');
+const skGrams = t => { const s = String(t || '').replace(/[\s.,·()'"“”‘’\-]/g, ''), g = new Set(); for (let i = 0; i + 5 <= s.length; i++) g.add(s.slice(i, i + 5)); return g; };
+function skFree() {   // 과목마다 반 평균 바이트 · 겹침 짝
+  const y = skYear(), docs = setukDocs(y), out = { y, docs, cell: {} };   // cell[과목][번호] = { b, avg, short, sim: [[번호, %]] }
+  docs.forEach(d => {
+    const k = skLabel(d), R = d.rows.filter(r => r.text && byNum(r.no) && !isTestSt(byNum(r.no)));
+    const avg = R.length ? R.reduce((n, r) => n + nbytes(r.text), 0) / R.length : 0, C = out.cell[k] = {};
+    const G = R.map(r => skGrams(r.text));
+    // 반 절반 넘게 같이 쓴 말(과목 공통 문장)은 빼고 견줘요
+    const df = new Map(); G.forEach(g => g.forEach(x => df.set(x, (df.get(x) || 0) + 1)));
+    if (R.length >= 6) G.forEach(g => g.forEach(x => { if (df.get(x) > R.length / 2) g.delete(x); }));
+    R.forEach(r => { const b = nbytes(r.text); C[r.no] = { b, avg, short: R.length >= 3 && b < avg * SK.min / 100, sim: [] }; });
+    for (let i = 0; i < R.length; i++) for (let j = i + 1; j < R.length; j++) {
+      const A = G[i], B = G[j], m = Math.min(A.size, B.size); if (m < 10) continue;
+      let n = 0; A.forEach(x => { if (B.has(x)) n++; });
+      const p = Math.round(n / m * 100); if (p >= SK.sim) { C[R[i].no].sim.push([R[j].no, p]); C[R[j].no].sim.push([R[i].no, p]); }
+    }
+  });
+  return out;
+}
+const skText = (st, F) => F.docs.map(d => { const r = d.rows.find(x => x.no === st.num); return r && r.text ? `[${skLabel(d)}] ${r.text}` : ''; }).filter(Boolean).join('\n\n');
+const skHash = t => { let h = 0; for (const c of t) h = (h * 31 + c.charCodeAt(0)) | 0; return String(h); };
+async function skOne(st, F) {
+  const t = skText(st, F); if (!t) return false;
+  const r = nwJSON(await nwAI(`과목 세특(세부능력 및 특기사항)을 점검한다. 고쳐 쓰지 않고 문제만 찾는다. JSON 하나만 답한다:
+{"items":[{"subj":"[ ] 안 과목 이름 그대로","kind":"이야기 없음|근거 없음","quote":"원문 문장 한 글자도 바꾸지 않고","why":"짧게","fix":"고칠 방향 한 줄 (어떤 사례 · 연결이 들어가면 좋은지)"}],"good":["잘 된 과목 · 까닭 한 줄",최대 2개]}
+- 이야기 없음: 문장들이 한 문장씩 따로 떨어져 동기 → 활동 → 과정 → 배운 점으로 이어지지 않음. 단락에서 가장 끊기는 문장을 quote 로.
+- 근거 없음: '~을 증명함 · 주장함 · 이해함 · 깨달음 · 함양함 · 탁월함'처럼 결론만 있고 그것을 받쳐 줄 탐구 사례(무엇을 읽고 · 조사하고 · 만들었는지)가 앞뒤에 없는 문장.
+- 문제가 없는 과목은 넣지 않는다. 한 과목에 최대 2개.`, t, 3500, '세특 점검'));
+  st.aiSetuk = { at: Date.now(), h: skHash(t), data: r }; saveStudent(st); return true;
+}
+async function skRun(all, btn) {
+  const F = skFree(), L = all ? nwList().filter(s => { const t = skText(s, F); return t && s.aiSetuk?.h !== skHash(t); }) : [nwAst()].filter(Boolean);
+  if (!L.length) return toast(all ? '모두 점검했어요 (세특이 바뀐 친구만 다시 해요)' : '친구가 없어요');
+  const won = L.reduce((n, s) => n + nwEst(skText(s, F).length + 1200, 1500), 0);
+  if (!nwAsk(won, all ? `세특 AI 점검 ${L.length}명 (이미 한 친구 · 세특이 그대로인 친구는 빼요)` : `${nwNo(L[0])} 세특 AI 점검`)) return;
+  await nwBusy(btn, async () => { let n = 0; for (const st of L) { if (all) btn.textContent = `${++n} / ${L.length}명 읽는 중…`; await skOne(st, F); } render(); toast('점검했어요'); });
+}
+function skSet(k, v) { SK[k] = Math.max(10, Math.min(95, +v || 0)); nwSet(k === 'min' ? 'nw-skmin' : 'nw-sksim', SK[k]); render(); }
+function skMsg(F) {   // 과목 선생님께 드릴 말 (과목별로 모음)
+  const by = {};
+  F.docs.forEach(d => { const k = skLabel(d), C = F.cell[k] || {};
+    Object.entries(C).forEach(([no, c]) => { const L = by[k] ||= [];
+      if (c.short) L.push(`${no}번: 분량이 반 평균의 ${Math.round(c.b / c.avg * 100)}% (${c.b}B / 평균 ${Math.round(c.avg)}B)`);
+      c.sim.filter(([o]) => +no < o).forEach(([o, p]) => L.push(`${no}번 · ${o}번: 내용이 ${p}% 겹침`)); });
+  });
+  nwList().forEach(st => (st.aiSetuk?.data?.items || []).forEach(it => { const k = Object.keys(by).find(x => x === it.subj || x.startsWith(it.subj)) || it.subj; (by[k] ||= []).push(`${st.num}번: ${it.kind} · "${it.quote.slice(0, 40)}${it.quote.length > 40 ? '…' : ''}" → ${it.fix}`); }));
+  return Object.entries(by).filter(([, L]) => L.length).map(([k, L]) => `■ ${k} 선생님께 (${F.y}학년도 ${S.className || ''} 세특 점검)\n` + L.map(x => '- ' + x).join('\n')).join('\n\n');
+}
+function nwVSetuk() {
+  const F = skFree(), L = nwList();
+  if (!F.docs.length) return `<div class="nw-vh"><h2>세특 점검</h2></div><div class="nw-empty">과목별 세특 자료가 아직 없어요. 위쪽 [자료 넣기] → 나이스 기록에서 과목별 세특을 넣어 주세요.</div>`;
+  const cols = F.docs.map(skLabel), st = nwAst();
+  const cnt = { short: 0, sim: 0, story: 0, proof: 0 }; Object.values(F.cell).forEach(C => Object.values(C).forEach(c => { if (c.short) cnt.short++; if (c.sim.length) cnt.sim++; }));
+  L.forEach(s => (s.aiSetuk?.data?.items || []).forEach(it => { if (it.kind === '이야기 없음') cnt.story++; else cnt.proof++; }));
+  const done = L.filter(s => s.aiSetuk).length, todo = L.filter(s => { const t = skText(s, F); return t && s.aiSetuk?.h !== skHash(t); });
+  const aiOf = (s, k) => (s.aiSetuk?.data?.items || []).filter(it => k === it.subj || k.startsWith(it.subj));
+  const cell = (s, k) => { const c = (F.cell[k] || {})[s.num]; if (!c) return '<td class="nw-mini" style="color:#c9b3aa">·</td>'; const ai = aiOf(s, k);
+    return `<td><span class="nw-bytes">${c.b}B</span>${c.short ? ' <span class="nw-chip nw-c-no">적음</span>' : ''}${c.sim.length ? ` <span class="nw-chip nw-c-mus" title="${c.sim.map(([o, p]) => o + '번 ' + p + '%').join(', ')}">비슷 ${c.sim.length > 3 ? c.sim.length + '명' : c.sim.map(x => x[0]).join(',')}</span>` : ''}${ai.map(it => ` <span class="nw-chip ${it.kind === '이야기 없음' ? 'nw-c-bl' : 'nw-c-ok'}">${it.kind === '이야기 없음' ? '이야기' : '근거'}</span>`).join('')}</td>`; };
+  const mark = (t, items) => { let h = esc(t); items.forEach(it => { const q = esc(it.quote || ''); if (q && h.includes(q)) h = h.replace(q, `<mark style="background:${it.kind === '이야기 없음' ? '#dceaf7' : '#fbf1dd'};padding:0 2px">${q}</mark>`); }); return h; };
+  const det = st ? F.docs.map(d => { const k = skLabel(d), r = d.rows.find(x => x.no === st.num); if (!r || !r.text) return ''; const c = F.cell[k]?.[st.num] || {}, ai = aiOf(st, k);
+    return `<div class="nw-card"><h3>${esc(k)}<span class="sp">${c.b}B · 반 평균 ${Math.round(c.avg || 0)}B</span></h3>
+      <p class="nw-t" style="font-size:13.5px">${mark(r.text, ai)}</p>
+      ${c.short || c.sim?.length || ai.length ? `<ul class="nw-lst" style="margin-top:6px">${c.short ? `<li><span class="nw-chip nw-c-no">분량 적음</span> 반 평균의 ${Math.round(c.b / c.avg * 100)}%예요</li>` : ''}${c.sim?.length ? `<li><span class="nw-chip nw-c-mus">비슷함</span> ${c.sim.slice().sort((x, y) => y[1] - x[1]).map(([o, p]) => `<a href="#" onclick="NW.asid='${byNum(o)?.id}';render();return false">${o}번</a> ${p}%`).join(' · ')}와 겹쳐요</li>` : ''}${ai.map(it => `<li><span class="nw-chip ${it.kind === '이야기 없음' ? 'nw-c-bl' : 'nw-c-ok'}">${esc(it.kind)}</span> ${esc(it.why || '')}<div class="nw-mini" style="color:#6e5d58;font-size:13px">→ ${esc(it.fix || '')}</div></li>`).join('')}</ul>` : '<div class="nw-mini">눈에 띄는 문제가 없어요</div>'}</div>`; }).join('') : '';
+  return `<div class="nw-vh"><h2>세특 점검</h2><span class="nw-mini">${F.y}학년도 · 과목 ${F.docs.length}개 · 고쳐 넣지 않고 과목 선생님께 드릴 말만 만들어요</span></div>
+  <div class="nw-run"><span>분량 적음 <b>${cnt.short}</b> · 비슷함 <b>${cnt.sim}</b> · 이야기 없음 <b>${cnt.story}</b> · 근거 없음 <b>${cnt.proof}</b> · AI 점검 ${done}/${L.length}명</span>
+    <span class="sp"><button class="nw-b sm" onclick="skRun(true,this)">${todo.length ? `반 전체 AI 점검 ${todo.length}명 · 약 ${nwWon(todo.reduce((n, s) => n + nwEst(skText(s, F).length + 1200, 1500), 0))}` : '반 전체 AI 점검 (다 했어요)'}</button><button class="nw-b g sm" onclick="copyText(skMsg(skFree()))">과목 선생님께 드릴 말 복사</button></span></div>
+  <div class="nw-mini" style="margin:-6px 0 10px;display:flex;gap:12px;flex-wrap:wrap;align-items:center">기준 · 분량은 반 평균의 <input type="number" value="${SK.min}" min="10" max="95" style="width:52px" onchange="skSet('min',this.value)">% 보다 적으면 · 비슷함은 <input type="number" value="${SK.sim}" min="10" max="95" style="width:52px" onchange="skSet('sim',this.value)">% 넘게 겹치면 <span>(이 두 가지는 앱이 세서 무료예요)</span></div>
+  <div class="nw-card" style="padding:6px 10px"><div style="overflow:auto;max-height:420px"><table class="nw-split" style="white-space:nowrap"><tr><th style="position:sticky;left:0;background:#fff">번호</th>${cols.map(c => `<th>${esc(c)}</th>`).join('')}</tr>
+    ${L.map(s => `<tr style="cursor:pointer;${st && s.id === st.id ? 'background:var(--mainL)' : ''}" onclick="NW.asid='${s.id}';render()"><td style="position:sticky;left:0;background:inherit;font-family:var(--h);font-size:17px">${s.num || ''} <span class="nw-mini">${esc(nname(s))}</span></td>${cols.map(k => cell(s, k)).join('')}</tr>`).join('')}</table></div></div>
+  ${st ? `${nwPicker()}<div class="nw-run"><span>AI 점검 <b>${st.aiSetuk ? new Date(st.aiSetuk.at).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '아직 안 했어요'}</b>${st.aiSetuk && st.aiSetuk.h !== skHash(skText(st, F)) ? ' · 세특이 바뀌었어요' : ''}</span><span class="sp"><button class="nw-b sm" onclick="skRun(false,this)">이 친구 AI 점검 · 약 ${nwWon(nwEst(skText(st, F).length + 1200, 1500))}</button></span></div>
+    ${(st.aiSetuk?.data?.good || []).length ? `<div class="nw-warn">잘 된 점 · ${st.aiSetuk.data.good.map(esc).join(' / ')}</div>` : ''}${det || '<div class="nw-empty">이 친구 세특이 없어요</div>'}` : ''}`;
+}
 if (NWON) { document.body.classList.add('nw'); render(); }
 </script>
 
