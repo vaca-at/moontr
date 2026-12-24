@@ -1151,6 +1151,20 @@ service cloud.firestore {
         && (resource.data.uid == request.auth.uid || resource.data.exp < request.time);
       allow delete: if request.auth != null && resource.data.uid == request.auth.uid;
     }
+    // 🌱 미리봄 (moontr.site/miribom, 2026-12-24): miribom_users = 아이 · 체험 기록 · 한마디(본인만, 사진은 기기에만), miribom_stat = 가입 · 마지막 쓴 날 · 기기 · 아이 수(관리자는 이것만 셈)
+    match /miribom_users/{uid} {
+      allow read, delete: if request.auth != null && request.auth.uid == uid;
+      allow create, update: if request.auth != null && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['d', 'at', 'v'])
+        && request.resource.data.d is string && request.resource.data.d.size() < 1000000;
+    }
+    match /miribom_stat/{uid} {
+      allow read: if (request.auth != null && request.auth.uid == uid) || isTeacher();
+      allow delete: if request.auth != null && request.auth.uid == uid;
+      allow create, update: if request.auth != null && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['created', 'lastDay', 'plat', 'kinds', 'kids', 'days'])
+        && (!('days' in request.resource.data) || (request.resource.data.days is map && request.resource.data.days.size() <= 1000));
+    }
     match /math_stat/{uid} {
       allow read: if (request.auth != null && request.auth.uid == uid) || isTeacher();
       allow delete: if request.auth != null && request.auth.uid == uid;
