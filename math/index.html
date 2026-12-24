@@ -549,6 +549,7 @@ const ADMIN = location.hash === "#admin" || /[?&]admin\b/.test(location.search);
 const fbApp = ADMIN ? initializeApp(firebaseConfig) : initializeApp(firebaseConfig, "math");
 const auth = getAuth(fbApp), db = initializeFirestore(fbApp, { experimentalAutoDetectLongPolling:true });
 const NATIVE = !!window.Capacitor?.isNativePlatform?.(), IOS = NATIVE && window.Capacitor.getPlatform?.() === "ios";
+const ANDROID = NATIVE && window.Capacitor.getPlatform?.() === "android";   // 안드로이드 앱 (부품 MathSheet: print · sharePdf · haptic)
 const APP = NATIVE || /[?&]app\b/.test(location.search);
 const KAKAO = "oidc.kakao";
 const AUTH_BRIDGE = "https://moontr-auth.bellachord.workers.dev";
@@ -572,7 +573,8 @@ const local = () => { try { return localStorage.getItem(MODE) === "local"; } cat
 function save(){ D.at = Date.now(); try { localStorage.setItem(KEY, JSON.stringify(D)); } catch (e) {} push(); widgetSoon(); }
 /* 📱 홈 화면 위젯 · 공부 알림 (아이폰 앱만, 2026-12-20) — 앱 부품 Capacitor.Plugins.Math
    setData({json}) = 위젯에 보일 오늘 자료 · setReminder({on, hour, minute, doneToday, name}) = 매일 공부 알림 · getLaunch() = 위젯을 눌러 열었으면 { go } */
-const NM = () => NATIVE ? window.Capacitor.Plugins.Math : null;
+// 안드로이드 앱(2026-12-24 첫 판)에는 아직 Math 부품이 없어요 → 없으면 위젯 · 알림 칸이 숨어요
+const NM = () => NATIVE && window.Capacitor.isPluginAvailable?.("Math") ? window.Capacitor.Plugins.Math : null;
 const REM = "math-remind";
 const remGet = () => { try { return Object.assign({ on:false, h:19, m:0 }, JSON.parse(localStorage.getItem(REM) || "{}")); } catch (e) { return { on:false, h:19, m:0 }; } };
 let widgetT = 0;
@@ -665,7 +667,7 @@ const isKidDev = () => !!(user && /^mk_/.test(user.uid));
 const famOwner = () => fam || (user && user.uid);
 const SITE = "https://moontr.site/math/";   // fam = 들어간 가족의 주인 번호 (내 기록이면 null)
 const DEV = (() => { try { let d = localStorage.getItem("math-dev"); if (!d){ d = Math.random().toString(36).slice(2, 10); localStorage.setItem("math-dev", d); } return d; } catch (e) { return "x"; } })();
-const plat = () => IOS ? "ios" : NATIVE ? "app" : "web";
+const plat = () => IOS ? "ios" : ANDROID ? "android" : NATIVE ? "app" : "web";
 const statBase = () => ({ lastDay:dkey(), plat:plat(), kinds:(user.providerData || []).map(p => p.providerId).slice(0, 4), kids:D.kids.length, days:{ [dkey()]:true } });
 function push(now){ if (!user || !ready) return; clearTimeout(pushT); pushT = setTimeout(doPush, now ? 0 : 2500); }
 let syncOk = 0, syncErr = "";
@@ -1635,7 +1637,11 @@ async function doPdf(){
     const name = `수학한장-${sh.id}.pdf`, blob = pdf.output("blob");
     const file = new File([blob], name, { type:"application/pdf" });
     S.print.seed = 0;   // 다음에는 새 문제
-    if (navigator.canShare && navigator.canShare({ files:[file] })){
+    if (ANDROID){
+      // 안드로이드 앱: 웹뷰에는 공유 창이 없어서 앱 부품(MathSheet.sharePdf)이 안드로이드 공유 창을 열어요
+      const b64 = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(",")[1] || ""); r.onerror = no; r.readAsDataURL(blob); });
+      await window.Capacitor.Plugins.MathSheet.sharePdf({ name, b64 });
+    } else if (navigator.canShare && navigator.canShare({ files:[file] })){
       // 공유 창은 손가락으로 누른 바로 그때만 열려요. PDF 만드는 데 몇 초 걸려서, 다 되면 한 번 더 누르게 해요
       popup(`<div style="text-align:center"><p class="unz" style="font-size:26px;margin:4px 0 6px">PDF 가 준비됐어요</p>
         <p class="muted" style="margin:0 0 14px">[저장 · 보내기]를 누르고 '파일에 저장'이나 카톡 · 메일을 골라요.</p>
@@ -1843,13 +1849,13 @@ function parentPages(){
       <div style="display:flex;flex-direction:column;gap:6px">${[0, 1, 2].map(i => { const x = (D.todo || [])[i] || {}; return `<div class="row" style="gap:8px;flex-wrap:nowrap"><input type="checkbox" data-tdone="${i}" ${todoDone()[i] ? "checked" : ""} style="width:22px;height:22px;accent-color:var(--ink)" ${x.t ? "" : "disabled"}><input id="td${i}" value="${esc(x.t || "")}" maxlength="20" placeholder="${["큰아이 수학 5장 풀기", "작은아이 수학 3장 풀기", "저녁에 집밥 먹기"][i]}" style="flex:1;min-width:0;font:16px inherit;padding:8px 10px;border:1.5px solid var(--line);border-radius:8px"></div>`; }).join("")}</div>
     </div>`;
     Rp = `<div style="display:flex;flex-direction:column;gap:10px">
-      ${NATIVE ? (() => { const W = wsetGet(); return `<b>위젯</b>
+      ${NM() ? (() => { const W = wsetGet(); return `<b>위젯</b>
       <span class="muted" style="font-size:13px">홈 화면 2×2 위젯에 보일 장 · 아이를 골라요. 오른쪽 아래 › 를 누르면 다음 장, 다른 곳을 누르면 앱이 열려요.</span>
       <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:6px">${WCARDS.map(([id, n]) => `<label class="row" style="gap:8px;padding:8px 10px;border:1.5px solid var(--line);border-radius:10px;font-size:15px"><input type="checkbox" data-wcard="${id}" ${W.on[id] ? "checked" : ""} style="width:20px;height:20px;accent-color:var(--ink)">${n}</label>`).join("")}</div>
       <div class="grades">${[["all", D.kids.length > 1 ? "모든 아이" : "우리 아이"], ...(D.kids.length > 1 ? D.kids.map(k => [k.id, wname(k)]) : [])].map(([v, n]) => `<button data-wkid="${v}" class="${W.kid === v || (v === "all" && !D.kids.some(k => k.id === W.kid)) ? "on" : ""}">${esc(n)}</button>`).join("")}</div>`; })() : ""}
       <b>위젯에 보일 이름 <span style="font-weight:400;font-size:13px;color:#5E6478">(실제 이름 대신 · 위젯을 찍어 올려도 이름이 안 보여요)</span></b>
       <div style="display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 10px;align-items:center">${D.kids.map(k => `<span style="font-size:14px">${esc(k.name)}</span><input data-wname="${k.id}" value="${esc(k.wname || "")}" placeholder="${esc(wname(k))}" maxlength="8" style="font:16px inherit;padding:8px 10px;border:1.5px solid var(--line);border-radius:8px;min-width:0">`).join("")}</div>
-      ${NATIVE ? (() => { const r = remGet(); return `<b>매일 공부 알림</b>
+      ${NM() ? (() => { const r = remGet(); return `<b>매일 공부 알림</b>
       <div class="row" style="gap:8px;align-items:center"><button class="btn small ${r.on ? "" : "line"}" data-act="remOn">${r.on ? "켜짐" : "꺼짐"}</button>
         <select id="remTime" style="font:16px inherit;padding:8px;border-radius:8px;border:1.5px solid var(--ink);background:#fff">${[15, 16, 17, 18, 19, 20, 21].flatMap(h => [0, 30].map(m => `<option value="${h}:${m}" ${r.h === h && r.m === m ? "selected" : ""}>${h > 12 ? "오후 " + (h - 12) : "낮 12"}시${m ? " 30분" : ""}</option>`)).join("")}</select></div>
       <span class="muted" style="font-size:13px">이 폰에 울려요. 그날 이미 풀었으면 울리지 않아요.</span>`; })() : ""}
@@ -1949,6 +1955,17 @@ async function renderAdmin(A){
     <b>날마다 쓴 가족 (14일)</b><div style="display:grid;grid-template-columns:repeat(14,minmax(0,1fr));gap:4px;align-items:end;height:150px">${days.map(d => { const n = cnt(d); return `<div style="display:flex;flex-direction:column;align-items:center;gap:4px;height:100%;justify-content:flex-end"><span style="font-size:12px">${n}</span><span style="width:100%;height:${n / mx * 100}px;background:var(--green);border-radius:4px 4px 0 0"></span><span style="font-size:10px;color:var(--sub)">${d.slice(8)}</span></div>`; }).join("")}</div>
     <p class="muted">이름 · 기록은 보이지 않아요. 숫자만 세요.</p></div>`;
 }
+
+/* ◀ 안드로이드 뒤로 가기 단추: 앱(MainActivity)이 window.mathBack() 을 불러요
+   true = 웹이 처리함 · false = 첫 화면이라 앱을 뒤로 보내요 (아이가 실수로 눌러도 바로 꺼지지 않게 한 칸씩) */
+window.mathBack = () => {
+  if ($("#sw")){ swClose(); return true; }
+  if (document.querySelector(".sheetbg")){ closePop(); return true; }
+  if (["home", "who", "gate"].includes(S.scr)) return false;
+  if (S.scr === "quiz"){ const q = document.querySelector('[data-act="quitQuiz"]'); if (q){ q.click(); return true; } }
+  if (S.scr === "parent" || !kid()){ S.scr = "who"; S.kid = null; render(); return true; }
+  S.scr = "home"; render(); return true;
+};
 
 /* ===================== 누르기 ===================== */
 document.addEventListener("click", e => {
