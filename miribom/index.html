@@ -377,6 +377,19 @@ body.one .wrap#app{padding-bottom:calc(84px + env(safe-area-inset-bottom,0px))}
   .dash3 .t-trip,.dash3 .t-home{min-height:200px}.t-side{min-height:220px}.t-side .tm-pic{height:120px}
 }
 @media (prefers-reduced-motion: reduce){.dash3{animation:none}}
+
+.nlist{display:flex;flex-direction:column;gap:0;border:2px solid #1E1E1E;border-radius:14px;background:#fff;overflow:hidden;margin-bottom:12px}
+.nrow{display:flex;flex-direction:column;gap:1px;text-align:left;background:none;border:0;border-top:1px solid rgba(30,30,30,.15);padding:10px 12px;color:#1E1E1E;width:100%}
+.nrow:first-child{border-top:0}
+.blk .nrow{padding:8px 0}
+.nk{font:700 12px/1.3 -apple-system,"Apple SD Gothic Neo",sans-serif;color:#D9452F}
+.nrow b{font-weight:400;font-size:18px;line-height:1.25}
+.nd{font:400 12.5px/1.4 -apple-system,"Apple SD Gothic Neo",sans-serif;color:#6B635A}
+
+html.inapp #moontr-refresh{display:none!important}
+html.inapp .top{padding-right:0}
+
+@media (min-width:900px){.pass-g{grid-template-columns:repeat(6,1fr)}.dash3{min-height:calc(100vh - 190px);grid-template-rows:1fr 1fr auto}.dash3 .t-slide{height:100%;display:flex;flex-direction:column}.dash3 .slider{height:100%}.dash3 .t-slide .tw-t{flex:1;justify-content:flex-end}}
 </style>
 </head>
 <body>
@@ -459,6 +472,8 @@ const AUTH = { state: 'wait', kind: '' };
 const LOCAL_KEY = 'miribom-local';   // '로그인 없이 이 기기에서만 쓰기'를 고르면 1
 const isLocal = () => { try { return localStorage.getItem(LOCAL_KEY) === '1'; } catch (e) { return false; } };
 const NATIVE = !!window.Capacitor?.isNativePlatform?.(), IOS = NATIVE && window.Capacitor.getPlatform?.() === 'ios';
+// 앱 안(또는 주소 끝 ?app)에서는 웹용 새로고침 단추를 숨기고 위쪽 오른쪽을 메뉴 · 설정 단추에 내줘요
+if (NATIVE || /[?&]app\b/.test(location.search)) document.documentElement.classList.add('inapp');
 const kid = () => D.kids.find(k => k.id === D.cur) || D.kids[0];
 const recOf = () => (D.rec[kid()?.id] ||= {});
 
@@ -654,7 +669,8 @@ function home() {
   const slide = (x, i) => { const c = best(x); return `<button class="tl t-slide" onclick="zoomOpen(this, () => { openPlace('${x.p.id}') })" aria-label="${esc(x.p.name)} 코스 보기">
       <div class="tw-pic">${scene(x.p.pic, 360, 150, true)}</div>
       <div class="tw-t"><span class="lbl">${i === 0 ? '이번 주 체험 여행' : esc(x.p.kind) + ' · ' + esc(x.p.area)}</span><b>${esc(x.p.name)}</b><span class="sm">${esc(c.sub)} ${k.grade}학년 ${c.term}학기 · ${esc(c.title)}</span></div></button>`; };
-  const sideT = x => { const c = best(x); return T('t-side', `openPlace('${x.p.id}')`, `<div class="tm-pic">${scene(x.p.pic, 180, 74)}</div><span class="lbl">${esc(x.p.kind)} · ${esc(c.sub)}</span><b class="mid">${esc(x.p.name.replace(/^우리 (동네|지역) /, ''))}</b>`, x.p.name); };
+  const fest = NEWS().find(n => n.kind === '축제' && (!n.start || dLeft(n.start) <= 40));
+  const sideT = x => { if (x.p.kind === '축제' && fest) return T('t-side', `openNews('${fest.id}')`, `<div class="tm-pic">${scene('festival', 180, 74)}</div><span class="lbl">축제 · ${nDate(fest)}</span><b class="mid">${esc(fest.title.replace(/^제\s*\d+\s*회\s*/, ''))}</b>`, fest.title); const c = best(x); return T('t-side', `openPlace('${x.p.id}')`, `<div class="tm-pic">${scene(x.p.pic, 180, 74)}</div><span class="lbl">${esc(x.p.kind)} · ${esc(c.sub)}</span><b class="mid">${esc(x.p.name.replace(/^우리 (동네|지역) /, ''))}</b>`, x.p.name); };
   return `<div class="dash3">
     <div class="slwrap"><div class="slider" id="slider" onscroll="slideNo(this)">${SL.map(slide).join('')}</div>
       <span class="slno" id="slno" aria-live="polite">1 / ${SL.length}</span>
@@ -672,6 +688,31 @@ function home() {
 // 넘길 때 '3 / 20' 과 점을 바꿔요
 function slideNo(el) {
   const w = (el.children[0]?.offsetWidth || el.clientWidth) + 10, i = Math.round(el.scrollLeft / w), n = el.children.length, t = $('#slno'); if (t) t.textContent = `${Math.min(n, i + 1)} / ${n}`;
+}
+
+/* ---------- 지금 열리는 전시 · 축제 (data/news.js, 2026-12-25) ----------
+   문쌤이 "미리봄 소식 찾아 줘" 하면 에이전트가 웹에서 찾아 news.js 를 새로 써요. 끝난 것은 저절로 안 보여요 */
+const NEWS = () => ((window.MIRI_NEWS || {}).items || []).filter(n => !n.end || n.end >= TODAY()).sort((a, b) => (a.end || '9999').localeCompare(b.end || '9999'));
+const newsById = id => ((window.MIRI_NEWS || {}).items || []).find(n => n.id === id);
+const nDate = n => { const f = d => { const x = new Date(d + 'T00:00'); return `${x.getMonth() + 1}.${x.getDate()}`; }; return n.start && n.end ? `${f(n.start)} ~ ${f(n.end)}` : n.end ? `~ ${f(n.end)}` : n.start ? `${f(n.start)} ~` : '날짜는 누리집에서'; };
+const nNow = n => !n.start || n.start <= TODAY();
+function newsCards(n) {   // 이 학년 체험 카드 중 이어지는 것
+  const keys = n.keys || [], subs = n.subs || [];
+  return cards().map(c => { const t = [c.title, c.learn, c.area, c.word?.w, c.look].join(' '); let s = 0; keys.forEach(k => { if (t.includes(k)) s++; }); if (s && subs.includes(c.sub)) s++; return { c, s }; }).filter(x => x.s >= 2).sort((a, b) => b.s - a.s).map(x => x.c).slice(0, 4);
+}
+function newsRow(n) { const p = n.place && placeById(n.place); return `<button class="nrow" onclick="openNews('${n.id}')"><span class="nk">${esc(n.kind)}${nNow(n) ? '' : ' · 곧'}</span><b>${esc(n.title)}</b><span class="nd">${nDate(n)} · ${esc(p ? p.name : n.area || '')}</span></button>`; }
+function openNews(id) {
+  const n = newsById(id); if (!n) return; const p = n.place && placeById(n.place), L = newsCards(n);
+  $('#sheet').innerHTML = `<div class="in"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px"><button class="btn g s" onclick="closeSheet()">돌아가기</button><span class="sub" style="font-size:15px">${esc(n.kind)} · ${esc(p ? p.area : n.area || '')}</span></div>
+    ${p ? `<div class="pl-hero">${scene(p.pic, 360, 150, true)}</div>` : `<div class="pl-hero">${scene(n.kind === '축제' ? 'festival' : 'museum', 360, 150, true)}</div>`}
+    <div class="paper" style="border-radius:0 0 18px 18px;padding-top:16px"><div class="sub" style="font:600 13px -apple-system,sans-serif">${nNow(n) ? '지금 열려요' : '곧 열려요'} · ${nDate(n)}</div>
+      <h1 style="margin-top:4px">${esc(n.title)}</h1><p>${esc(n.desc || '')}</p>
+      ${p ? `<div class="blk"><h3>열리는 곳</h3><button class="lk" onclick="openPlace('${p.id}')">${esc(p.name)} · ${esc(p.area)} 코스 보기</button></div>` : ''}
+      ${L.length ? `<div class="blk"><h3>${kid().grade}학년 공부와 이어져요</h3>${L.map(c => `<button class="lk" onclick="openCard('${c.id}')">${esc(c.sub)} · ${esc(c.title)}</button>`).join('')}</div>` : ''}
+      <div class="blk"><h3>가기 전에</h3><p style="margin:0">날짜 · 시간 · 요금 · 예약은 바뀔 수 있어요. 공식 안내에서 꼭 다시 확인해요. (${esc((window.MIRI_NEWS || {}).at || '')}에 찾은 소식)</p></div>
+    </div></div>`;
+  $('#sheet').hidden = false; $('#sheet').scrollTop = 0; document.body.style.overflow = 'hidden';
+  $('#bar').innerHTML = `<div class="in">${n.url ? `<button class="btn" onclick="openOut('${esc(n.url)}')">공식 안내 보기</button>` : ''}<button class="btn g" onclick="closeSheet()">닫기</button></div>`; $('#bar').hidden = false;
 }
 
 /* ---------- 위쪽 오른쪽: 메뉴 · 설정 ---------- */
@@ -736,6 +777,7 @@ function travelView() {
   return `<div class="tv-head"><span class="tv-t">체험 여행</span><span class="sub">${k.grade}학년 공부와 이어지는 곳</span></div>
     <form class="hsearch" onsubmit="event.preventDefault();V.q=this.q.value.trim();render()"><svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true"><circle cx="8" cy="8" r="6" fill="none" ${DS} stroke-width="2.6"/><path d="M13 13 L 18 18" ${DS} stroke-width="2.6"/></svg><input name="q" value="${esc(q)}" placeholder="장소 · 공부 낱말로 찾기 (예: 한글, 화석, 시장)" aria-label="장소 찾기">${q ? `<button type="button" class="btn g s" onclick="V.q='';render()">지우기</button>` : ''}</form>
     <div class="subtabs" style="margin-top:10px">${['', '박물관', '과학관', '미술관', '자연', '축제', '시장', '도서관'].map(n => `<button class="${kind === n ? 'on' : ''}" style="${kind === n ? 'background:#1E1E1E' : ''}" onclick="V.kind='${n}';render()">${n || '전체'}</button>`).join('')}</div>
+    ${!q && NEWS().length && (!kind || NEWS().some(n => (n.place ? placeById(n.place)?.kind : '축제') === kind)) ? `<div class="hsec" style="margin:14px 0 6px"><span>지금 열리는 전시 · 축제</span><span class="sub" style="font-size:12.5px">${esc(window.MIRI_NEWS.at)} 찾음</span></div><div class="nlist">${NEWS().filter(n => !kind || (n.place ? placeById(n.place)?.kind : '축제') === kind).slice(0, 12).map(newsRow).join('')}</div>` : ''}
     <div class="plist">${all.map(x => `<button class="pcard ${x.L.length ? '' : 'dim'}" onclick="openPlace('${x.p.id}')"><div class="pc-pic">${scene(x.p.pic, 300, 110, true)}${V2[x.p.id] ? '<span class="pc-st">다녀왔어요</span>' : ''}</div>
       <div class="pc-t"><b>${esc(x.p.name)}</b><span class="sub">${esc(x.p.area)} · ${x.p.inside ? '실내' : '실외'} · ${esc(x.p.time)}</span>
       <span class="pc-n">${x.L.length ? `${k.grade}학년 체험 ${x.L.length}가지 · ${[...new Set(x.L.map(c => c.sub))].slice(0, 3).join(' · ')}` : `${k.grade}학년 카드와는 아직 안 이어져요`}</span></div></button>`).join('') || '<div class="card">찾는 곳이 없어요. 다른 낱말로 찾아봐요.</div>'}</div>`;
@@ -757,6 +799,7 @@ function openPlace(id) {
         <li><b>가서 볼 것</b>${L.slice(0, 4).map(c => `<button class="lk" onclick="openCard('${c.id}')">${R[c.id] ? '✓ ' : ''}${esc(c.sub)} · ${esc(c.title)}</button>`).join('') || '<span class="sub">이 학년 카드와는 아직 안 이어져요</span>'}</li>
         <li><b>다녀와서</b><span>체험 일기에 사진 한 장 · 한 줄을 남기고 도장을 받아요</span></li></ol></div>
       ${L.length > 4 ? `<div class="blk"><h3>${k.grade}학년에서 더 이어지는 공부</h3>${L.slice(4, 10).map(c => `<button class="lk" onclick="openCard('${c.id}')">${esc(c.sub)} · ${esc(c.title)}</button>`).join('')}</div>` : ''}
+      ${NEWS().filter(n => n.place === p.id).length ? `<div class="blk"><h3>지금 열리는 전시 · 프로그램</h3>${NEWS().filter(n => n.place === p.id).map(newsRow).join('')}</div>` : ''}
       <div class="blk"><h3>여행 날짜</h3>${planOf()[p.id] ? `<p style="margin:0"><b>${dLabel(planOf()[p.id])}</b> · ${dLeft(planOf()[p.id]) > 0 ? 'D-' + dLeft(planOf()[p.id]) : dLeft(planOf()[p.id]) === 0 ? '오늘이에요' : '지난 날'}</p><div style="display:flex;gap:8px;margin-top:8px"><button class="btn g s" onclick="delPlan()">계획 지우기</button>${CAN_PRINT() ? `<button class="btn g s" onclick="printPlace()">여행 계획표 뽑기</button>` : ''}</div>`
         : `<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><input type="date" id="pdate" class="inp" style="width:auto" min="${TODAY()}"><button class="btn s" onclick="setPlan()">계획에 넣기</button>${CAN_PRINT() ? `<button class="btn g s" onclick="printPlace()">여행 계획표 뽑기</button>` : ''}</div>`}</div>
       ${missions(p).length ? `<div class="blk"><h3>가서 찾아볼 미션 <span class="sub" style="font-size:15px">${(misOf()[p.id] || []).length} / ${missions(p).length}</span></h3>${missions(p).map((m, i) => { const on = (misOf()[p.id] || []).includes(i); return `<button class="mis ${on ? 'on' : ''}" onclick="togMission(${i})"><span class="mb">${on ? '✓' : ''}</span><span><b>${esc(m.t)}</b><small>${esc(m.m)}</small></span></button>`; }).join('')}</div>` : ''}
@@ -868,7 +911,7 @@ function render() {
   if (!D.kids.length) { $('#app').innerHTML = topBar() + `<div class="card" style="text-align:center;padding:40px 18px"><img src="${IMG('shop_animal_17')}" alt="" style="width:90px"><p style="font-size:22px">새 학년에서 배울 것을 미리 체험해요</p><p class="sub">겨울방학에는 내년에 배울 것, 3~4월에는 새 학년에서 곧 배울 것과 관련된 체험을 소개해요.</p><button class="btn" onclick="openKidEdit()">아이 넣고 시작하기</button></div>`; return; }
   const k = kid();
   if (!MIRI[k.grade]) { $('#app').innerHTML = topBar() + '<div class="card">카드를 불러오는 중이에요…</div>'; loadGrade(k.grade).then(render).catch(e => toast(e.message)); return; }
-  if (!window.MIRI_PLACES) { $('#app').innerHTML = topBar() + '<div class="card">장소를 불러오는 중이에요…</div>'; const sc = document.createElement('script'); sc.src = '/miribom/data/places.js?v=2'; sc.onload = render; document.head.appendChild(sc); return; }
+  if (!window.MIRI_PLACES) { $('#app').innerHTML = topBar() + '<div class="card">장소를 불러오는 중이에요…</div>'; const sc = document.createElement('script'); sc.src = '/miribom/data/places.js?v=2'; sc.onload = render; document.head.appendChild(sc); const nw = document.createElement('script'); nw.src = '/miribom/data/news.js?v=' + TODAY(); nw.onload = render; document.head.appendChild(nw); return; }
   document.body.classList.toggle('one', V.tab === 'home');
   $('#app').innerHTML = topBar() + (V.tab === 'subs' ? subsView() : V.tab === 'diary' ? diaryView() : V.tab === 'travel' ? travelView() : home()) + navBar();
 }
