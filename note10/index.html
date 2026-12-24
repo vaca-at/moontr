@@ -547,6 +547,11 @@ async function connectCloud() {
       if (d.id.startsWith('merit_')) MR[d.id] = d.data();   // 🏅 상벌점
       if (d.id === 'common') CM = d.data();   // 📌 학년 공통 문구
       if (d.id === 'checklist') CK = Object.assign({ years: {} }, d.data());   // ☑️ 마감 체크리스트
+      // ✍️ 새 화면 (2026-12-24): 메모 · 부탁 · AI 총평 · 우리 반 분석 · AI 값 어림
+      if (d.id === 'talk') TK = Object.assign({ list: [], todos: [] }, d.data());
+      if (d.id === 'aibrief') AB = d.data();
+      if (d.id === 'aiclass') AC = d.data();
+      if (d.id === 'aicost') ACOST = Object.assign({ m: {}, log: [] }, d.data());
     });
     fixCounselDates(); fixNickDigits();
     setSync('cloud');
@@ -776,6 +781,7 @@ function routeHash() {
 // 지금 화면 → 주소 (로그인 전에는 건드리지 않아요: 관리자 허브의 #admin 주소 그대로)
 function syncRoute() {
   if (syncState !== 'cloud') return;
+  if (typeof NWON !== 'undefined' && NWON) return;   // 새 화면은 주소 끝에 #을 붙이지 않아요
   const h = routeHash();
   if (location.hash !== h) history[RT.quiet || !location.hash.startsWith('#/') ? 'replaceState' : 'pushState'](null, '', h);
   const tl = RT.dash ? '관리' : V.tab === 'class' ? (CLASS_TABS.find(x => x[0] === (V.csub || 'cs')) || [, ''])[1].replace(/^\S+\s/, '') : (V.tab === 'note' || V.tab === 'rec') ? (SECS.find(s => s[0] === V.sec) || [, '개인 상담 기록'])[1] : V.tab === 'faq' ? '자주 묻는 질문' : '달력';
@@ -812,6 +818,8 @@ function render() {
   document.body.dataset.theme = S.theme; document.body.dataset.font = S.font; document.body.dataset.big = S.big;
   document.body.dataset.tab = V.tab;   // ✍️ 생기부는 화면을 넓게 써요 (RBX_CSS)
   $('#classTag').textContent = S.className || '우리반';
+  // ✍️ /note10/ 은 새 생기부 화면 (아래 '새 화면' 스크립트), /note10/cs/ 는 예전 상담 화면
+  if (typeof NWON !== 'undefined' && NWON) { renderNew(); if (RT.inbox && $('#modal').classList.contains('on')) { const mb = $('#mBody'), y = mb.scrollTop; mb.innerHTML = viewInbox(); mb.scrollTop = y; } return; }
   if (V.tab === 'note' || V.tab === 'rec') V.tab = isRecSec(V.sec) ? 'rec' : 'note';   // 화면 번호에 맞는 메뉴로
   const tabs = [['cal', '📅 달력'], ['rec', '✍️ 생기부'], ['note', '💬 개인 상담 기록'], ['class', '🔒 담임 학급 관리'], ['faq', '❓ 자주 묻는 질문']];   // 담임 학급 관리는 다른 친구 자료가 모여 있어 맨 뒤로
   $('#nav').innerHTML = tabs.map(([k, t]) => `<button class="pill ${V.tab === k ? 'on' : ''}" onclick="go('${k}')">${t}</button>`).join('') + `<button class="pill" onclick="openDrs()" title="또래상담부(DRS) 동아리 세특 화면을 여기서 열어요">🤝 또래상담부 세특</button>`;
@@ -6427,6 +6435,544 @@ $('#modal').addEventListener('click', e => { if (e.target.id === 'modal') closeM
 render();
 initFirebase();
 </script>
+<!-- =====================================================================
+  ✍️ 새 화면 (2026-12-24): 생기부 작성 중심 — 홈 · 자율 · 자치 · 진로 · 행발 · AI
+  주소 /note10/ 은 이 새 화면, /note10/cs/ 는 예전 상담 중심 화면이에요 (같은 파일 · 같은 저장 자리).
+  저장: 학생 글 = 학생 기록 final { 자율, 진로, 행특 } (예전 '생기부 정리' 칸과 같아요)
+        나이스에 넣음 표시 = st.nice { 자율: 날짜 } · AI 초안(받기 전) = st.nwDraft { 자율: 글 }
+        AI 결과 = st.aiRead (학생 한 명 읽기) · st.aiDir (방향 봐 주기) · st.aiWrite (글쓰기 도우미)
+        클라우드 meta: talk (메모 · 부탁 · 할 일) · aibrief (할 일 총평) · aiclass (우리 반 분석) · aicost (AI 쓴 돈 어림)
+  ===================================================================== -->
+<style>
+body.nw{--g:'Malgun Gothic','맑은 고딕','Apple SD Gothic Neo','Pretendard',sans-serif;--h:'OngleipUnz','Malgun Gothic',sans-serif;--ink2:#2b2523;--ln:#eadcd5;font-family:var(--g)}
+body.nw header .logo,body.nw header .title small,body.nw #syncBadge+*+*+*+*~.badge{display:none}
+body.nw header .right .pill:not(.inbox):not(.dash):not(.nw-keep){display:none}
+body.nw header .right .badge{display:none}
+body.nw header .right .pill{border-radius:5px;font-family:var(--h);box-shadow:none}
+body.nw header .tag{border-radius:4px}
+body.nw #nav{gap:2px;align-self:flex-end;margin-bottom:-13px}
+body.nw #nav .nwt{font-family:var(--h);font-size:20px;padding:6px 18px 6px;border:1px solid transparent;border-bottom:0;border-radius:6px 6px 0 0;background:transparent;color:var(--sub);cursor:pointer;display:flex;gap:6px;align-items:center;white-space:nowrap}
+body.nw #nav .nwt small{font-family:var(--g);font-size:11.5px;background:#f6ebe6;border-radius:3px;padding:1px 6px;color:var(--sub)}
+body.nw #nav .nwt.on{background:var(--bg);color:var(--ink);border-color:var(--ln)}
+body.nw #nav .nwt.out{font-size:16px}
+body.nw main{max-width:1600px}
+.nw-b{font-family:var(--h);font-size:16px;background:var(--main);color:#fff;border-radius:5px;padding:2px 12px;white-space:nowrap;border:1px solid var(--main);cursor:pointer;line-height:1.5}
+.nw-b.g{background:#fff;color:var(--ink);border-color:#d8c6be}
+.nw-b.sm{font-size:15px;padding:0 10px}
+.nw-b:disabled{opacity:.5;cursor:wait}
+.nw-mini{font-size:12.5px;color:var(--sub)}
+.nw-box{background:#fff;border:1px solid var(--ln);border-radius:8px;min-width:0}
+.nw-bh{display:flex;align-items:center;gap:10px;padding:12px 16px 8px;flex-wrap:wrap}
+.nw-bh h3{font-family:var(--h);font-weight:400;font-size:24px;margin:0}
+.nw-bh .sp{margin-left:auto;display:flex;gap:8px;align-items:center}
+.nw-bd{padding:4px 16px 14px}
+.nw-seg{display:inline-flex;background:#f6ebe6;border-radius:6px;padding:2px;gap:2px}
+.nw-seg button{font-family:var(--h);font-size:16px;padding:2px 13px;border-radius:4px;color:var(--sub);cursor:pointer;border:1px solid transparent;background:transparent}
+.nw-seg button.on{background:#fff;color:var(--ink);border-color:#e2d2cb}
+.nw-prog{height:9px;border-radius:2px;background:#f6ebe6;overflow:hidden}.nw-prog i{display:block;height:100%;background:var(--main)}
+.nw-chip{display:inline-block;border-radius:3px;padding:1px 8px;font-size:12px;white-space:nowrap;border:1px solid}
+.nw-c-mus{color:#9a7224;border-color:#ecd9ad}.nw-c-no{color:#d9485f;border-color:#f3c4cc}.nw-c-ok{color:#4f9f70;border-color:#bfe0cb}.nw-c-bl{color:#4a83bd;border-color:#c8dcef}
+/* 홈 */
+.nw-home{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:16px}
+.nw-hbar{display:flex;align-items:center;gap:10px;margin-bottom:12px;flex-wrap:wrap}
+.nw-todo{background:#fff;border:1px solid var(--ln);border-radius:8px;padding:8px 14px;margin-bottom:12px}
+.nw-todo label{display:flex;gap:8px;align-items:center;padding:4px 0;font-size:14px;cursor:pointer}
+.nw-todo label.done span{color:var(--sub);text-decoration:line-through}
+.nw-ckg{padding:9px 0;border-bottom:1px dashed var(--ln)}.nw-ckg:last-child{border:0}
+.nw-ckg .t{font-family:var(--h);font-size:20px;display:flex;gap:8px;align-items:center}
+.nw-ckg .t .n{background:var(--mainL);color:var(--main);border-radius:4px;width:25px;height:25px;display:grid;place-items:center;font-size:16px;flex:none}
+.nw-ckg.done .t .n{background:#4f9f70;color:#fff}
+.nw-ckg .t em,.nw-ckc .t em{font-style:normal;margin-left:auto;font-family:var(--g);font-size:12.5px;color:var(--sub)}
+.nw-cks{display:flex;flex-wrap:wrap;gap:4px 14px;padding:4px 0 0 33px}
+.nw-ck{display:flex;gap:6px;align-items:center;font-size:13.5px;cursor:pointer}
+.nw-ck input{margin:0;accent-color:var(--main);width:15px;height:15px;flex:none}
+.nw-ck.on span{color:var(--sub);text-decoration:line-through}
+.nw-auto{padding:4px 0 0 33px}
+.nw-ckgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.nw-ckc{border:1px solid var(--ln);border-radius:8px;padding:9px 11px;background:#fff;border-top:3px solid #d9a33c}
+.nw-ckc.done{border-top-color:#4f9f70}
+.nw-ckc .t{font-family:var(--h);font-size:19px;display:flex;align-items:center;gap:6px;margin-bottom:4px}
+.nw-ckc .nw-ck{padding:2px 0;align-items:flex-start;line-height:1.4}.nw-ckc .nw-ck input{margin-top:2px}
+.nw-win{border:1px solid var(--ln);border-radius:6px;overflow:hidden}
+.nw-winbar{background:#f8efea;padding:7px 12px;font-size:12.5px;color:var(--sub);border-bottom:1px solid var(--ln)}
+.nw-fold{border-bottom:1px solid var(--ln)}.nw-fold:last-child{border:0}
+.nw-fh{display:grid;grid-template-columns:16px 30px minmax(0,1fr) 110px 78px;gap:8px;align-items:center;padding:9px 12px;cursor:pointer}
+.nw-fh:hover{background:#fffaf7}
+.nw-fh .car{color:var(--sub);font-size:11px}
+.nw-fh .nm{font-family:var(--h);font-size:20px}
+.nw-fh .cnt{font-size:13px;text-align:right;white-space:nowrap}.nw-fh .cnt b{font-family:var(--h);font-weight:400;font-size:20px}
+.nw-g{height:8px;border-radius:2px;background:#f6ebe6;overflow:hidden}.nw-g i{display:block;height:100%;background:#d9a3b5}
+.nw-files{padding:0 12px 10px 46px}
+.nw-fr{display:grid;grid-template-columns:44px minmax(0,1fr) 70px;gap:8px;align-items:center;padding:4px 6px;font-size:13px;border-radius:4px}
+.nw-fr:nth-child(odd){background:#fdf8f5}
+.nw-fr .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.nw-fr .d{color:var(--sub);font-size:12px;text-align:right}
+.nw-fr .no{font-family:var(--h);font-size:16px;color:var(--main)}
+.nw-miss{font-size:12.5px;color:#d9485f;padding:6px 6px 0}
+.nw-fsvg{width:28px;height:22px}.nw-fsvg path{fill:#c9b3aa}
+.nw-fgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:12px}
+.nw-ficon{border:1px solid var(--ln);border-radius:8px;padding:10px 8px 8px;text-align:center;background:#fff;cursor:pointer}
+.nw-ficon.on{border-color:var(--main);background:#fffafb}
+.nw-ficon svg{width:58px;height:44px;display:block;margin:0 auto 2px}.nw-ficon svg path{fill:#c9b3aa}
+.nw-ficon .nm{font-family:var(--h);font-size:19px}
+.nw-ficon .nw-g{margin:5px 8px 0;height:5px}
+.nw-nums{display:flex;flex-wrap:wrap;gap:4px;margin-top:8px}
+.nw-nums span{width:30px;height:26px;border-radius:4px;display:grid;place-items:center;font-family:var(--h);font-size:16px}
+.nw-nums .y{background:#e7f6ed;color:#4f9f70}.nw-nums .x{background:#fde3e6;color:#d9485f}
+/* 쓰기 탭 */
+.nw-tool{display:flex;align-items:center;gap:8px;padding:0 0 12px;flex-wrap:wrap;border-bottom:1px solid var(--ln);margin-bottom:14px}
+.nw-tool h2{font-family:var(--h);font-weight:400;font-size:30px;margin:0 6px 0 0;color:var(--ink2)}
+.nw-tool .st{font-size:13px;color:var(--sub)}.nw-tool .st b{font-family:var(--h);font-weight:400;font-size:20px;color:var(--ink)}
+.nw-wb{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:18px}
+.nw-paper{background:#fff;border:1px solid var(--ln);border-top:3px solid var(--main);border-radius:4px;padding:16px 22px 14px}
+.nw-kick{display:flex;gap:10px;align-items:center;font-size:12px;color:#9b8782;border-bottom:1px solid var(--ink2);padding-bottom:6px;margin-bottom:10px}
+.nw-kick .arr{font-family:var(--h);font-size:17px;color:var(--ink2);cursor:pointer;background:none;border:0}
+.nw-headl{font-family:var(--h);font-size:42px;line-height:1.05;margin:4px 0 8px;color:var(--ink2)}
+.nw-headl small{font-family:var(--g);font-size:13px;color:#9b8782;margin-left:8px;vertical-align:middle}
+.nw-paper textarea{width:100%;border:0;background:transparent;resize:vertical;min-height:13em;font-family:var(--g);font-size:15.5px;line-height:2;color:var(--ink2);padding:2px 0;outline:none}
+.nw-rule{height:3px;border-radius:2px;background:#f3ece8;overflow:hidden}.nw-rule i{display:block;height:100%;background:var(--main)}
+.nw-bytes{font-size:12.5px;color:#9b8782;font-variant-numeric:tabular-nums;white-space:nowrap}.nw-bytes b{color:var(--ink2)}
+.nw-over,.nw-over b{color:#d9485f!important}
+.nw-draft{margin-top:12px;border:1px solid #ecd9ad;background:#fffbf2;border-radius:6px;padding:10px 12px}
+.nw-draft .w{font-family:var(--h);font-size:17px;color:#9a7224;margin-bottom:4px}
+.nw-draft p{margin:0;font-size:14px;line-height:1.85;color:var(--ink2);white-space:pre-wrap}
+.nw-mat h4{font-family:var(--h);font-weight:400;font-size:21px;margin:16px 0 6px;display:flex;gap:6px;align-items:center}
+.nw-mat h4 .sp{margin-left:auto}
+.nw-mc{background:#fff;border:1px solid var(--ln);border-radius:6px;padding:8px 12px;margin-bottom:7px}
+.nw-mc summary{cursor:pointer;font-size:13.5px;list-style:none;display:flex;gap:8px;align-items:baseline}
+.nw-mc summary::-webkit-details-marker{display:none}
+.nw-mc summary b{font-weight:700}
+.nw-mc .x{font-size:12.5px;color:#6e5d58;line-height:1.7;white-space:pre-wrap;margin-top:6px;max-height:260px;overflow:auto}
+.nw-ms .hd2{display:flex;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap}
+.nw-ms .hd2 h4{font-family:var(--h);font-weight:400;font-size:23px;margin:0}
+.nw-manu{background:#fff;border:1px solid var(--ln);border-radius:6px;padding:6px 14px;max-height:calc(100vh - 230px);overflow:auto;position:sticky;top:10px}
+.nw-mr{display:grid;grid-template-columns:62px minmax(0,1fr);gap:8px;padding:8px 6px;border-bottom:1px dotted var(--ln);cursor:pointer;border-radius:4px}
+.nw-mr:hover{background:#fffaf7}.nw-mr.cur{background:var(--mainL)}
+.nw-mr .n{font-family:var(--h);font-size:20px;color:var(--main);line-height:1.1}
+.nw-mr .n small{display:block;font-family:var(--g);font-size:11px;color:var(--sub)}
+.nw-mr p{margin:0;font-size:13px;line-height:1.75;color:var(--ink2);white-space:pre-wrap}
+.nw-mr .e{color:#d9485f;font-size:12.5px}
+/* AI 탭 */
+.nw-ai{display:grid;grid-template-columns:230px minmax(0,1fr);gap:0;background:#fff;border:1px solid var(--ln);border-radius:8px;overflow:hidden;min-height:640px}
+.nw-anav{border-right:1px solid var(--ln);padding:14px 10px;background:#fffcfa}
+.nw-money{border:1px solid var(--ln);border-radius:6px;padding:8px 12px;margin:0 4px 14px;background:#fff}
+.nw-money b{font-family:var(--h);font-weight:400;font-size:24px;display:block;line-height:1.1}
+.nw-nv{display:grid;grid-template-columns:24px minmax(0,1fr);gap:8px;padding:9px 10px;border-radius:6px;cursor:pointer;margin-bottom:2px;border:0;background:transparent;text-align:left;width:100%;color:var(--ink)}
+.nw-nv .n{font-family:var(--h);font-size:20px;color:var(--sub);text-align:center;line-height:1.2}
+.nw-nv b{font-family:var(--h);font-weight:400;font-size:19px;display:block;line-height:1.2}
+.nw-nv small{font-size:11.5px;color:var(--sub);line-height:1.4;display:block}
+.nw-nv.on{background:var(--mainL)}.nw-nv.on .n{color:var(--main)}
+.nw-amain{padding:18px 22px;min-width:0}
+.nw-vh{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin-bottom:4px}
+.nw-vh h2{font-family:var(--h);font-weight:400;font-size:32px;margin:0;color:var(--ink2)}
+.nw-vd{color:var(--sub);margin:0 0 12px;font-size:13px}
+.nw-run{display:flex;gap:10px;align-items:center;border-top:1px solid var(--ln);border-bottom:1px solid var(--ln);padding:8px 0;margin-bottom:14px;flex-wrap:wrap;font-size:13px;color:var(--sub)}
+.nw-run b{color:var(--ink);font-weight:400;font-family:var(--h);font-size:18px}
+.nw-run .sp{margin-left:auto;display:flex;gap:6px}
+.nw-card{background:#fff;border:1px solid var(--ln);border-radius:6px;padding:12px 16px;min-width:0;margin-bottom:12px}
+.nw-card h3{font-family:var(--h);font-weight:400;font-size:22px;margin:0 0 8px;display:flex;align-items:baseline;gap:8px}
+.nw-card h3 .sp{margin-left:auto;font-family:var(--g);font-size:12px;color:var(--sub)}
+.nw-g2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
+.nw-g3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.nw-t{margin:0;line-height:1.85;font-size:14px;color:var(--ink2);white-space:pre-wrap}
+.nw-lst{margin:0;padding:0;list-style:none}
+.nw-lst li{padding:6px 0;border-bottom:1px dotted var(--ln);font-size:13.5px;line-height:1.6}
+.nw-lst li:last-child{border:0}
+.nw-lst li b{margin-right:6px}
+.nw-empty{color:var(--sub);font-size:13.5px;padding:18px;text-align:center;border:1px dashed var(--ln);border-radius:6px;background:#fffcfa}
+.nw-pick{display:flex;align-items:center;gap:8px;margin-bottom:12px;flex-wrap:wrap}
+.nw-pick .arr{font-family:var(--h);font-size:18px;border:1px solid var(--ln);border-radius:5px;padding:0 10px;cursor:pointer;background:#fff}
+.nw-pick .who{font-family:var(--h);font-size:28px}
+.nw-pick select{font-family:var(--g);font-size:13px;border:1px solid var(--ln);border-radius:5px;padding:3px 6px;background:#fff}
+.nw-hero{background:#fff;border:1px solid var(--ln);border-top:3px solid var(--ink2);border-radius:4px;padding:16px 20px;margin-bottom:12px}
+.nw-hero .q{font-size:12px;color:var(--sub)}
+.nw-hero .s{font-family:var(--h);font-size:30px;line-height:1.25;color:var(--ink2);margin:4px 0 8px}
+.nw-kw{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}
+.nw-kw span{border:1px solid var(--ink2);color:var(--ink2);border-radius:3px;padding:1px 10px;font-family:var(--h);font-size:17px}
+.nw-cap{display:grid;grid-template-columns:110px minmax(0,1fr);gap:14px;padding:12px 0;border-bottom:1px solid #f1e6e1}
+.nw-cap:last-child{border:0}
+.nw-cap .h{font-family:var(--h);font-size:22px;line-height:1.1}
+.nw-ev{font-size:13.5px;line-height:1.75;color:var(--ink2);margin:0 0 5px;padding-left:12px;border-left:2px solid var(--ln)}
+.nw-ev .src{font-size:11.5px;color:var(--sub);margin-left:6px}
+.nw-crit{display:grid;grid-template-columns:86px 72px minmax(0,1fr);gap:10px;padding:7px 0;border-bottom:1px dotted var(--ln);font-size:13.5px;align-items:baseline}
+.nw-crit:last-child{border:0}.nw-crit b{font-family:var(--h);font-weight:400;font-size:18px}
+.nw-warn{font-size:12.5px;color:var(--sub);border:1px solid var(--ln);background:#fff;border-radius:5px;padding:7px 12px;margin-bottom:12px}
+.nw-col .nw-card{border-top:3px solid var(--c)}
+.nw-fix{background:#fff;border:1px solid var(--ln);border-left:3px solid var(--ink2);border-radius:4px;padding:10px 14px;margin-bottom:8px}
+.nw-fix .w{font-size:12px;color:var(--sub);margin-bottom:3px}
+.nw-del{text-decoration:line-through;color:#b4a09a}.nw-ins{background:#fbf1dd}
+.nw-bar{display:grid;grid-template-columns:86px minmax(0,1fr) 70px;gap:8px;align-items:center;margin:7px 0;font-size:13.5px}
+.nw-bar .g{height:12px;background:#f6ebe6;border-radius:2px;display:flex;overflow:hidden}.nw-bar .g i{display:block;height:100%}
+.nw-bar em{font-style:normal;text-align:right;font-size:12.5px;color:var(--sub)}
+.nw-one{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.nw-oc{border:1px solid #f1e6e1;border-radius:5px;padding:8px 10px;cursor:pointer;background:#fffcfa;text-align:left;font:inherit;color:inherit}
+.nw-oc .n{font-family:var(--h);font-size:18px}.nw-oc .n small{font-family:var(--g);font-size:11.5px;color:var(--sub);margin-left:4px}
+.nw-oc p{margin:2px 0 0;font-size:12.5px;line-height:1.55;color:#5d4d48}
+.nw-talk textarea{width:100%;border:0;resize:vertical;font-family:var(--g);font-size:15px;line-height:1.8;color:var(--ink2);background:transparent;outline:none;min-height:5.4em}
+.nw-tk{border-left:3px solid var(--c,#d8c6be)}
+.nw-res{background:#fffcfa;border:1px solid #f1e6e1;border-radius:5px;padding:9px 12px;margin-top:6px;font-size:13.5px;line-height:1.8}
+.nw-res table{border-collapse:collapse;width:100%;font-size:13px;margin:6px 0}
+.nw-res th,.nw-res td{border-bottom:1px solid #f1e6e1;padding:4px 6px;text-align:left;vertical-align:top}
+.nw-res th{font-weight:700;color:var(--sub)}
+.nw-split{border-collapse:collapse;width:100%;font-size:13px}
+.nw-split th{font-family:var(--h);font-weight:400;font-size:17px;color:var(--sub);text-align:left;padding:5px 8px;border-bottom:1px solid #d9c8c1}
+.nw-split td{padding:6px 8px;border-bottom:1px solid #f1e6e1}
+.nw-wb>*,.nw-home>*,.nw-g2>*,.nw-g3>*{min-width:0}
+@media (max-width:1000px){.nw-home,.nw-wb,.nw-g2,.nw-g3{grid-template-columns:1fr}.nw-one{grid-template-columns:1fr 1fr}.nw-manu{position:static;max-height:520px}}
+@media (max-width:760px){body.nw #nav{margin-bottom:0;flex-wrap:wrap}body.nw #nav .nwt{font-size:17px;padding:4px 10px;border-radius:6px}.nw-tool h2{font-size:24px}.nw-headl{font-size:32px}.nw-paper{padding:12px 14px}.nw-ai{grid-template-columns:1fr}.nw-anav{border-right:0;border-bottom:1px solid var(--ln);display:flex;gap:4px;overflow-x:auto}.nw-money{display:none}.nw-nv{flex:none;width:auto}.nw-nv small{display:none}.nw-cap{grid-template-columns:1fr}.nw-fh{grid-template-columns:16px 30px minmax(0,1fr) 78px}.nw-fh .nw-g{display:none}.nw-ckgrid{grid-template-columns:1fr}.nw-one{grid-template-columns:1fr}}
+</style>
+<script>
+/* ---------- 새 화면 상태 ---------- */
+const NWON = !/\/cs\/?$/.test(location.pathname);   // /note10/cs/ 면 예전 화면
+const nwLS = (k, d) => { try { return localStorage.getItem(k) || d; } catch (e) { return d; } };
+const nwSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { } };
+const NW = { tab: nwLS('nw-tab', 'home'), home: nwLS('nw-home', 'list'), open: new Set([0]), sel: 0, wsid: {}, ai: nwLS('nw-ai', 'talk'), asid: null, openT: null };
+let TK = { list: [], todos: [] }, AB = null, AC = null, ACOST = { m: {}, log: [] };
+const NW_AREAS = [['자율', '자율 · 자치', 1500, 'jayul', '자율 · 자치활동'], ['진로', '진로', 1500, 'career', '진로활동'], ['행특', '행발', 900, 'haeng', '행동특성 및 종합의견']];
+const nwA = k => NW_AREAS.find(a => a[0] === k);
+const nwList = () => { const L = classStudents(); return L.length ? L : D.students.filter(s => !isTestSt(s)); };
+const nwLabel = st => `${st.num ? st.num + '번 ' : ''}${nname(st)}`;
+const nwNo = st => st.num ? st.num + '번' : nname(st);
+const nwYear = () => changYears()[0] || ckYear();
+function nwSaveMeta(id, o) { if (db) roomRef().collection('meta').doc(id).set(clone(o)).catch(e => toast('☁️ 저장 실패: ' + e.message)); }
+const nwDev = () => /Windows/i.test(navigator.userAgent) ? '윈도우' : /iPhone|Android/i.test(navigator.userAgent) ? '휴대폰' : /iPad/i.test(navigator.userAgent) ? '아이패드' : /Mac/i.test(navigator.userAgent) ? '맥' : '컴퓨터';
+const nwWon = n => '₩' + Math.round(n || 0).toLocaleString();
+const nwMonthWon = () => (ACOST.m || {})[today().slice(0, 7)] || 0;
+// AI 값 어림: Opus 5.5 = 입력 100만 토큰 $4 · 출력 $20, 한글 1.5자 ≈ 1토큰, 1달러 ≈ 1,450원 (생각하는 몫 800토큰 더함)
+const nwEst = (inC, outC = 2500) => Math.max(5, Math.round(((inC / 1.5) * 4 + (outC / 1.5 + 800) * 20) / 1e6 * 1450));
+function nwCost(inC, outC, what) {
+  const won = nwEst(inC, outC), k = today().slice(0, 7);
+  ACOST.m = ACOST.m || {}; ACOST.m[k] = (ACOST.m[k] || 0) + won;
+  ACOST.log = [{ at: Date.now(), won, what }, ...(ACOST.log || [])].slice(0, 40);
+  nwSaveMeta('aicost', ACOST); return won;
+}
+async function nwAI(sys, text, max, what) {
+  const t = await callAI(SYS_RULES + '\n' + sys, text, max || 3000);
+  nwCost(sys.length + text.length + SYS_RULES.length, t.length, what || ''); return t;
+}
+function nwJSON(t) { const m = String(t).match(/\{[\s\S]*\}/); if (!m) throw new Error('AI 답을 읽지 못했어요. 다시 눌러 주세요'); try { return JSON.parse(m[0]); } catch (e) { throw new Error('AI 답 모양이 어긋났어요. 다시 눌러 주세요'); } }
+function nwAsk(won, what) { return confirm(`${what}\n\nAI 값이 약 ${nwWon(won)} 들어요 (어림). 할까요?`); }
+async function nwBusy(btn, fn) { if (btn) { btn.disabled = true; btn.dataset.t = btn.textContent; btn.textContent = 'AI 가 읽는 중…'; } try { await fn(); } catch (e) { toast(e.message || String(e)); } finally { if (btn) { btn.disabled = false; btn.textContent = btn.dataset.t; } } }
+// 짧은 마크다운(표 · 목록 · 굵게)만 그려요
+function nwMd(s) {
+  const L = String(s || '').split('\n'), out = []; let tb = null;
+  const inl = t => esc(t).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
+  const flush = () => { if (tb) { out.push('<table>' + tb.map((r, i) => `<tr>${r.map(c => i ? `<td>${inl(c)}</td>` : `<th>${inl(c)}</th>`).join('')}</tr>`).join('') + '</table>'); tb = null; } };
+  L.forEach(l => { const t = l.trim();
+    if (/^\|.*\|$/.test(t)) { if (/^\|[\s:|-]+\|$/.test(t)) return; (tb ||= []).push(t.slice(1, -1).split('|').map(x => x.trim())); return; }
+    flush();
+    if (/^#{1,4}\s/.test(t)) out.push(`<div style="font-family:var(--h);font-size:19px;margin-top:6px">${inl(t.replace(/^#+\s/, ''))}</div>`);
+    else if (/^[-*·]\s/.test(t)) out.push(`<div style="padding-left:14px;text-indent:-10px">· ${inl(t.slice(2))}</div>`);
+    else if (t) out.push(`<div>${inl(t)}</div>`);
+  });
+  flush(); return out.join('');
+}
+/* ---------- 학생 자료 모으기 ---------- */
+function nwNice(st, k) {   // 나이스에서 넣어 둔 글
+  const y = nwYear(), a = nwA(k); if (!st.num) return '';
+  if (k === '행특') return haengText(st.num, y) || '';
+  const r = changRows(st.num, y).find(x => x.label === RECORDS.find(z => z.id === a[3]).label); return r ? r.text || '' : '';
+}
+function nwSetuk(st, cut) { if (!st.num) return []; return setukDocs(nwYear()).map(d => { const r = d.rows.find(x => x.no === st.num); return r && r.text ? `[${d.subj}${d.sem ? ' ' + d.sem : ''}] ${cut ? r.text.slice(0, cut) : r.text}` : ''; }).filter(Boolean); }
+function nwSelfText(st) { const s = st.self; if (!s) return ''; return [...Object.entries(s.a || {}).map(([k, v]) => `${k}. ${v}`), ...(s.etc || []).map(x => `${x.q}: ${x.a}`)].join('\n'); }
+function nwEvents(st) { return (CE.events || []).map(e => { const n = (st.ev || {})[e.id]; return n && n.text ? `${e.title}: ${n.text}` : ''; }).filter(Boolean); }
+function nwProfile(st, full) {
+  const L = [`[${nwNo(st)}] 희망 진로: ${[careers(st).join(', '), st.careerDetail].filter(Boolean).join(' · ') || '미정'}`];
+  if (st.test?.top?.length) L.push('진로검사 상위: ' + st.test.top.join(', '));
+  NW_AREAS.forEach(([k, l]) => { const t = st.final[k] || nwNice(st, k); if (t) L.push(`${l}: ${full ? t : t.slice(0, 400)}`); });
+  const se = nwSetuk(st, full ? 0 : 160); if (se.length) L.push('과목 세특:\n' + se.join('\n'));
+  (st.reads || []).forEach(r => L.push(`${r.kind || '독후감'}: 『${r.title || ''}』${full ? ' ' + String(r.text || '').slice(0, 700) : ''}`));
+  const sf = nwSelfText(st); if (sf) L.push('자기평가서:\n' + (full ? sf.slice(0, 1600) : sf.slice(0, 300)));
+  const ev = nwEvents(st); if (ev.length) L.push('공통 행사:\n' + ev.map(x => full ? x : x.slice(0, 80)).join('\n'));
+  const ep = (st.episodes || []).slice(-10); if (ep.length) L.push('담임 일화 · 메모:\n' + ep.map(e => `${e.date} ${full ? e.text : e.text.slice(0, 80)}`).join('\n'));
+  return L.join('\n');
+}
+// 학생이 낸 파일 (폴더별)
+function nwFolders() {
+  const L = nwList(), F = [
+    ['자기평가서', st => st.self ? [{ name: st.self.file || '직접 적음', at: st.self.at }] : []],
+    ['독후감', st => (st.reads || []).filter(r => (r.kind || '독후감') === '독후감').map(r => ({ name: r.file || `『${r.title || '제목 없음'}』`, at: r.at || r.date }))],
+    ['탐구 보고서 · 기록장', st => (st.reads || []).filter(r => r.kind && r.kind !== '독후감').map(r => ({ name: r.file || `${r.kind} · ${r.title || ''}`, at: r.at || r.date }))],
+    ['진로검사', st => st.test ? [{ name: st.test.name || '진로검사 결과', at: st.test.at || st.test.date }] : []],
+    ['성격 검사', st => st.maum ? [{ name: '성격 검사 결과', at: st.maum.date }] : []],
+  ];
+  return F.map(([n, f]) => { const rows = []; const miss = []; L.forEach(st => { const fl = f(st); if (fl.length) fl.forEach(x => rows.push({ st, ...x })); else miss.push(st); }); return { n, rows, miss, got: L.length - miss.length, all: L.length }; });
+}
+const nwDay = a => { if (!a) return ''; const d = typeof a === 'number' ? new Date(a) : new Date(String(a) + 'T00:00'); return isNaN(d) ? '' : `${d.getMonth() + 1}/${d.getDate()}`; };
+const nwFsvg = cls => `<svg class="${cls}" viewBox="0 0 62 48"><path d="M3 9a4 4 0 0 1 4-4h15l5 5h28a4 4 0 0 1 4 4v27a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4z" opacity=".55"/><path d="M3 16a4 4 0 0 1 4-4h48a4 4 0 0 1 4 4v24a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4z"/></svg>`;
+
+/* ---------- 위 탭 · 그리기 ---------- */
+function nwGo(t) { NW.tab = t; nwSet('nw-tab', t); render(); window.scrollTo(0, 0); }
+function renderNew() {
+  document.body.classList.add('nw');
+  $('#classTag').onclick = () => nwGo('home'); const tt = $('header .title'); if (tt) { tt.onclick = () => nwGo('home'); tt.innerHTML = '우리반 생기부노트'; }
+  ['#inboxBtn', '#adminBtn', '#subjBtn', '#clubBtn'].forEach(s => { const b = $(s); if (b) b.textContent = b.textContent.replace(/^[^\s가-힣A-Za-z]+\s*/, ''); });
+  const setBtn = [...document.querySelectorAll('header .right .pill')].find(b => /openSettings/.test(b.getAttribute('onclick') || '')); if (setBtn) { setBtn.classList.add('nw-keep'); setBtn.textContent = '설정'; }
+  const L = nwList(), cnt = k => L.filter(s => s.final[k]).length;
+  const tabs = [['home', '홈', ''], ['자율', '자율 · 자치', cnt('자율') + '/' + L.length], ['진로', '진로', cnt('진로') + '/' + L.length], ['행특', '행발', cnt('행특') + '/' + L.length], ['ai', 'AI', nwWon(nwMonthWon())]];
+  $('#nav').innerHTML = tabs.map(([k, t, s]) => `<button class="nwt ${NW.tab === k ? 'on' : ''}" onclick="nwGo('${k}')">${t}${s ? `<small>${s}</small>` : ''}</button>`).join('') + `<a class="nwt out" href="/note10/cs/" title="예전 상담 중심 화면">상담 노트</a>`;
+  charts.forEach(c => c.destroy()); charts = [];
+  const app = $('#app'), winY = window.scrollY, mTop = $('.nw-manu')?.scrollTop || 0;
+  if (syncState !== 'cloud') app.innerHTML = viewGate();
+  else app.innerHTML = NW.tab === 'home' ? nwHome() : NW.tab === 'ai' ? nwAiView() : nwWrite(NW.tab);
+  window.scrollTo(0, winY); const m = $('.nw-manu'); if (m) m.scrollTop = mTop;
+  document.title = ({ home: '홈', 자율: '자율 · 자치', 진로: '진로', 행특: '행발', ai: 'AI' }[NW.tab] || '') + ' · 우리반 생기부노트';
+}
+
+/* ---------- 홈 ---------- */
+function nwCkBox(y, i, j, t) { const c = ckOf(y), k = i + '_' + j; return `<label class="nw-ck ${c.done[k] ? 'on' : ''}"><input type="checkbox" ${c.done[k] ? 'checked' : ''} onchange="ckToggle(${y},'${k}')"><span>${esc(t)}</span></label>`; }
+function nwChecklist() {
+  const y = ckYear(), c = ckOf(y), L = classStudents(), total = CK_LIST.reduce((n, g) => n + g.items.length, 0), done = CK_LIST.reduce((n, g, i) => n + g.items.filter((_, j) => c.done[i + '_' + j]).length, 0);
+  const head = `<div class="nw-bh"><h3>마감 체크리스트</h3><span class="sp"><span style="font-family:var(--h);font-size:30px;line-height:1">${done}</span><span class="nw-mini">/ ${total}</span></span></div><div class="nw-bd" style="padding-bottom:6px"><div class="nw-prog"><i style="width:${total ? done / total * 100 : 0}%"></i></div></div>`;
+  const auto = g => { const a = g.auto ? ckAuto(g.auto, y, L) : ''; return a ? a.replace(/<[^>]+>/g, '') : ''; };
+  if (NW.home === 'card') return `<div class="nw-box">${head}<div class="nw-bd"><div class="nw-ckgrid">${CK_LIST.map((g, i) => { const d = g.items.filter((_, j) => c.done[i + '_' + j]).length, all = d === g.items.length, a = auto(g); return `<div class="nw-ckc ${all ? 'done' : ''}"><div class="t">${all ? '✓' : i + 1}. ${esc(g.t.replace(' (동아리 선생님 입력)', ''))}<em>${d}/${g.items.length}</em></div>${g.items.map((t, j) => nwCkBox(y, i, j, t)).join('')}${a ? `<div style="margin-top:4px"><span class="nw-chip nw-c-mus">${esc(a)}</span></div>` : ''}</div>`; }).join('')}</div></div></div>`;
+  return `<div class="nw-box">${head}<div class="nw-bd">${CK_LIST.map((g, i) => { const d = g.items.filter((_, j) => c.done[i + '_' + j]).length, all = d === g.items.length, a = auto(g); return `<div class="nw-ckg ${all ? 'done' : ''}"><div class="t"><span class="n">${all ? '✓' : i + 1}</span>${esc(g.t)}<em>${d}/${g.items.length}</em></div><div class="nw-cks">${g.items.map((t, j) => nwCkBox(y, i, j, t)).join('')}</div>${a ? `<div class="nw-auto"><span class="nw-chip nw-c-mus">앱이 셈 · ${esc(a)}</span></div>` : ''}</div>`; }).join('')}</div></div>`;
+}
+function nwFolderBox() {
+  const F = nwFolders(), tot = F.reduce((n, f) => n + f.rows.length, 0);
+  const fr = r => `<div class="nw-fr"><span class="no">${r.st.num || ''}</span><span class="nm" title="${esc(r.name)}">${esc(r.name)}</span><span class="d">${nwDay(r.at)}</span></div>`;
+  const miss = f => f.miss.length ? `<div class="nw-miss">아직 안 낸 친구 ${f.miss.length}명 · ${f.miss.map(s => s.num || nname(s)).join(' · ')}${f.miss[0]?.num ? '번' : ''}</div>` : '<div class="nw-miss" style="color:#4f9f70">✓ 모두 냈어요</div>';
+  if (NW.home === 'card') { const f = F[NW.sel] || F[0];
+    return `<div class="nw-box"><div class="nw-bh"><h3>학생이 낸 파일</h3><span class="sp nw-mini">폴더를 누르면 아래에 파일 이름</span></div><div class="nw-bd">
+    <div class="nw-fgrid">${F.map((g, i) => `<div class="nw-ficon ${i === NW.sel ? 'on' : ''}" onclick="NW.sel=${i};render()">${nwFsvg('')}<div class="nm">${g.n}</div><div class="nw-mini"><b style="color:var(--ink)">${g.got}</b> / ${g.all}명</div><div class="nw-g"><i style="width:${g.all ? g.got / g.all * 100 : 0}%"></i></div></div>`).join('')}</div>
+    <div class="nw-win"><div class="nw-winbar">${f.n} · 파일 ${f.rows.length}개</div><div style="max-height:260px;overflow:auto;padding:4px 6px">${f.rows.map(fr).join('') || '<div class="nw-mini" style="padding:8px">아직 없어요</div>'}</div></div>
+    <div style="margin-top:10px;display:flex;align-items:center;gap:8px"><span style="font-family:var(--h);font-size:19px">낸 번호</span><span class="nw-mini">초록 = 냄 · 빨강 = 아직 (${f.got}/${f.all}명)</span></div>
+    <div class="nw-nums">${nwList().map(st => `<span class="${f.miss.includes(st) ? 'x' : 'y'}" title="${esc(nwLabel(st))}">${st.num || '·'}</span>`).join('')}</div></div></div>`; }
+  return `<div class="nw-box"><div class="nw-bh"><h3>학생이 낸 파일</h3><span class="sp nw-mini">폴더 ${F.length}개 · 파일 ${tot}개</span></div><div class="nw-bd"><div class="nw-win"><div class="nw-winbar">${nwYear()} 생기부 › ${esc(S.className || '우리반')} › 학생 제출</div>
+  ${F.map((f, i) => { const o = NW.open.has(i); return `<div class="nw-fold"><div class="nw-fh" onclick="NW.open.has(${i})?NW.open.delete(${i}):NW.open.add(${i});render()"><span class="car">${o ? '▼' : '▶'}</span>${nwFsvg('nw-fsvg')}<span class="nm">${f.n}</span><span class="nw-g"><i style="width:${f.all ? f.got / f.all * 100 : 0}%"></i></span><span class="cnt"><b>${f.got}</b> / ${f.all}명</span></div>
+    ${o ? `<div class="nw-files">${f.rows.slice(0, 40).map(fr).join('')}${f.rows.length > 40 ? `<div class="nw-mini" style="padding:4px 6px">… ${f.rows.length - 40}개 더</div>` : ''}${miss(f)}</div>` : ''}</div>`; }).join('')}
+  </div><div class="nw-mini" style="margin-top:8px">파일은 위쪽 [자료 넣기]에서 넣어요. 글만 남기고 원본 파일은 저장하지 않아요.</div></div></div>`;
+}
+function nwTodos() {
+  const T = (TK.todos || []).filter(t => !t.done || Date.now() - (t.doneAt || 0) < 864e5); if (!T.length) return '';
+  return `<div class="nw-todo"><div style="display:flex;align-items:center;gap:8px"><span style="font-family:var(--h);font-size:20px">할 일</span><span class="nw-mini">메모 · 부탁과 AI 총평에서 모였어요</span></div>${T.map(t => `<label class="${t.done ? 'done' : ''}"><input type="checkbox" ${t.done ? 'checked' : ''} onchange="nwTodo('${t.id}',this.checked)"><span>${esc(t.t)}</span><span class="nw-mini" style="margin-left:auto">${nwDay(t.at)}</span></label>`).join('')}</div>`;
+}
+function nwTodo(id, on) { const t = (TK.todos || []).find(x => x.id === id); if (!t) return; t.done = on; t.doneAt = on ? Date.now() : 0; nwSaveMeta('talk', TK); render(); }
+function nwAddTodo(t) { t = String(t || '').trim(); if (!t) return; TK.todos ||= []; if (TK.todos.some(x => !x.done && x.t === t)) return; TK.todos.unshift({ id: uid(), t, at: Date.now(), done: false }); nwSaveMeta('talk', TK); }
+function nwHome() {
+  return `<div class="nw-hbar"><span class="nw-mini">${today()} · ${nwYear()}학년도</span><span style="margin-left:auto;display:flex;gap:8px;align-items:center"><span class="nw-mini">보기 모양</span><span class="nw-seg">${[['list', '목록형'], ['card', '카드형']].map(([k, l]) => `<button class="${NW.home === k ? 'on' : ''}" onclick="NW.home='${k}';nwSet('nw-home','${k}');render()">${l}</button>`).join('')}</span></span></div>
+  ${nwTodos()}<div class="nw-home">${nwChecklist()}${nwFolderBox()}</div>`;
+}
+
+/* ---------- 자율 · 자치 · 진로 · 행발 쓰기 ---------- */
+let nwTimer = {};
+function nwCur(k) { const L = nwList(); let st = L.find(s => s.id === NW.wsid[k]); if (!st) { st = L.find(s => !s.final[k]) || L[0]; if (st) NW.wsid[k] = st.id; } return st; }
+function nwType(k, v) {
+  const st = nwCur(k); if (!st) return; st.final[k] = v; if (st.nice?.[k]) delete st.nice[k];
+  const a = nwA(k), b = nbytes(v), el = $('#nwB'); if (el) { el.innerHTML = `<b>${b.toLocaleString()}</b> / ${a[2].toLocaleString()}B${b > a[2] ? ` · ${b - a[2]}B 넘음` : ''}`; el.classList.toggle('nw-over', b > a[2]); }
+  const r = $('#nwR'); if (r) { r.style.width = Math.min(100, b / a[2] * 100) + '%'; r.style.background = b > a[2] ? '#d9485f' : ''; }
+  const m = document.querySelector(`.nw-mr.cur p`); if (m) { m.className = v ? '' : 'e'; m.textContent = v || '빈칸'; }
+  clearTimeout(nwTimer[st.id]); nwTimer[st.id] = setTimeout(() => saveStudent(st), 700);
+}
+function nwMove(k, d) { const L = nwList(), i = L.findIndex(s => s.id === nwCur(k)?.id), n = L[Math.min(L.length - 1, Math.max(0, i + d))]; if (n) { NW.wsid[k] = n.id; render(); } }
+function nwPick(k, id) { NW.wsid[k] = id; render(); window.scrollTo({ top: 0, behavior: 'smooth' }); }
+function nwCopy(k, next) { const st = nwCur(k); if (!st) return; const t = st.final[k]; if (!t) return toast('아직 빈칸이에요'); copyText(t); (st.nice ||= {})[k] = today(); saveStudent(st); if (next) nwMove(k, 1); else render(); }
+function nwState(st, k) { const t = st.final[k], b = nbytes(t), a = nwA(k); return !t ? ['빈칸', 'nw-c-no'] : b > a[2] ? ['넘음', 'nw-c-no'] : st.nice?.[k] ? ['나이스에 넣음', 'nw-c-bl'] : ['다 씀', 'nw-c-ok']; }
+function nwCommon(k) { const st = nwCur(k), c = commonOf(k); if (!st) return; if (!c) return toast('이 칸의 학년 공통 문구가 없어요 (관리 › 학년 공통 문구)'); if ((st.final[k] || '').includes(c.slice(0, 30))) return toast('이미 들어 있어요'); st.final[k] = c + (st.final[k] ? ' ' + st.final[k] : ''); saveStudent(st); render(); }
+function nwNiceIn(k) { const st = nwCur(k), t = nwNice(st, k); if (!t) return; st.final[k] = st.final[k] ? st.final[k] + '\n' + t : t; saveStudent(st); render(); toast('나이스 글을 가져왔어요'); }
+function nwAllCopy(k) { const L = nwList(); copyText(L.map(s => `${nwNo(s)}\n${s.final[k] || '(빈칸)'}`).join('\n\n')); }
+function nwDoc(k) {
+  const a = nwA(k), L = nwList();
+  const html = `<html><head><meta charset="utf-8"><title>${a[4]}</title></head><body style="font-family:'맑은 고딕';font-size:11pt"><h2>${nwYear()} ${esc(S.className || '')} ${a[4]}</h2>${L.map(s => `<p><b>${esc(nwNo(s))}</b> (${nbytes(s.final[k])}B)<br>${esc(s.final[k] || '(빈칸)').replace(/\n/g, '<br>')}</p>`).join('')}</body></html>`;
+  const u = URL.createObjectURL(new Blob(['\ufeff' + html], { type: 'application/msword' })), x = document.createElement('a');
+  x.href = u; x.download = `${nwYear()}_${a[4].replace(/\s/g, '')}.doc`; document.body.appendChild(x); x.click(); x.remove(); setTimeout(() => URL.revokeObjectURL(u), 3000);
+}
+function nwDraftTake(k, on) { const st = nwCur(k); if (!st?.nwDraft?.[k]) return; if (on) { st.final[k] = st.nwDraft[k].t; if (st.nice?.[k]) delete st.nice[k]; } delete st.nwDraft[k]; saveStudent(st); render(); toast(on ? '칸에 넣었어요' : '버렸어요'); }
+const NW_JOB = { draft: '처음부터 초안', polish: '다듬기', cut: '바이트 줄이기' };
+async function nwWriteAI(k, job, btn) {
+  const st = nwCur(k); if (!st) return; const a = nwA(k), cur0 = st.final[k] || '';
+  if (job !== 'draft' && !cur0) return toast('먼저 글이 있어야 해요');
+  const prof = nwProfile(st, true), won = nwEst(prof.length + 1500);
+  if (!nwAsk(won, `${nwNo(st)} ${a[1]} · ${NW_JOB[job]}`)) return;
+  await nwBusy(btn, async () => {
+    const sys = `${a[4]} 특기사항 한 단락을 쓴다. 나이스 한도 ${a[2]}바이트(한글 1자 3바이트, 약 ${Math.floor(a[2] / 3)}자) 안으로, 한도의 80~95% 길이로 쓴다.
+${k === '자율' ? '학년 공통 문구(성교육 · 장애이해 등 교육 참여)는 선생님이 따로 넣으니 쓰지 않는다.' : ''}${k === '행특' ? '행동특성 및 종합의견: 성격 · 역량 · 진로 의식 · 공동체 의식 · 배려가 드러나게, 인성 중심으로 쓴다.' : ''}
+설명이나 제목 없이 단락 글만 답한다.`;
+    const ask = job === 'draft' ? `아래 재료로 ${a[1]} 단락을 처음부터 써 줘.\n\n${prof}` : job === 'polish' ? `아래 글을 생기부 문체로 다듬어 줘. 사실은 그대로 두고, 뜻이 흐린 말 · 겹치는 말을 고쳐 줘.\n\n[지금 글]\n${cur0}\n\n[참고 재료]\n${prof}` : `아래 글을 뜻은 그대로 두고 ${a[2]}바이트 안으로 줄여 줘.\n\n${cur0}`;
+    const t = (await nwAI(sys, ask, 3000, `${a[1]} ${NW_JOB[job]}`)).trim();
+    (st.nwDraft ||= {})[k] = { t, job, at: Date.now() }; saveStudent(st); render();
+  });
+}
+async function nwBatchDraft(k, btn) {
+  const a = nwA(k), E = nwList().filter(s => !s.final[k] && !s.nwDraft?.[k]); if (!E.length) return toast('빈칸이 없어요');
+  const won = E.reduce((n, s) => n + nwEst(nwProfile(s, true).length + 1500), 0);
+  if (!nwAsk(won, `${a[1]} 빈칸 ${E.length}명 초안 (받기를 눌러야 칸에 들어가요)`)) return;
+  await nwBusy(btn, async () => { let n = 0;
+    for (const st of E) { btn.textContent = `${++n} / ${E.length}명 쓰는 중…`;
+      const t = (await nwAI(`${a[4]} 특기사항 한 단락. 나이스 한도 ${a[2]}바이트 안, 한도의 80~95% 길이. ${k === '자율' ? '학년 공통 문구는 쓰지 않는다.' : ''}${k === '행특' ? '인성 중심.' : ''} 단락 글만 답한다.`, `아래 재료로 써 줘.\n\n${nwProfile(st, true)}`, 3000, `${a[1]} 빈칸 초안`)).trim();
+      (st.nwDraft ||= {})[k] = { t, job: 'draft', at: Date.now() }; saveStudent(st); }
+    render(); toast(`${E.length}명 초안을 만들었어요. 친구마다 받기를 눌러 주세요`);
+  });
+}
+function nwMats(st, k) {
+  const C = [], mc = (head, body, open) => `<details class="nw-mc" ${open ? 'open' : ''}><summary>${head}</summary><div class="x">${esc(body)}</div></details>`;
+  const nice = nwNice(st, k); if (nice) C.push(`<details class="nw-mc"><summary><span class="nw-chip nw-c-bl">나이스</span><b>나이스에 이미 있는 글</b><span class="nw-mini">${nbytes(nice)}B</span><button class="nw-b g sm" style="margin-left:auto" onclick="event.preventDefault();nwNiceIn('${k}')">가져오기</button></summary><div class="x">${esc(nice)}</div></details>`);
+  const sf = nwSelfText(st); C.push(sf ? mc(`<span class="nw-chip nw-c-ok">낸 파일</span><b>${esc(st.self.file || '자기평가서')}</b><span class="nw-mini">자기평가서</span>`, sf) : `<div class="nw-mc" style="border-style:dashed"><span class="nw-chip nw-c-no">안 냄</span> <b>자기평가서</b> <span class="nw-mini">받으면 여기에 저절로 들어와요</span></div>`);
+  (st.reads || []).forEach(r => C.push(mc(`<span class="nw-chip nw-c-ok">낸 파일</span><b>${esc(r.file || r.title || '')}</b><span class="nw-mini">${esc(r.kind || '독후감')}${r.title ? ' · 『' + esc(r.title) + '』' : ''}</span>`, r.text || '')));
+  const ev = nwEvents(st); if (ev.length) C.push(mc(`<span class="nw-chip nw-c-mus">공통 행사</span><b>${ev.length}개 참여</b>`, ev.join('\n\n')));
+  const ep = (st.episodes || []).slice().reverse(); if (ep.length) C.push(mc(`<span class="nw-chip nw-c-mus">일화 · 메모</span><b>${ep.length}개</b><span class="nw-mini">최근 ${ep[0].date}</span>`, ep.slice(0, 12).map(e => `${e.date}  ${e.text}`).join('\n\n')));
+  if (k === '진로' && (careers(st).length || st.test)) C.push(mc(`<span class="nw-chip nw-c-mus">진로</span><b>희망 ${esc(careers(st).join(', ') || '미정')}</b>${st.test?.top ? `<span class="nw-mini">검사 상위 ${esc(st.test.top.slice(0, 3).join(' · '))}</span>` : ''}`, [st.careerDetail, st.test?.ai].filter(Boolean).join('\n\n') || '(더 적힌 내용 없음)'));
+  return C.join('');
+}
+function nwWrite(k) {
+  const a = nwA(k), L = nwList(), st = nwCur(k);
+  if (!st) return `<div class="nw-empty">반 번호가 있는 동물 친구가 없어요. 위쪽 [관리]에서 친구를 넣어 주세요.</div>`;
+  const filled = L.filter(s => s.final[k]).length, over = L.filter(s => nbytes(s.final[k]) > a[2]).length, nice = L.filter(s => s.nice?.[k] && s.final[k]).length, emp = L.length - filled;
+  const t = st.final[k] || '', b = nbytes(t), [sl, sc] = nwState(st, k), i = L.indexOf(st), dr = st.nwDraft?.[k];
+  return `<div class="nw-tool"><h2>${nwYear()} ${a[4]}</h2><span class="st">입력 <b>${filled}</b>/${L.length} · 빈칸 <b style="color:#d9485f">${emp}</b> · 넘음 <b style="color:#d9485f">${over}</b> · 나이스에 넣음 <b style="color:#4a83bd">${nice}</b></span><span class="nw-mini">· 한도 ${a[2].toLocaleString()}B (한글 약 ${Math.floor(a[2] / 3)}자)</span>
+    <span style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap">${commonOf(k) ? `<button class="nw-b g sm" onclick="nwCommon('${k}')">공통 문구 넣기</button>` : ''}<button class="nw-b sm" style="background:var(--ink2);border-color:var(--ink2)" onclick="nwBatchDraft('${k}',this)">빈칸 ${emp}명 AI 초안</button><button class="nw-b g sm" onclick="nwAllCopy('${k}')">전체 복사</button><button class="nw-b g sm" onclick="nwDoc('${k}')">한글 · 워드 파일로</button></span></div>
+  <div class="nw-wb"><div>
+    <div class="nw-paper"><div class="nw-kick"><button class="arr" onclick="nwMove('${k}',-1)">‹ ${i > 0 ? esc(nwNo(L[i - 1])) : ''}</button><span>${a[4]} · ${nwYear()}학년도</span><span class="nw-chip ${sc}" style="margin-left:auto">${sl}</span><button class="arr" onclick="nwMove('${k}',1)">${i < L.length - 1 ? esc(nwNo(L[i + 1])) : ''} ›</button></div>
+      <div class="nw-headl">${esc(nwLabel(st))}<small>낸 파일 ${(st.self ? 1 : 0) + (st.reads || []).length}개 · 행사 ${nwEvents(st).length} · 일화 ${(st.episodes || []).length}</small></div>
+      <textarea oninput="nwType('${k}',this.value)" placeholder="${k === '행특' ? '이 친구는 어떤 사람인가요? 성격 · 역량 · 진로 의식 · 공동체 의식 · 배려가 드러나게' : '한 일 → 배운 점 → 달라진 점 순서로 써 보세요'}">${esc(t)}</textarea>
+      <div class="nw-rule"><i id="nwR" style="width:${Math.min(100, b / a[2] * 100)}%;${b > a[2] ? 'background:#d9485f' : ''}"></i></div>
+      <div style="display:flex;gap:6px;align-items:center;margin-top:8px;flex-wrap:wrap"><span class="nw-bytes ${b > a[2] ? 'nw-over' : ''}" id="nwB"><b>${b.toLocaleString()}</b> / ${a[2].toLocaleString()}B${b > a[2] ? ` · ${b - a[2]}B 넘음` : ''}</span>
+        <span style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap"><button class="nw-b g sm" onclick="nwWriteAI('${k}','draft',this)">AI 초안</button><button class="nw-b g sm" onclick="nwWriteAI('${k}','polish',this)">다듬기</button><button class="nw-b g sm" onclick="nwWriteAI('${k}','cut',this)">줄이기</button><button class="nw-b g sm" onclick="nwCopy('${k}',false)">복사</button><button class="nw-b sm" onclick="nwCopy('${k}',true)">복사하고 다음 ›</button></span></div>
+      ${dr ? `<div class="nw-draft"><div class="w">AI ${NW_JOB[dr.job] || '초안'} · ${nbytes(dr.t)}B · 받기를 눌러야 칸에 들어가요</div><p>${esc(dr.t)}</p><div style="display:flex;gap:6px;margin-top:8px"><button class="nw-b sm" onclick="nwDraftTake('${k}',true)">받기</button><button class="nw-b g sm" onclick="copyText(nwCur('${k}').nwDraft['${k}'].t)">복사만</button><button class="nw-b g sm" onclick="nwDraftTake('${k}',false)">버리기</button></div></div>` : ''}
+      <div class="nw-mini" style="margin-top:8px">복사를 누르면 '나이스에 넣음'으로 표시돼요. 글을 고치면 표시가 풀려요.</div></div>
+    <div class="nw-mat"><h4>${esc(nwNo(st))} 재료<span class="sp nw-mini">눌러서 펼쳐 보기</span></h4>${nwMats(st, k)}</div>
+  </div>
+  <div class="nw-ms"><div class="hd2"><h4>전체 원고</h4><span class="nw-mini">누르면 왼쪽에서 써요</span></div>
+    <div class="nw-manu">${L.map(s => { const tt = s.final[k] || '', bb = nbytes(tt), [l2, c2] = nwState(s, k); return `<div class="nw-mr ${s.id === st.id ? 'cur' : ''}" onclick="nwPick('${k}','${s.id}')"><div class="n">${s.num || ''}<small>${esc(nname(s))}</small></div><div><p class="${tt ? '' : 'e'}">${esc(tt || '빈칸')}</p><div style="display:flex;gap:6px;margin-top:2px;align-items:center"><span class="nw-bytes ${bb > a[2] ? 'nw-over' : ''}"><b>${bb.toLocaleString()}</b>B</span>${tt ? `<span class="nw-chip ${c2}">${l2}</span>` : ''}${s.nwDraft?.[k] ? '<span class="nw-chip nw-c-mus">AI 초안 있음</span>' : ''}</div></div></div>`; }).join('')}</div></div></div>`;
+}
+
+/* ---------- AI 탭 ---------- */
+const NW_SECS = [['talk', '메모 · 부탁', '하고 싶은 말을 편하게 · AI 가 알아서 나눠요'], ['brief', '할 일 총평', '오늘 할 일 3가지 · 이번 주 반 총평'], ['class', '우리 반 분석', '27명 한 줄 요약 · 역량 분포 · 얇은 생기부'], ['read', '학생 한 명 읽기', '사정관 눈으로 · 세 역량 · 예상 질문'], ['dir', '방향 봐 주기', '좋은 점 · 비슷한 점 · 좋아지면 좋은 점'], ['write', '글쓰기 도우미', '낸 파일 요약 · 세 칸 나눠 주기 · 초안']];
+function nwAiGo(k) { NW.ai = k; nwSet('nw-ai', k); render(); }
+function nwAst() { const L = nwList(); let st = L.find(s => s.id === NW.asid); if (!st) { st = L[0]; NW.asid = st?.id; } return st; }
+function nwAmove(d) { const L = nwList(), i = L.findIndex(s => s.id === nwAst()?.id), n = L[Math.min(L.length - 1, Math.max(0, i + d))]; if (n) { NW.asid = n.id; render(); } }
+const nwPicker = () => { const st = nwAst(); return `<div class="nw-pick"><span class="arr" onclick="nwAmove(-1)">‹</span><span class="who">${esc(nwLabel(st))}</span><span class="arr" onclick="nwAmove(1)">›</span><select onchange="NW.asid=this.value;render()">${nwList().map(s => `<option value="${s.id}" ${s.id === st.id ? 'selected' : ''}>${esc(nwLabel(s))}</option>`).join('')}</select></div>`; };
+const nwRun = (when, label, fn) => `<div class="nw-run"><span>마지막으로 한 때 <b>${when ? new Date(when).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '아직 안 했어요'}</b></span><span class="sp"><button class="nw-b sm" onclick="${fn}">${label}</button></span></div>`;
+const nwLv = n => n >= 3 ? '<span class="nw-chip nw-c-ok">잘 드러남</span>' : n === 2 ? '<span class="nw-chip nw-c-mus">조금</span>' : '<span class="nw-chip nw-c-no">거의 없음</span>';
+function nwAiView() {
+  return `<div class="nw-ai"><div class="nw-anav"><div class="nw-money"><span class="nw-mini">이번 달 AI 값 (어림)</span><b>${nwWon(nwMonthWon())}</b><span class="nw-mini">moontr 서버 Claude</span></div>
+    ${NW_SECS.map(([k, t, d], i) => `<button class="nw-nv ${NW.ai === k ? 'on' : ''}" onclick="nwAiGo('${k}')"><span class="n">${i}</span><span><b>${t}</b><small>${d}</small></span></button>`).join('')}
+    <div class="nw-mini" style="padding:10px;line-height:1.6">보내는 것: 번호 · 동물 별칭 · 생기부 글뿐이에요. AI 가 쓴 문장은 받기를 눌러야 칸에 들어가요.</div></div>
+  <div class="nw-amain">${({ talk: nwVTalk, brief: nwVBrief, class: nwVClass, read: nwVRead, dir: nwVDir, write: nwVWrite })[NW.ai]()}</div></div>`;
+}
+// 0. 메모 · 부탁
+const NW_KIND = { '학생 메모': ['var(--main)', 'nw-c-no'], '걱정 · 할 일': ['#d9a33c', 'nw-c-mus'], '부탁': ['var(--ink2)', 'nw-c-ok'], '메모': ['#d8c6be', 'nw-c-bl'] };
+function nwVTalk() {
+  const f = NW.tf || '전체', L = (TK.list || []).filter(t => f === '전체' || t.kind === f), cnt = k => (TK.list || []).filter(t => t.kind === k).length;
+  return `<div class="nw-vh"><h2>메모 · 부탁</h2><span class="nw-mini">학교 노트북 · 집 컴퓨터 · 휴대폰 어디서 써도 모두 보여요</span></div>
+  <div class="nw-card nw-talk" style="border-color:#d8c6be"><textarea id="nwTalk" placeholder="하고 싶은 말을 편하게 적어요. 예) 24번은 탐구 보고서 결론을 더 쓰라고 이야기함 / 아직 2명만 파일을 냈음 / 우리 반 세특에 나온 책 목록 정리해 줘"></textarea>
+    <div style="display:flex;align-items:center;gap:8px;border-top:1px solid var(--ln);padding-top:8px;flex-wrap:wrap"><span class="nw-mini">번호(예: 24번)를 쓰면 그 학생 일화에 붙어요 · 이름은 쓰지 않아요</span><span style="margin-left:auto;display:flex;gap:6px"><button class="nw-b g sm" onclick="nwTalkSave(false,this)">메모로만 남기기</button><button class="nw-b sm" onclick="nwTalkSave(true,this)">AI 에게 맡기기</button></span></div></div>
+  <div style="display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap"><span class="nw-seg">${['전체', '학생 메모', '걱정 · 할 일', '부탁', '메모'].map(k => `<button class="${f === k ? 'on' : ''}" onclick="NW.tf='${k}';render()">${k} ${k === '전체' ? (TK.list || []).length : cnt(k)}</button>`).join('')}</span></div>
+  ${L.length ? L.map(t => { const [c, ch] = NW_KIND[t.kind] || NW_KIND['메모']; return `<div class="nw-card nw-tk" style="--c:${c}"><div style="display:flex;gap:8px;align-items:baseline;flex-wrap:wrap"><span class="nw-mini">${new Date(t.at).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })} · ${esc(t.dev || '')}</span><span class="nw-chip ${ch}">${esc(t.kind)}</span>${t.tag ? `<span class="nw-mini">${esc(t.tag)}</span>` : ''}<button class="nw-b g sm" style="margin-left:auto" onclick="nwTalkDel('${t.id}')">지우기</button></div>
+    <p class="nw-t" style="font-size:15px;margin:6px 0 0">${esc(t.text)}</p>
+    ${t.note || t.answer ? `<div class="nw-res"><div style="font-family:var(--h);font-size:17px">AI 가 한 일</div>${t.note ? `<div>${esc(t.note)}</div>` : ''}${t.answer ? nwMd(t.answer) : ''}${t.answer ? `<div style="margin-top:6px"><button class="nw-b g sm" onclick="copyText(${esc(JSON.stringify(t.answer))})">결과 복사</button></div>` : ''}</div>` : ''}</div>`; }).join('') : '<div class="nw-empty">아직 적은 글이 없어요</div>'}`;
+}
+function nwTalkDel(id) { if (!confirm('이 글을 지울까요? (학생 일화 · 할 일로 옮긴 것은 그대로 남아요)')) return; TK.list = (TK.list || []).filter(t => t.id !== id); nwSaveMeta('talk', TK); render(); }
+async function nwTalkSave(ai, btn) {
+  const text = ($('#nwTalk')?.value || '').trim(); if (!text) return toast('먼저 적어 주세요'); if (!piiOk(text)) return;
+  const item = { id: uid(), at: Date.now(), dev: nwDev(), text, kind: '메모' };
+  if (!ai) { (TK.list ||= []).unshift(item); nwSaveMeta('talk', TK); render(); return toast('남겼어요'); }
+  const L = nwList(), wantSe = /세특|책|독서|탐구|과목|교과/.test(text), wantFin = /자율|자치|진로|행발|행특|생기부|글/.test(text);
+  const ctx = L.map(st => { const x = [`${nwNo(st)}: 희망 ${careers(st).join(', ') || '미정'} · 낸 것 ${[st.self ? '자기평가서' : '', ...(st.reads || []).map(r => (r.kind || '독후감') + '『' + (r.title || '') + '』')].filter(Boolean).join(', ') || '없음'}`];
+    if (wantFin) NW_AREAS.forEach(([k, l]) => { const t = st.final[k] || nwNice(st, k); if (t) x.push(`  ${l}: ${t.slice(0, 500)}`); });
+    if (wantSe) nwSetuk(st, 0).forEach(s => x.push('  ' + s)); return x.join('\n'); }).join('\n');
+  const won = nwEst(ctx.length + text.length + 600, 3000); if (wantSe && !nwAsk(won, '세특까지 읽어야 하는 부탁이에요')) return;
+  await nwBusy(btn, async () => {
+    const sys = `담임 선생님이 적은 글을 읽고 무엇인지 나눈 뒤, 할 일을 한다. 반드시 JSON 하나만 답한다:
+{"kind":"학생 메모|걱정 · 할 일|부탁|메모","nos":[관련 반 번호 숫자],"todo":"선생님 할 일 한 줄(걱정 · 할 일일 때, 없으면 빈칸)","answer":"부탁이면 그 결과(마크다운 표 · 목록 가능, 2500자 이내), 아니면 빈칸","note":"무엇을 했는지 한 줄"}
+- 학생 메모: 특정 학생에 대한 관찰 · 지도 내용. nos 에 번호.
+- 걱정 · 할 일: 선생님이 챙겨야 할 일이나 걱정. todo 에 실제로 할 일을 한 줄로.
+- 부탁: 정리 · 분석 · 찾기 요청. 아래 우리 반 자료로만 답하고, 자료에 없으면 없다고 말한다. 학생은 번호로만 쓴다.`;
+    const r = nwJSON(await nwAI(sys, `[선생님이 적은 글]\n${text}\n\n[우리 반 자료 · ${L.length}명]\n${ctx}`, 4000, '메모 · 부탁'));
+    item.kind = NW_KIND[r.kind] ? r.kind : '메모'; item.note = r.note || ''; item.answer = r.answer || '';
+    if (item.kind === '학생 메모') { const nos = (r.nos || []).map(Number).filter(Boolean), got = [];
+      nos.forEach(n => { const st = byNum(n); if (st) { st.episodes.push({ id: uid(), date: today(), text, from: '메모' }); saveStudent(st); got.push(n); } });
+      item.tag = got.length ? got.join(' · ') + '번' : ''; item.note = got.length ? `${got.join(' · ')}번 일화에 ${today()} 로 붙였어요. 쓰기 탭 재료 칸에 함께 보여요.` : (item.note || '번호를 찾지 못해 메모로만 남겼어요'); }
+    if (r.todo) { nwAddTodo(r.todo); item.tag = '홈 할 일'; item.note = (item.note ? item.note + ' ' : '') + `홈 할 일에 '${r.todo}' 를 넣었어요.`; }
+    (TK.list ||= []).unshift(item); nwSaveMeta('talk', TK); render();
+  });
+}
+// 1. 할 일 총평
+function nwFacts() {
+  const L = nwList(), y = ckYear(), c = ckOf(y), F = nwFolders(), wk = ymd(new Date(Date.now() - 7 * 864e5)), out = [];
+  out.push(`오늘 ${today()} · 우리 반 ${L.length}명`);
+  NW_AREAS.forEach(([k, l, lim]) => { const e = L.filter(s => !s.final[k]), o = L.filter(s => nbytes(s.final[k]) > lim), n = L.filter(s => s.nice?.[k]); out.push(`${l}: 빈칸 ${e.length}명(${e.map(s => s.num).join(',')}) · 넘음 ${o.length}명(${o.map(s => s.num).join(',')}) · 나이스에 넣음 ${n.length}명`); });
+  F.forEach(f => out.push(`${f.n}: ${f.got}/${f.all}명 냄 · 안 낸 번호 ${f.miss.map(s => s.num).join(',')}`));
+  out.push('자료 많은 친구(일화+상담+행사): ' + L.map(s => [s.num, (s.episodes || []).length + (s.counsels || []).length + nwEvents(s).length]).sort((a, b) => b[1] - a[1]).slice(0, 8).map(x => `${x[0]}번 ${x[1]}개`).join(', '));
+  out.push('체크리스트 남은 것: ' + CK_LIST.flatMap((g, i) => g.items.filter((_, j) => !c.done[i + '_' + j]).map(t => `${g.t} - ${t}`)).join(' / '));
+  const wE = L.flatMap(s => (s.episodes || []).filter(e => e.date >= wk).map(e => `${s.num}번 일화: ${e.text.slice(0, 80)}`)), wC = L.flatMap(s => (s.counsels || []).filter(x => x.date >= wk).map(x => `${s.num}번 상담(${x.type})`));
+  out.push(`이번 주 기록 ${wE.length + wC.length}개:\n` + [...wE, ...wC].slice(0, 40).join('\n'));
+  out.push('선생님 할 일 목록(아직): ' + (TK.todos || []).filter(t => !t.done).map(t => t.t).join(' / '));
+  return out.join('\n');
+}
+async function nwBrief(btn) { const f = nwFacts(); if (!nwAsk(nwEst(f.length, 2000), '오늘 할 일 총평 만들기')) return;
+  await nwBusy(btn, async () => { const r = nwJSON(await nwAI(`담임 선생님의 생기부 마감을 돕는 비서다. 아래 현황을 보고 JSON 하나만 답한다:
+{"todos":[{"t":"오늘 할 일 한 줄","why":"왜 · 어떻게 (번호 포함, 두 문장 이내)","tab":"자율|진로|행특|home|ai"} 3개],"week":"이번 주 우리 반 총평 4~6문장 (기록에 있는 것만)","tips":[{"t":"체크리스트 남은 항목","how":"빨리 하는 방법 한 줄"} 최대 3개]}`, f, 2500, '할 일 총평'));
+    AB = { at: Date.now(), data: r }; nwSaveMeta('aibrief', AB); render(); }); }
+function nwVBrief() { const d = AB?.data;
+  return `<div class="nw-vh"><h2>할 일 총평</h2><span class="nw-mini">빈칸 · 바이트 · 안 낸 파일 · 체크리스트 · 이번 주 기록을 보고 골라요</span></div>
+  ${nwRun(AB?.at, '새로 만들기 · 약 ' + nwWon(nwEst(nwFacts().length, 2000)), 'nwBrief(this)')}
+  ${d ? `<div class="nw-g2"><div class="nw-card"><h3>오늘 할 일 3가지</h3>${(d.todos || []).map((t, i) => `<div style="display:grid;grid-template-columns:30px minmax(0,1fr) auto;gap:10px;padding:9px 0;border-bottom:1px solid #f1e6e1"><span style="font-family:var(--h);font-size:28px;color:var(--main);line-height:1">${i + 1}</span><div><b>${esc(t.t)}</b><div class="nw-mini" style="color:#6e5d58;font-size:13px;margin-top:2px">${esc(t.why || '')}</div></div><span style="display:flex;flex-direction:column;gap:4px"><button class="nw-b g sm" onclick="nwAddTodo(${esc(JSON.stringify(t.t))});toast('홈 할 일에 넣었어요');render()">할 일에</button>${['자율', '진로', '행특'].includes(t.tab) ? `<button class="nw-b g sm" onclick="nwGo('${t.tab}')">${nwA(t.tab)[1]}</button>` : ''}</span></div>`).join('')}</div>
+    <div class="nw-card"><h3>이번 주 우리 반</h3><p class="nw-t">${esc(d.week || '')}</p>${(d.tips || []).length ? `<div style="font-family:var(--h);font-size:18px;margin-top:10px">체크리스트에서 남은 것</div><ul class="nw-lst">${d.tips.map(x => `<li><b>${esc(x.t)}</b><span class="nw-mini">${esc(x.how || '')}</span></li>`).join('')}</ul>` : ''}</div></div>` : '<div class="nw-empty">[새로 만들기]를 누르면 오늘 할 일을 골라 드려요</div>'}`; }
+// 2. 우리 반 분석
+async function nwClass(btn) { const L = nwList(), ctx = L.map(s => nwProfile(s, false)).join('\n\n'); if (!nwAsk(nwEst(ctx.length, 5000), `우리 반 ${L.length}명 분석`)) return;
+  await nwBusy(btn, async () => { const r = nwJSON(await nwAI(`대학 입학사정관처럼 한 반의 생기부를 읽고 반 전체를 분석한다. 학생은 번호로만 쓴다. 생기부에 있는 내용만 근거로 한다. JSON 하나만 답한다:
+{"summary":"우리 반 전체 모습 3~4문장","caps":{"학업역량":{"ok":[번호],"some":[번호],"none":[번호]},"진로역량":{...},"공동체역량":{...}},"thin":[{"no":번호,"why":"짧게"}],"gap":[{"no":번호,"why":"진로와 활동이 안 이어지는 까닭"}],"similar":[{"nos":[번호,번호],"why":"무엇이 비슷한지"}],"careers":"진로 희망 묶음 한 줄","one":[{"no":번호,"s":"어떤 학생인지 한 줄"}]}
+one 에는 모든 학생을 넣는다.`, ctx, 9000, '우리 반 분석'));
+    AC = { at: Date.now(), data: r }; nwSaveMeta('aiclass', AC); render(); }); }
+function nwVClass() { const d = AC?.data, L = nwList(), ctxLen = L.reduce((n, s) => n + nwProfile(s, false).length, 0);
+  const bar = (k, o) => { o = o || {}; const a = (o.ok || []).length, b = (o.some || []).length, c = (o.none || []).length, n = Math.max(1, a + b + c); return `<div class="nw-bar"><span style="font-family:var(--h);font-size:17px">${k}</span><span class="g"><i style="width:${a / n * 100}%;background:#4f9f70"></i><i style="width:${b / n * 100}%;background:#e4c27a"></i><i style="width:${c / n * 100}%;background:#ec9aa8"></i></span><em>${a} · ${b} · ${c}</em></div>`; };
+  return `<div class="nw-vh"><h2>우리 반 분석</h2><span class="nw-mini">${L.length}명 생기부를 한 번에 읽어요</span></div>
+  ${nwRun(AC?.at, '다시 읽기 · 약 ' + nwWon(nwEst(ctxLen, 5000)), 'nwClass(this)')}
+  ${d ? `<div class="nw-g2"><div class="nw-card"><h3>세 역량이 드러난 정도</h3>${bar('학업역량', d.caps?.학업역량)}${bar('진로역량', d.caps?.진로역량)}${bar('공동체역량', d.caps?.공동체역량)}<div class="nw-mini">초록 잘 드러남 · 노랑 조금 · 분홍 거의 없음</div><p class="nw-t" style="margin-top:10px;font-size:13.5px">${esc(d.summary || '')}</p></div>
+    <div class="nw-card"><h3>먼저 봐야 할 친구</h3><ul class="nw-lst">${(d.thin || []).map(x => `<li><b>${x.no}번</b>생기부가 얇아요 · ${esc(x.why)}</li>`).join('')}${(d.gap || []).map(x => `<li><b>${x.no}번</b>${esc(x.why)}</li>`).join('')}${(d.similar || []).map(x => `<li><b>${(x.nos || []).join(' ↔ ')}번</b>비슷해요 · ${esc(x.why)}</li>`).join('')}${d.careers ? `<li><b>진로 희망</b>${esc(d.careers)}</li>` : ''}</ul></div></div>
+  <div class="nw-card"><h3>한 줄 요약<span class="sp">누르면 '학생 한 명 읽기'로</span></h3><div class="nw-one">${(d.one || []).map(x => { const st = byNum(+x.no); return `<button class="nw-oc" onclick="${st ? `NW.asid='${st.id}';nwAiGo('read')` : ''}"><div class="n">${x.no}번<small>${st ? esc(nname(st)) : ''}</small></div><p>${esc(x.s)}</p></button>`; }).join('')}</div></div>` : '<div class="nw-empty">[다시 읽기]를 누르면 우리 반 전체를 분석해요</div>'}`; }
+// 3. 학생 한 명 읽기
+async function nwRead(btn) { const st = nwAst(), p = nwProfile(st, true); if (!nwAsk(nwEst(p.length, 3500), `${nwNo(st)} 사정관 눈으로 읽기`)) return;
+  await nwBusy(btn, async () => { const r = nwJSON(await nwAI(`대학 입학사정관이 이 학생의 생기부를 처음 읽는다고 생각하고 분석한다. 합격 가능성 · 점수 · 등급은 말하지 않는다. 생기부에 적힌 문장에서만 근거를 찾고, 근거 문장은 원문 그대로 짧게 옮긴다. 학생은 '이 학생'으로 쓴다. JSON 하나만 답한다:
+{"one":"어떤 학생인지 한 줄","kw":["키워드",3개],"impression":"처음 읽는 사람이 받을 인상 3~4문장","caps":[{"k":"학업역량|진로역량|공동체역량","lv":3|2|1,"ev":[{"t":"근거 문장","src":"어느 칸"}],"note":"부족하면 무엇이 비었는지 한 줄"}],"crit":[{"k":"구체성|일관성|성장|학생다움","lv":3|2|1,"t":"한 줄"}],"qs":["사정관이 궁금해할 질문",3개],"next":["2학년 때 이어 가면 좋을 것",1~2개]}`, p, 4500, '학생 한 명 읽기'));
+    st.aiRead = { at: Date.now(), data: r }; saveStudent(st); render(); }); }
+function nwVRead() { const st = nwAst(); if (!st) return '<div class="nw-empty">친구가 없어요</div>'; const d = st.aiRead?.data;
+  return `<div class="nw-vh"><h2>학생 한 명 읽기</h2><span class="nw-mini">입학사정관이 이 생기부를 처음 읽는다면</span></div>${nwPicker()}
+  ${nwRun(st.aiRead?.at, (d ? '다시 읽기' : '읽기') + ' · 약 ' + nwWon(nwEst(nwProfile(st, true).length, 3500)), 'nwRead(this)')}
+  <div class="nw-warn">참고용이에요. 합격 가능성 · 점수는 말하지 않아요. 모든 내용은 생기부에 적힌 문장에서만 찾아요. 결과는 선생님만 봐요.</div>
+  ${d ? `<div class="nw-hero"><div class="q">어떤 학생인가요</div><div class="s">${esc(d.one || '')}</div><div class="nw-kw">${(d.kw || []).map(k => `<span>${esc(k)}</span>`).join('')}</div><p class="nw-t">${esc(d.impression || '')}</p></div>
+  <div class="nw-card"><h3>세 역량이 드러난 곳<span class="sp">근거 문장 · 어느 칸</span></h3>${(d.caps || []).map(c => `<div class="nw-cap"><div><div class="h">${esc(c.k)}</div>${nwLv(+c.lv)}</div><div>${(c.ev || []).map(e => `<p class="nw-ev">${esc(e.t)}<span class="src">${esc(e.src || '')}</span></p>`).join('')}${c.note ? `<p class="nw-mini" style="margin:4px 0 0">${esc(c.note)}</p>` : ''}</div></div>`).join('')}</div>
+  <div class="nw-g2"><div class="nw-card"><h3>잘 쓴 생기부인가요</h3>${(d.crit || []).map(c => `<div class="nw-crit"><b>${esc(c.k)}</b>${+c.lv >= 3 ? '<span class="nw-chip nw-c-ok">좋음</span>' : +c.lv === 2 ? '<span class="nw-chip nw-c-mus">조금</span>' : '<span class="nw-chip nw-c-no">부족</span>'}<span>${esc(c.t)}</span></div>`).join('')}</div>
+    <div class="nw-card"><h3>사정관이 궁금해할 질문</h3><ul class="nw-lst">${(d.qs || []).map(q => `<li>${esc(q)}</li>`).join('')}</ul><div style="font-family:var(--h);font-size:18px;margin-top:10px">2학년 때 이어 가면 좋을 것</div><ul class="nw-lst">${(d.next || []).map(q => `<li>${esc(q)}</li>`).join('')}</ul></div></div>` : '<div class="nw-empty">[읽기]를 누르면 이 친구 생기부 전체를 사정관 눈으로 읽어요</div>'}`; }
+// 4. 방향 봐 주기
+async function nwDir(btn) { const st = nwAst(); if (!NW_AREAS.some(([k]) => st.final[k])) return toast('먼저 자율 · 진로 · 행발 글을 써 주세요');
+  const others = nwList().filter(s => s.id !== st.id).map(s => `${s.num}번: ` + NW_AREAS.map(([k, l]) => s.final[k] ? `${l} "${s.final[k].slice(0, 100)}"` : '').filter(Boolean).join(' / ')).join('\n');
+  const mine = NW_AREAS.map(([k, l]) => `[${l}] ${st.final[k] || '(빈칸)'}`).join('\n'), p = nwProfile(st, true);
+  if (!nwAsk(nwEst(mine.length + others.length + p.length, 3000), `${nwNo(st)} 방향 봐 주기`)) return;
+  await nwBusy(btn, async () => { const r = nwJSON(await nwAI(`이 학생의 생기부 세 칸(자율 · 자치, 진로, 행발)을 보고 방향을 봐 준다. JSON 하나만 답한다:
+{"good":["좋은 점",2~3개],"same":["다른 친구 글이나 자기 다른 칸과 비슷한 점 (번호 포함)",0~3개],"better":["좋아지면 좋은 점",2~3개],"fixes":[{"area":"자율|진로|행특","from":"지금 글에 있는 문장 그대로","to":"바꿀 문장","why":"짧게"} 최대 3개]}
+from 은 반드시 지금 글에 있는 문장을 한 글자도 바꾸지 않고 옮긴다. 근거 없는 말 · 부풀린 결론 · 흔한 문장을 고친다. 바꿀 문장은 재료에 있는 사실만 쓴다.`, `[이 학생 지금 글]\n${mine}\n\n[이 학생 재료]\n${p}\n\n[다른 친구 글 앞부분]\n${others}`, 3500, '방향 봐 주기'));
+    st.aiDir = { at: Date.now(), data: r }; saveStudent(st); render(); }); }
+function nwFix(i, on) { const st = nwAst(), f = st.aiDir?.data?.fixes?.[i]; if (!f) return;
+  if (on) { const t = st.final[f.area] || ''; if (!t.includes(f.from)) return toast('지금 글에서 그 문장을 찾지 못했어요. 직접 고쳐 주세요'); st.final[f.area] = t.replace(f.from, f.to); if (st.nice?.[f.area]) delete st.nice[f.area]; }
+  f.done = on ? 'got' : 'keep'; saveStudent(st); render(); toast(on ? '바꿨어요' : '그대로 뒀어요'); }
+function nwVDir() { const st = nwAst(); if (!st) return ''; const d = st.aiDir?.data;
+  const col = (c, h, L) => `<div class="nw-card" style="border-top:3px solid ${c}"><h3>${h}</h3><ul style="margin:0;padding-left:18px;line-height:1.8;font-size:13.5px">${(L || []).map(x => `<li>${esc(x)}</li>`).join('') || '<li class="nw-mini">없어요</li>'}</ul></div>`;
+  return `<div class="nw-vh"><h2>방향 봐 주기</h2><span class="nw-mini">세 칸을 다 쓴 뒤, 한 친구씩</span></div>${nwPicker()}
+  ${nwRun(st.aiDir?.at, (d ? '다시 보기' : '보기') + ' · 약 ' + nwWon(nwEst(3000, 3000)), 'nwDir(this)')}
+  ${d ? `<div class="nw-g3">${col('#4f9f70', '좋은 점', d.good)}${col('#9b8782', '비슷한 점', d.same)}${col('#d9a33c', '좋아지면 좋은 점', d.better)}</div>
+  <div class="nw-card"><h3>고칠 문장<span class="sp">받기를 눌러야 칸에 들어가요</span></h3>${(d.fixes || []).map((f, i) => `<div class="nw-fix"><div class="w">${esc(nwA(f.area)?.[1] || f.area)} · ${esc(f.why || '')}</div><span class="nw-del">${esc(f.from)}</span><br><span class="nw-ins">${esc(f.to)}</span>
+    <div style="display:flex;gap:6px;margin-top:6px">${f.done ? `<span class="nw-chip ${f.done === 'got' ? 'nw-c-ok' : 'nw-c-bl'}">${f.done === 'got' ? '바꿨어요' : '그대로 둠'}</span>` : `<button class="nw-b sm" onclick="nwFix(${i},true)">받기</button><button class="nw-b g sm" onclick="nwFix(${i},false)">그대로 두기</button>`}</div></div>`).join('') || '<div class="nw-mini">고칠 문장이 없어요</div>'}</div>` : '<div class="nw-empty">[보기]를 누르면 좋은 점 · 비슷한 점 · 좋아지면 좋은 점을 알려 드려요</div>'}`; }
+// 5. 글쓰기 도우미
+async function nwWriteHelp(btn) { const st = nwAst(), p = nwProfile(st, true); if (!nwAsk(nwEst(p.length, 2500), `${nwNo(st)} 낸 파일 요약 · 세 칸 나눠 주기`)) return;
+  await nwBusy(btn, async () => { const r = nwJSON(await nwAI(`학생 재료를 읽고 생기부에 쓸 만한 장면을 정리한다. JSON 하나만 답한다:
+{"files":[{"name":"자료 이름","pts":["쓸 만한 장면 한 줄",최대 3개]}],"split":[{"t":"재료 한 줄","area":"자율|진로|행특"}]}
+split 은 같은 이야기가 세 칸에 겹치지 않게 나눈다.`, p, 3000, '글쓰기 도우미'));
+    st.aiWrite = { at: Date.now(), data: r }; saveStudent(st); render(); }); }
+async function nwDraft3(btn) { const st = nwAst(), p = nwProfile(st, true), sp = (st.aiWrite?.data?.split || []).map(x => `${x.area}: ${x.t}`).join('\n'); if (!nwAsk(nwEst(p.length + sp.length, 6000), `${nwNo(st)} 세 칸 초안`)) return;
+  await nwBusy(btn, async () => { const r = nwJSON(await nwAI(`세 칸 생기부 초안을 쓴다. 자율 · 자치 1500바이트, 진로 1500바이트, 행발 900바이트 안(한글 1자 3바이트), 한도의 80~95% 길이. 자율에는 학년 공통 문구를 쓰지 않는다. 행발은 인성 중심. JSON 하나만 답한다: {"자율":"…","진로":"…","행특":"…"}`, `[나눈 재료]\n${sp || '(없음)'}\n\n[학생 재료]\n${p}`, 6000, '세 칸 초안'));
+    st.nwDraft ||= {}; NW_AREAS.forEach(([k]) => { if (r[k]) st.nwDraft[k] = { t: String(r[k]).trim(), job: 'draft', at: Date.now() }; }); saveStudent(st); render(); toast('세 칸 초안을 만들었어요. 각 탭에서 받기를 눌러 주세요'); }); }
+function nwVWrite() { const st = nwAst(); if (!st) return ''; const d = st.aiWrite?.data;
+  return `<div class="nw-vh"><h2>글쓰기 도우미</h2><span class="nw-mini">낸 파일을 읽고 세 칸에 나눠 드려요</span></div>${nwPicker()}
+  ${nwRun(st.aiWrite?.at, (d ? '다시 읽기' : '읽기') + ' · 약 ' + nwWon(nwEst(nwProfile(st, true).length, 2500)), 'nwWriteHelp(this)')}
+  ${d ? `<div class="nw-g2"><div class="nw-card"><h3>낸 파일 · 재료 요약</h3>${(d.files || []).map(f => `<div style="padding:8px 0;border-bottom:1px solid #f1e6e1"><b style="font-size:13.5px">${esc(f.name)}</b><ol style="margin:3px 0 0;padding-left:18px;font-size:13px;line-height:1.7;color:#5d4d48">${(f.pts || []).map(x => `<li>${esc(x)}</li>`).join('')}</ol></div>`).join('')}</div>
+    <div class="nw-card"><h3>세 칸 나눠 주기<span class="sp">같은 이야기를 겹쳐 쓰지 않게</span></h3><table class="nw-split"><tr><th>재료</th><th>자율 · 자치</th><th>진로</th><th>행발</th></tr>${(d.split || []).map(x => `<tr><td>${esc(x.t)}</td>${['자율', '진로', '행특'].map(k => `<td>${x.area === k ? '<b style="color:var(--main)">●</b>' : ''}</td>`).join('')}</tr>`).join('')}</table>
+      <div style="display:flex;align-items:center;gap:8px;margin-top:12px"><span class="nw-mini">이 재료로 세 칸 초안 · 받기 전에는 칸에 안 들어가요</span><button class="nw-b sm" style="margin-left:auto" onclick="nwDraft3(this)">세 칸 초안 쓰기</button></div>
+      ${NW_AREAS.some(([k]) => st.nwDraft?.[k]) ? `<div class="nw-mini" style="margin-top:8px">초안 있음: ${NW_AREAS.filter(([k]) => st.nwDraft?.[k]).map(([k, l]) => `<a href="#" onclick="NW.wsid['${k}']='${st.id}';nwGo('${k}');return false">${l}</a>`).join(' · ')}</div>` : ''}</div></div>` : '<div class="nw-empty">[읽기]를 누르면 낸 파일과 기록에서 쓸 만한 장면을 뽑아 세 칸에 나눠 드려요</div>'}`; }
+if (NWON) { document.body.classList.add('nw'); render(); }
+</script>
+
 <script type="module" src="/visit.js?app=note10"></script>
 </body>
 </html>
