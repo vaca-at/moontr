@@ -1,5 +1,5 @@
 // DAKKU 웹 — 대시보드 (앱 Rest.swift · RestTiles.swift · RestLooks.swift 를 옮김)
-// 시계 · 다가오는 일정 · 이번 달 · 오늘 할 일 · 작은 칸 여덟. 빈 곳을 누르면 다이어리로 돌아가요.
+// 시계 · 다가오는 일정(+ 오늘 할 일 · 메모) · 이번 달 · 체크리스트 · 작은 칸 여덟. 빈 곳을 누르면 다이어리로 돌아가요.
 // 모양(LOOKS)은 자료만 더하면 늘어나요. 지금은 앱의 여섯 모양 (2026-12-23 그림일기는 컬러 손그림과 비슷해서 뺐어요).
 import * as M from './model.js';
 import { esc, patternUrl, patternSize } from './render.js';
@@ -106,7 +106,7 @@ function draw() {
   if (land) {
     const pad = phone ? 22 : 28, w = I ? W - I.left - I.right : W - pad * 2, h = I ? Hh - I.top - I.bottom : Hh - (phone ? 34 : 56); u = phone ? Math.min(w / 740, h / 360) : Math.min(w / 800, h / 600); const gap = 12 * u;
     body = `<div class="dz" style="width:${w}px;height:${h}px;display:flex;gap:${gap}px">
-      <div style="width:${(w - gap) * 0.4}px;display:flex;flex-direction:column;gap:${gap}px">${clock(now, u, !phone, L)}<div style="flex:1;min-height:0;display:flex;gap:${gap}px">${todos(now, u, L)}${events(now, u, 1, L, true)}</div>${phone ? '' : `<div style="height:${h * 0.30}px;display:flex">${checks(u, L)}</div>`}</div>
+      <div style="width:${(w - gap) * 0.4}px;display:flex;flex-direction:column;gap:${gap}px">${clock(now, u, !phone, L)}<div style="flex:1;min-height:0;display:flex">${events(now, u, 1, L, !phone)}</div>${phone ? '' : `<div style="height:${h * 0.30}px;display:flex">${checks(u, L)}</div>`}</div>
       <div style="flex:1;display:flex;flex-direction:column;gap:${gap}px;min-width:0">
         ${phone ? `<div style="flex:1;display:flex;gap:${gap}px;min-height:0"><div style="width:${(w - gap) * 0.3}px;display:flex">${month(now, u, L)}</div>${checks(u, L)}</div>` : `<div style="flex:1;display:flex;min-height:0">${month(now, u, L)}</div>`}
         <div style="height:${(phone ? 0.44 : 0.32) * h}px">${tiles(now, u, L, false)}</div></div></div>`;
@@ -138,7 +138,7 @@ function row(r, now, u, w, h, gap, pad, L) {
     const mw = pad ? (w - gap) * 0.56 : (w - gap) / 2, mo = `<div style="width:${mw}px;flex:none;display:flex">${month(now, u, L)}</div>`, td = checks(u, L);     // 달력 | 체크리스트 (2026-12-23 문쌤: 오늘 할 일과 자리 바꿈)
     return `<div style="height:${h * (pad ? 0.33 : 0.27)}px;flex:none;display:flex;gap:${gap}px">${r === 'pair' ? mo + td : td + mo}</div>`;
   }
-  if (r === 'events') return `<div style="flex:1;min-height:0;display:flex;gap:${gap}px"><div style="width:${(w - gap) * (pad ? 0.44 : 0.47)}px;flex:none;display:flex">${todos(now, u, L)}</div>${events(now, u, 1, L, !pad)}</div>`;   // 오늘 할 일 | 일정 (2026-12-23 자리 바꿈)
+  if (r === 'events') return `<div style="flex:1;min-height:0;display:flex">${events(now, u, pad ? 2 : 1, L, pad)}</div>`;   // 다가오는 일정 + 오늘 (2026-12-24 문쌤: 두 칸을 하나로, 앱 1.0.5 와 같이)
   if (r === 'tiles') return `<div style="height:${h * 0.22}px;flex:none">${tiles(now, u, L, !pad)}</div>`;
   return '';
 }
@@ -233,13 +233,23 @@ function clock(now, u, tall, L) {
 
 // ── 다가오는 일정
 const md = k => { const p = k.split('-').map(Number); return p.length === 3 ? `${p[1]}/${p[2]}` : k; };
-function events(now, u, cols, L, compact = false) {
+/** 다가오는 일정 + 점선 아래 작은 글씨로 오늘 할 일 · 메모. 오늘 것이 없으면 일정만 칸 가득. pad = 넓은 화면(할 일 | 메모 나란히). 몇 줄 보일지는 fitEvents 가 정해요 */
+function events(now, u, cols, L, pad = false) {
   const t = M.todayKey(now), up = (S.meta.events || []).filter(e => M.evLast(e) >= t).sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : a.title < b.title ? -1 : 1);
-  const chip = L.chipLine ? `border:${u}px solid rgba(74,59,54,.6)` : `background:${L.chip}`;
-  const rowH = 31 * u, today = M.ymd(t);
-  const rows = up.map(e => `<div class="er" style="height:${rowH}px;gap:${8 * u}px"><span class="ch" style="width:${50 * u}px;height:${23 * u}px;${fB(14 * u)};${chip}">${esc(M.dday(e, today))}</span>${compact ? '' : `<span style="${fB(15 * u)};color:${SUB};min-width:${50 * u}px">${md(e.date)}</span>`}<span class="ell" style="${fB(17 * u)}">${esc(e.title)}</span></div>`);
-  const list = `<div class="evs" data-rowh="${rowH}" data-cols="${cols}" style="column-count:${cols};column-gap:${16 * u}px">${rows.join('')}</div>`;
-  return paper(1, L, u, `<div class="pad" style="padding:${14 * u}px ${12 * u}px ${12 * u}px;display:flex;flex-direction:column;gap:${8 * u}px;height:100%">${head('다가오는 일정', L, u)}${up.length ? list : `<div style="${fB(15 * u)};color:${SUB}">넣어 둔 일정이 없어요</div>`}</div>`, 'flex:1');
+  const chip = L.chipLine ? `border:${u}px solid rgba(74,59,54,.6)` : `background:${L.chip}`, today = M.ymd(t);
+  const rows = up.map(e => `<div class="er" style="height:${31 * u}px;gap:${8 * u}px"><span class="ch" style="width:${50 * u}px;height:${23 * u}px;${fB(14 * u)};${chip}">${esc(M.dday(e, today))}</span><span style="${fB(15 * u)};color:${SUB};min-width:${50 * u}px">${md(e.date)}</span><span class="ell" style="${fB(17 * u)}">${esc(e.title)}</span></div>`);
+  const list = up.length ? `<div class="evs" style="column-count:${cols};column-gap:${16 * u}px">${rows.join('')}</div>` : `<div class="evn" style="${fB(15 * u)};color:${SUB}">넣어 둔 일정이 없어요</div>`;
+  return paper(1, L, u, `<div class="pad" style="padding:${14 * u}px ${12 * u}px ${12 * u}px;display:flex;flex-direction:column;gap:${8 * u}px;height:100%">${head('다가오는 일정', L, u)}<div class="agd" data-u="${u}" data-cols="${cols}" data-pad="${pad ? 1 : ''}">${list}${todayPart(t, u, L, pad)}</div></div>`, 'flex:1');
+}
+function todayPart(k, u, L, pad) {
+  const l = (S.meta.todos || {})[k] || [], note = ((S.meta.days || {})[k] || '').trim(); if (!l.length && !note) return '';
+  const show = l.filter(t => !t.done).concat(l.filter(t => t.done)), sz = `width:${14 * u}px;height:${14 * u}px;flex:none`, both = pad && l.length && note;
+  const box = on => on ? `<svg viewBox="0 0 20 20" style="${sz}"><rect x="1" y="1" width="18" height="18" rx="4" fill="${WATER}"/><path d="M5.5 10.5l3 3 6-7" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`
+    : `<svg viewBox="0 0 20 20" style="${sz}"><rect x="2" y="2" width="16" height="16" rx="2.5" fill="none" stroke="${SUB}" stroke-width="1.6"/></svg>`;
+  const rows = show.map(t => `<button class="td" data-todo="${esc(t.id)}" data-day="${k}" style="height:${25 * u}px;gap:${6 * u}px;${fB(14 * u)}">${box(t.done)}<span class="ell" style="${t.done ? `color:${SUB};text-decoration:line-through` : ''}">${esc(t.text)}</span></button>`).join('');
+  const nt = note ? `<div class="tn" style="${fB(14 * u)};line-height:1.35;color:${L.frame === 'pop' ? INK : '#5E4F49'};${both ? `padding-top:${2 * u}px` : ''}" data-note="${esc(note)}">${esc(note)}</div>` : '';
+  return `<div class="tdy" style="padding-right:${44 * u}px"><div style="display:flex;align-items:center;gap:${7 * u}px;height:${24 * u}px">${todayTag(l.length ? '오늘' : '오늘 메모', L, u)}<span style="flex:1;${memoLine(L, u)}"></span>${l.length ? `<span style="${fB(12 * u)};color:${SUB}">${l.filter(t => t.done).length} / ${l.length}</span>` : ''}</div>
+    <div class="tdb" style="${both ? `display:flex;gap:${12 * u}px` : ''}">${rows ? `<div style="${both ? 'flex:1;min-width:0' : ''}">${rows}</div>` : ''}${nt ? `<div style="${both ? 'flex:1;min-width:0' : ''}">${nt}</div>` : ''}</div></div>`;
 }
 // ── 날씨 (Open-Meteo, 키 없이 · 도시 좌표만 보내요). 한 시간에 한 번, 여섯 시간 지난 것은 안 보여요
 export const CITIES = [['서울', 37.567, 126.978], ['인천', 37.456, 126.705], ['수원', 37.264, 127.029], ['춘천', 37.881, 127.730], ['강릉', 37.752, 128.876], ['청주', 36.642, 127.489], ['대전', 36.350, 127.385], ['세종', 36.480, 127.289], ['천안', 36.815, 127.114], ['전주', 35.824, 127.148], ['광주', 35.160, 126.853], ['목포', 34.812, 126.392], ['여수', 34.760, 127.662], ['대구', 35.871, 128.601], ['안동', 36.568, 128.730], ['포항', 36.019, 129.343], ['울산', 35.538, 129.311], ['부산', 35.180, 129.076], ['창원', 35.228, 128.681], ['제주', 33.500, 126.531]];
@@ -319,10 +329,28 @@ document.addEventListener('focusout', e => { if (e.target.classList?.contains('c
 
 // 칸에 들어가는 만큼만 보이게 (그리고 나서 줄 수를 맞춰요)
 function fitEvents() {
-  for (const box of el.querySelectorAll('.evs')) {
-    const rh = +box.dataset.rowh, cols = +box.dataset.cols, avail = box.parentElement.getBoundingClientRect().bottom - box.getBoundingClientRect().top - 12;
-    const n = Math.max(1, Math.floor(avail / rh)); box.style.height = n * rh + 'px';
-    [...box.children].forEach((c, i) => { c.style.display = i < n * cols ? '' : 'none'; });
+  for (const g of el.querySelectorAll('.agd')) {
+    const u = +g.dataset.u, cols = +g.dataset.cols, pad = !!g.dataset.pad, G = g.clientHeight, evs = g.querySelector('.evs'), ers = evs ? [...evs.children] : [], tdy = g.querySelector('.tdy');
+    let used = 0;
+    if (tdy) {
+      const tds = [...tdy.querySelectorAll('.td')], nt = tdy.querySelector('.tn'), both = pad && tds.length && nt, tr = 25 * u, lh = 14 * 1.1 * u * 1.35;
+      // 오늘 것은 칸의 절반까지, 일정이 적으면 남는 만큼 더
+      const want = Math.max(1, Math.ceil(ers.length / cols)) * 31 * u, room = Math.max(G * (pad ? 0.56 : 0.5), G - want - 6 * u) - 24 * u;
+      let lines = 0;
+      if (nt) { nt.style.cssText += ';display:block;-webkit-line-clamp:none'; if (nt.textContent !== nt.dataset.note) nt.textContent = nt.dataset.note; lines = Math.max(1, Math.round((nt.scrollHeight - (both ? 2 * u : 0)) / lh)); }
+      const nTd = tds.length ? Math.max(1, Math.floor((room - (both ? 0 : Math.min(lines, 2) * lh)) / tr + 0.02)) : 0, shown = Math.min(nTd, tds.length);
+      tds.forEach((t, i) => { t.style.display = i < shown ? '' : 'none'; });
+      if (nt) {
+        const n = Math.min(lines, Math.max(1, Math.floor((room - (both ? 2 * u : shown * tr)) / lh + 0.05)));
+        nt.style.cssText += `;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:${n}`;
+        if (n < lines) nt.textContent = nt.dataset.note.split('\n').filter(x => x.trim()).join(' · ');      // 줄이 모자라면 ' · ' 로 이어서
+      }
+      used = tdy.offsetHeight + 6 * u;
+    }
+    if (!evs) continue;
+    const H = Math.max(27 * u, G - used), n = Math.max(1, Math.floor(H / ((pad ? 24 : 27) * u) + 0.02)), rh = Math.min(31 * u, H / n);
+    evs.style.height = Math.min(n, Math.ceil(ers.length / cols)) * rh + 'px';
+    ers.forEach((c, i) => { c.style.display = i < n * cols ? '' : 'none'; c.style.height = rh + 'px'; });
   }
 }
 
@@ -354,28 +382,15 @@ function fitMonth() {
   }
 }
 
-// ── 오늘 할 일
-function todos(now, u, L) {
-  const k = M.todayKey(now), l = (S.meta.todos || {})[k] || [], note = ((S.meta.days || {})[k] || '').trim();
-  const show = l.filter(t => !t.done).concat(l.filter(t => t.done));
-  const box = (on) => on ? `<svg viewBox="0 0 20 20" style="width:${16 * u}px;height:${16 * u}px;flex:none"><rect x="1" y="1" width="18" height="18" rx="4" fill="${WATER}"/><path d="M5.5 10.5l3 3 6-7" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`
-    : `<svg viewBox="0 0 20 20" style="width:${16 * u}px;height:${16 * u}px;flex:none"><rect x="2" y="2" width="16" height="16" rx="2.5" fill="none" stroke="${SUB}" stroke-width="1.6"/></svg>`;
-  const rows = show.map(t => `<button class="td" data-todo="${esc(t.id)}" data-day="${k}" style="height:${28 * u}px;gap:${7 * u}px;${fB(16 * u)}">${box(t.done)}<span class="ell" style="${t.done ? `color:${SUB};text-decoration:line-through` : ''}">${esc(t.text)}</span></button>`).join('');
-  const empty = !l.length && !note ? `<div style="${fB(15 * u)};color:${SUB}">오늘은 비어 있어요</div>` : '';
-  // 그날 메모(체크 칸 없는 글): 할 일이 있으면 작은 '메모' 줄로 나눠서, 할 일처럼 보이지 않게
-  const nt = note ? `<div class="tm2" style="margin-top:${l.length ? 5 * u : 0}px;${l.length ? memoLine(L, u) + `;padding-top:${5 * u}px` : ''}"><div class="tn" style="${fB(15 * u)};line-height:1.45;color:${L.frame === 'pop' ? INK : '#6B5B52'}">${l.length ? memoTag(L, u) : ''}<span class="tnt" data-note="${esc(note)}">${esc(note)}</span></div></div>` : '';
-  return paper(3, L, u, `<div class="pad" style="padding:${14 * u}px ${12 * u}px ${12 * u}px;display:flex;flex-direction:column;gap:${6 * u}px;height:100%"><div style="display:flex;align-items:center">${head(!l.length && note ? '오늘' : '오늘 할 일', L, u)}<span style="flex:1"></span>${l.length ? `<span style="${fB(13 * u)};color:${SUB}">${l.filter(t => t.done).length} / ${l.length}</span>` : ''}</div><div class="tdl" data-r="${28 * u}" data-lh="${15 * 1.1 * u * 1.45}" style="flex:1;min-height:0;overflow:hidden">${rows}${empty}${nt}</div></div>`, 'flex:1');
-}
-
-/** '메모' 나눔: 할 일 아래 가는 줄(모양마다 칸 틀에 맞춘 선) + 글 앞 작은 '메모' 표 (제목 꾸밈과 같은 결) */
-function memoTag(L, u) {
-  const t = `font-size:${(12 * u * 1.1).toFixed(2)}px;line-height:1.35;display:inline-block;vertical-align:${(1.5 * u).toFixed(2)}px;margin-right:${6 * u}px;padding:0 ${6 * u}px;border-radius:99px`;
+/** '오늘' 머리줄: 작은 표(제목 꾸밈과 같은 결) + 모양마다 칸 틀에 맞춘 선 */
+function todayTag(name, L, u) {
+  const t = `font-size:${(12 * u * 1.12).toFixed(2)}px;line-height:1.35;white-space:nowrap;padding:0 ${7 * u}px;border-radius:99px`;
   return {
-    pill: `<span style="${t};color:${INK};background:${L.chip}">메모</span>`,
-    ink: `<span style="${t};color:#fff;background:${L.line || INK}">메모</span>`,
-    marker: `<span style="${t};border-radius:0;padding:0 ${2 * u}px;color:${INK};background:linear-gradient(transparent 50%, ${L.chip} 50%, ${L.chip} 92%, transparent 92%)">메모</span>`,
-    ribbon: `<span style="${t};color:#fff;background:#C8463F">메모</span>`,
-  }[L.head] || `<span style="${t};color:${SUB};background:${L.chip}">메모</span>`;
+    pill: `<span style="${t};color:${INK};background:${L.chip}">${name}</span>`,
+    ink: `<span style="${t};color:#fff;background:${L.line || INK}">${name}</span>`,
+    marker: `<span style="${t};border-radius:0;padding:0 ${2 * u}px;color:${INK};background:linear-gradient(transparent 50%, ${L.chip} 50%, ${L.chip} 92%, transparent 92%)">${name}</span>`,
+    ribbon: `<span style="${t};padding:0;color:#C8463F">${name}</span>`,
+  }[L.head] || `<span style="${t};padding:0;color:${SUB}">${name}</span>`;
 }
 function memoLine(L, u) {
   return {
@@ -485,7 +500,7 @@ function live() {
   if (a) { a.textContent = T.rang ? '다 됐어요' : fmt(Math.ceil(remain())); goBtn('#dTimerG', !!T.end, T.rang); }
   if (b) { b.textContent = fmt(T.kept + (T.from ? (Date.now() - T.from) / 1000 : 0)); goBtn('#dWatchG', !!T.from, false); }
   hands();
-  fitMonth(); fitEvents(); fitTodos(); fitChecks();
+  fitMonth(); fitEvents(); fitChecks();
 }
 
 // ── 옆으로 밀면 다른 모양 (2026-12-23, 터치 화면)
@@ -593,7 +608,9 @@ const CSS = `
 #dash .cka{flex:none;border-radius:99px;border:0;color:${INK};cursor:pointer;font-family:inherit;padding:0;display:flex;align-items:center;justify-content:center}
 #dash .cki{width:100%;box-sizing:border-box;border:1px solid rgba(74,59,54,.25);border-radius:8px;padding:0 8px;font-family:inherit;color:${INK};background:#fff;outline:none}
 #dash .cki:focus{border-color:${WATER}}
-#dash .tn{white-space:pre-line;overflow:hidden}
+#dash .tn{white-space:pre-line;overflow:hidden;overflow-wrap:anywhere}
+#dash .agd{flex:1;min-height:0;display:flex;flex-direction:column;justify-content:space-between;overflow:hidden}
+#dash .tdy{flex:none}
 #dash .trow{flex:1;display:flex;min-height:0}
 #dash .tl{position:relative;flex:1;min-width:0;display:flex}
 #dash .tl[data-a]{cursor:pointer}
@@ -641,21 +658,3 @@ const CSS = `
 #dash .wst b{display:block;font-size:15.5px}
 #dash .wnote{color:${SUB};font-size:13.5px!important}
 `;
-
-// 앱과 같이: 칸 높이 ÷ 한 줄(28u) 만큼만 할 일을 보이고, 남은 줄에 그날 메모(체크 칸 없는 글)를 잘라 보여요
-function fitTodos() {
-  for (const l of el.querySelectorAll('.tdl')) {
-    const H = l.clientHeight, rh = +l.dataset.r, lh = +l.dataset.lh, rows = Math.max(1, Math.floor(H / rh));
-    const tds = [...l.querySelectorAll('.td')];
-    tds.forEach((t, i) => { t.style.display = i < rows ? '' : 'none'; });
-    const shown = Math.min(rows, tds.length), wrap = l.querySelector('.tm2'), nt = l.querySelector('.tn');
-    if (!nt) continue;
-    wrap.style.display = '';
-    const cs = getComputedStyle(wrap), hh = parseFloat(cs.marginTop) + parseFloat(cs.paddingTop) + parseFloat(cs.borderTopWidth);
-    const room = H - shown * rh - hh, lines = Math.floor(room / lh + 0.05);
-    if (lines <= 0) { wrap.style.display = 'none'; continue; }
-    nt.style.display = '-webkit-box'; nt.style.webkitBoxOrient = 'vertical'; nt.style.webkitLineClamp = String(lines); nt.style.whiteSpace = 'pre-line';
-    const tt = nt.querySelector('.tnt'), raw = tt.dataset.note, n = raw.split('\n').filter(x => x.trim());      // 줄이 모자라면 ' · ' 로 이어서
-    tt.textContent = n.length > lines ? n.join(' · ') : raw;
-  }
-}
