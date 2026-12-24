@@ -23,7 +23,8 @@
     guk:    { n:'1일1국', ios:'6844034840', guide:'/guk/guide/', bg:'#2E7D4F', fg:'#FFFFFF' },
     trip:   { n:'여행한편', ios:'6845864228', guide:'/trip/guide/', bg:'#2A9D8F', fg:'#FFFFFF' },
     dice:   { n:'똑똑한판', ios:'6840938826', guide:'/dice/guide/', bg:'#3D6BE0', fg:'#FFFFFF' },
-    dakku:  { n:'DAKKU', ios:'6849829081', guide:'/dakku/guide/', bg:'#1E686E', fg:'#FFFFFF' }
+    dakku:  { n:'DAKKU', ios:'6849829081', guide:'/dakku/guide/', bg:'#1E686E', fg:'#FFFFFF' },
+    miribom:{ n:'미리봄', ios:'', guide:'/miribom/guide/', bg:'#BFE8F3', fg:'#1E1E1E' }   // 2026-12-24 · 앱스토어에 나오면 ios 에 앱 번호
   };
   var me = document.currentScript || {}, ds = me.dataset || {}, A = APPS[ds.app];
   if (!A) return;
