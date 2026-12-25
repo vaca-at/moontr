@@ -1165,6 +1165,20 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly(['created', 'lastDay', 'plat', 'kinds', 'kids', 'days'])
         && (!('days' in request.resource.data) || (request.resource.data.days is map && request.resource.data.days.size() <= 1000));
     }
+    // 📖 다독다독 (moontr.site/dadok, 2026-12-26): dadok_users = 읽은 글 · 낱말 · 질문 · 답안(본인만), dadok_stat = 가입 · 쓴 날 · 읽은 글 수(관리자는 이것만 셈)
+    match /dadok_users/{uid} {
+      allow read, delete: if request.auth != null && request.auth.uid == uid;
+      allow create, update: if request.auth != null && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['d', 'at', 'v'])
+        && request.resource.data.d is string && request.resource.data.d.size() < 1000000;
+    }
+    match /dadok_stat/{uid} {
+      allow read: if (request.auth != null && request.auth.uid == uid) || isTeacher();
+      allow delete: if request.auth != null && request.auth.uid == uid;
+      allow create, update: if request.auth != null && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['created', 'lastDay', 'plat', 'kinds', 'days', 'n'])
+        && (!('days' in request.resource.data) || (request.resource.data.days is map && request.resource.data.days.size() <= 1000));
+    }
     match /math_stat/{uid} {
       allow read: if (request.auth != null && request.auth.uid == uid) || isTeacher();
       allow delete: if request.auth != null && request.auth.uid == uid;
