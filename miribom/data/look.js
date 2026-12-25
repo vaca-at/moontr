@@ -1,4 +1,4 @@
-// 미리봄 먼저 찾아보기 (2026-12-25). 카드마다 q = 유튜브 검색어 · see = 볼 것 · site = 누리집 (아래 MIRI_SITES)
+// 미리봄 먼저 찾아보기 (2026-12-25). 카드마다 q = 유튜브 검색어 · see = 볼 것 · site = 홈페이지 (아래 MIRI_SITES)
 window.MIRI_SITES = {
   hangeul: ["국립한글박물관","https://www.hangeul.go.kr"],
   korean: ["국립국어원","https://www.korean.go.kr"],

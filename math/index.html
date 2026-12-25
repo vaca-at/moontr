@@ -937,7 +937,9 @@ function isRight(p, v){
 let AC = null;
 /* 소리 고르기 (2026-12-20): 모두 이 앱이 직접 만드는 소리예요 (파일 없음)
    SND 에 한 줄 더하면 새 소리가 생겨요. ok = 맞았을 때, no = 틀렸을 때, tap = 단추 누를 때, done = 10문제 끝 · 도장 */
+let PIT = 1;   // 연달아 맞히면 이 값이 커져서 소리가 한 칸씩 높아져요
 function tone(f, at, dur, type, vol, to){
+  f *= PIT; if (to) to *= PIT;
   const o = AC.createOscillator(), g = AC.createGain(), t0 = AC.currentTime + at;
   o.type = type; o.frequency.setValueAtTime(f, t0); if (to) o.frequency.exponentialRampToValueAtTime(to, t0 + dur);
   g.gain.setValueAtTime(.0001, t0); g.gain.exponentialRampToValueAtTime(vol, t0 + .012); g.gain.exponentialRampToValueAtTime(.0001, t0 + dur);
@@ -954,8 +956,27 @@ const SND = {
     tap:() => tone(1568, 0, .08, "triangle", .06), done:() => run([523, 587, 659, 784, 880, 1047], .09, .45, "triangle", .18) },
   bubble:{ name:"뽀글뽀글", ok:() => { tone(400, 0, .12, "sine", .16, 900); tone(500, .13, .14, "sine", .16, 1200); }, no:() => tone(500, 0, .3, "sine", .14, 200),
     tap:() => tone(600, 0, .06, "sine", .06, 900), done:() => [0, .1, .2, .32, .45].forEach((t, i) => tone(350 + i * 90, t, .14, "sine", .14, 900 + i * 160)) },
+  // 통통 게임 (2026-12-26 문쌤): 경쾌한 게임처럼 짧고 밝게 통통. 레 장조, 모두 새로 만든 소리
+  game:{ name:"통통 게임", ok:() => { tone(587, 0, .09, "triangle", .2, 880); tone(1175, .09, .16, "triangle", .18); }, no:() => { tone(392, 0, .1, "triangle", .16, 330); tone(294, .11, .18, "triangle", .15, 247); },
+    tap:() => tone(740, 0, .045, "triangle", .07, 1110), done:() => { run([587, 740, 880, 1175], .093, .14, "triangle", .18); tone(880, .42, .1, "triangle", .15); tone(1480, .51, .35, "triangle", .17); } },
   off:{ name:"조용히" }
 };
+/* 큰 순간의 소리 (2026-12-26): 고른 소리의 음색 그대로 나요
+   perfect = 10문제 모두 맞힘 · board = 스티커판 20칸 완성 · coin = 받은 동전만큼 짤랑 · cheer = 도장은 못 받았지만 토닥토닥 */
+const VOICE = { basic:["sine", .14], retro:["square", .055], xylo:["triangle", .17], bubble:["sine", .14], game:["triangle", .17] };
+const BIG = {
+  perfect:(t, v) => { [587, 740, 880, 1175].forEach((f, i) => tone(f, i * .093, .12, t, v)); [880, 1175, 1480].forEach((f, i) => tone(f, .47 + i * .093, .12, t, v)); [1175, 1480, 1760].forEach(f => tone(f, .84, .6, t, v * .5)); },
+  board:(t, v) => { [[587, 0], [587, .186], [880, .28], [740, .465], [880, .65], [1175, .745], [988, .93], [1175, 1.12], [1480, 1.21], [1175, 1.4], [1480, 1.58], [1760, 1.68]].forEach(([f, at]) => tone(f, at, .16, t, v));
+    [294, 440, 294, 440, 294, 440].forEach((f, i) => tone(f, i * .372, .14, t, v * .5)); [1175, 1480, 1760, 2349].forEach(f => tone(f, 2.23, 1, t, v * .4)); },
+  coin:(t, v, n) => { for (let i = 0; i < Math.min(10, Math.max(1, n)); i++){ const f = i % 2 ? 1760 : 1480; tone(f, i * .093, .05, t, v * .45); tone(f * 1.335, i * .093 + .035, .09, t, v * .45); } },
+  cheer:(t, v) => { tone(587, 0, .28, t, v * .8); tone(740, .2, .4, t, v * .8); }
+};
+function big(kind, n, key){
+  const v = VOICE[key || sndKey()]; if (!v) return;
+  try { AC = AC || new (window.AudioContext || window.webkitAudioContext)(); if (AC.state === "suspended") AC.resume(); BIG[kind](v[0], v[1], n); } catch (e) {}
+}
+const COMBO = [0, 2, 4, 7, 9, 12];   // 연달아 맞힌 수 → 올라가는 음 (여섯 번부터는 그대로 높게)
+function comboOk(n){ PIT = 2 ** (COMBO[Math.min(Math.max(n, 1), COMBO.length) - 1] / 12); play("ok"); PIT = 1; }
 const sndKey = () => (D.snd && SND[D.snd]) ? D.snd : (D.sound === false ? "off" : "basic");
 function play(kind, key){
   const k = key || sndKey(), f = SND[k] && SND[k][kind]; if (!f) return;
@@ -974,7 +995,7 @@ const STAMP = {
 const stampKey = () => STAMP[D.stamp] ? D.stamp : "D";
 const stampSvg = key => `<svg class="stamp" viewBox="0 0 100 100" aria-label="통과">${STAMP[key || stampKey()].svg}</svg>`;
 const stampPicker = () => `<div class="stPick">${Object.keys(STAMP).map(key => `<button data-stamp="${key}" class="${stampKey() === key ? "on" : ""}">${stampSvg(key)}<span>${STAMP[key].name}</span></button>`).join("")}</div>`;
-const SND_ICON = { basic:"♪", retro:"▣", xylo:"≡", bubble:"○", off:"×" };
+const SND_ICON = { basic:"♪", retro:"▣", xylo:"≡", bubble:"○", game:"◆", off:"×" };
 const sndPicker = () => `<div class="sndPick">${Object.keys(SND).map(key => `<button data-snd="${key}" class="${sndKey() === key ? "on" : ""}"><i>${SND_ICON[key]}</i><span>${SND[key].name}</span></button>`).join("")}</div>
   <label class="chk"><input type="checkbox" id="tapIn" ${D.tapSnd === false ? "" : "checked"}> 숫자 누를 때 톡 소리</label>`;
 const coin = s => `<svg width="${s}" height="${s}" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="21" r="16" fill="#E2A93A"/><circle cx="20" cy="19" r="16" fill="#F6CB58"/><circle cx="20" cy="19" r="11" fill="none" stroke="#E2A93A" stroke-width="2.5"/><path d="M20 12v14" stroke="#E2A93A" stroke-width="3" stroke-linecap="round"/></svg>`;
@@ -1377,7 +1398,8 @@ function answer(v){
   const Q = S.quiz, p = Q.set[Q.i]; if (Q.lock) return;
   const right = isRight(p, v), qc = $("#qc"), fb = $("#fb");
   if (right){
-    beep(true); Q.lock = true; Q.res[Q.i] = Q.tries === 0;
+    Q.lock = true; Q.res[Q.i] = Q.tries === 0;
+    { let n = 0; while (Q.res[Q.i - n]) n++; comboOk(n); }   // 한 번에 연달아 맞힌 만큼 소리가 높아져요
     fb.textContent = Q.tries ? "맞았어요! 다음엔 한 번에!" : ["딩동댕!", "맞았어요!", "잘했어요!", "멋져요!"][Q.i % 4];
     qc.insertAdjacentHTML("beforeend", `<svg class="mark" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="40" fill="none" stroke="#D9463B" stroke-width="7" stroke-linecap="round" transform="rotate(-80 50 50)"/></svg>`);
     if (Q.res[Q.i]) removeWrong(p); else addWrong(p);
@@ -1451,7 +1473,11 @@ function renderResult(A){
         <button class="btn peach" data-go="home">공책으로</button>
       </div>
     </div></div>`;
-  if (Q.good) setTimeout(() => play("done"), 350);
+  if (!Q.rung){   // 결과 화면이 다시 그려져도 소리는 한 번만
+    Q.rung = true; const full = Q.good && (k.stamps || 0) > 0 && k.stamps % 20 === 0, all = Q.good && ok === n, len = full ? 3300 : all ? 1500 : Q.good ? 950 : 750;
+    setTimeout(() => full ? big("board") : all ? big("perfect") : Q.good ? play("done") : big("cheer"), 350);
+    if (S.earn) setTimeout(() => big("coin", S.earn), 350 + len);
+  }
 }
 
 /* --- 한 장 뽑기 --- */

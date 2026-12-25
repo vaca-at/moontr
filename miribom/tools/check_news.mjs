@@ -7,6 +7,7 @@ const G = {}, PIC_BG = {}, DS = 'stroke="#1E1E1E" stroke-linejoin="round" stroke
 for (const f of ['art.js', 'newsart.js']) try { new Function('G', 'PIC_BG', 'DS', 'DK', rd(f))(G, PIC_BG, DS, DK); } catch (e) { say(f, '문법', e.message); }
 const REG = ['서울', '경기', '인천', '강원', '대전', '세종', '충북', '충남', '광주', '전북', '전남', '대구', '경북', '부산', '울산', '경남', '제주'];
 const N = w.MIRI_NEWS, now = new Date(Date.now() + 9 * 36e5).toISOString().slice(0, 10), ids = new Set(), titles = new Set(), arts = new Map(), pl = new Set(w.MIRI_PLACES.map(p => p.id));
+const CARDS = new Set(); for (let g = 1; g <= 12; g++) for (const m of rd(`g${g}.js`).matchAll(/\bid:\s*["'](g\d+-[a-z]+-\d+)["']/g)) CARDS.add(m[1]);
 const day = d => /^\d{4}-\d\d-\d\d$/.test(d || '') && new Date(d + 'T00:00Z').toISOString().slice(0, 10) === d;
 if (!day(N.at) || N.at > now) say('찾은 날 at', N.at);
 for (const n of N.items) {
@@ -16,6 +17,9 @@ for (const n of N.items) {
   if (!day(n.start) || !day(n.end) || n.start > n.end) say(t, '날짜', n.start, n.end);
   if (!['전시', '축제', '공연', '체험 프로그램'].includes(n.kind)) say(t, '종류', n.kind);
   if (!REG.includes((n.area || '').split(/\s|·/)[0])) say(t, '지역', n.area);
+  if (!n.sido || n.sido !== (n.area || '').split(/\s|·/)[0]) say(t, '시 · 도 sido', n.sido); if (!n.sgg && n.sido !== '세종') say(t, '시 · 군 · 구 sgg 없음');
+  if (!(n.see || []).length) say(t, '볼 것 see 없음');
+  for (const x of n.cards || []) if (!CARDS.has(x.c) || !x.why) say(t, '단원 연결', x.c);
   if (!['free', 'paid', 'part', ''].includes(n.fee)) say(t, '요금', n.fee);
   if (!n.venue) say(t, '장소 이름 없음'); if (n.place && !pl.has(n.place)) say(t, '없는 장소', n.place);
   if (!n.desc || n.desc.length > 160) say(t, '설명 길이', (n.desc || '').length);
