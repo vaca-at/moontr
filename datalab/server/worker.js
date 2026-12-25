@@ -10,6 +10,7 @@
 //        여행 요약(이름 · 날짜 · 장소 이름 · 종류 · 며칠째 · 시각 · 상태 · 개수)만 받아요. 사진 · 메모 · 개인정보는 받지 않아요
 //  ✏️ 수학한장: POST /math/grade 뽑은 종이 사진 → 번호마다 아이가 쓴 답 읽기 (math.js, 2026-12-20, 엄마아빠 로그인 · 한 가족 하루 15장)
 //  📒 먼저 플래너: POST /first/note 오늘의 AI 조언(한 사람 하루 1번) · POST /first/chat 쌤과 이야기(하루 10번), 먼저 플래너 로그인 확인 (first.js, 2026-12-11)
+//  🌱 미리봄: GET /miribom/intro?place=… 장소 소개 글 (miribom.js, 2026-12-25). 장소마다 한 번만 쓰고 저장해 모두에게 같은 글을 줘요
 //  학생은 학번을 보내지 않아요. 하루 사용 횟수만 알아보기 어려운 번호(who)로 세요 (Durable Object 'Quota')
 //  비밀값: ANTHROPIC_API_KEY  (npx wrangler@4 secret put ANTHROPIC_API_KEY)
 import Anthropic from '@anthropic-ai/sdk';
@@ -17,6 +18,7 @@ import { z } from 'zod/v4';   // SDK 의 zodOutputFormat 은 zod v4 문법이 �
 import { zodOutputFormat } from '@anthropic-ai/sdk/helpers/zod';
 import { DurableObject } from 'cloudflare:workers';
 import { firstAI } from './first.js';
+import { miribomAI } from './miribom.js';   // 🌱 미리봄 장소 소개 (/miribom/intro)
 import { mathAI } from './math.js';   // ✏️ 수학한장 사진 채점 (/math/grade)
 
 const MODEL = 'claude-opus-5-5';
@@ -357,9 +359,13 @@ async function tripChat(req, env, body) {
 }
 
 export default {
-  async fetch(req, env) {
+  async fetch(req, env, ctx) {
     const url = new URL(req.url);
     if (req.method === 'OPTIONS') return new Response(null, { headers: { ...cors(req), 'Access-Control-Allow-Methods': 'POST, OPTIONS', 'Access-Control-Allow-Headers': 'Authorization, Content-Type', 'Access-Control-Max-Age': '86400' } });
+    if (req.method === 'GET' && url.pathname === '/miribom/intro') {
+      try { return await miribomAI(req, env, url, ctx, { json, client: new Anthropic({ apiKey: env.ANTHROPIC_API_KEY }), MODEL }); }
+      catch (e) { console.log('miribom', e.status || '', e.message); return json(req, { error: '잠시 뒤에 다시 해 주세요' }, 502); }
+    }
     if (req.method !== 'POST') return json(req, { ok: true, service: 'moontr-datalab-ai' });
     const body = await req.json().catch(() => ({}));
     // ── 학생 로그인 · 저장 우회로 (2026-11-17): 학교망이 firestore.googleapis.com 을 막을 때 이 서버가 대신 전해 줘요
@@ -579,6 +585,14 @@ async function fsProxy(req, b) {
 // ───────── 하루 사용 횟수 (Durable Object 하나) ─────────
 export class Quota extends DurableObject {
   async fetch(req) {
+    // 미리봄 장소 소개 글 보관함 ('miribom' 이름의 저장소에만 있어요. 날짜 정리에 지워지지 않아요)
+    if (new URL(req.url).pathname === '/note') {
+      const p = new URL(req.url).searchParams, id = p.get('id'), op = p.get('op');
+      if (op === 'get') return Response.json({ v: (await this.ctx.storage.get('note:' + id)) || null });
+      if (op === 'put') { await this.ctx.storage.put('note:' + id, await req.json()); await this.ctx.storage.delete('lock:' + id); return Response.json({ ok: true }); }
+      const t = (await this.ctx.storage.get('lock:' + id)) || 0; if (Date.now() - t < 120e3) return Response.json({ ok: false });
+      await this.ctx.storage.put('lock:' + id, Date.now()); return Response.json({ ok: true });
+    }
     const u = new URL(req.url), day = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
     const key = `${day}:${u.searchParams.get('k')}:${u.searchParams.get('who')}`, n = (await this.ctx.storage.get(key)) || 0, max = +u.searchParams.get('max') || 30;
     if (u.searchParams.get('undo')) { if (n > 0) await this.ctx.storage.put(key, n - 1); return Response.json({ ok: true, n: Math.max(0, n - 1) }); }   // AI 가 실패하면 한 번 되돌려요 (먼저 플래너)
