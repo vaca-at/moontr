@@ -390,6 +390,10 @@ html.inapp #moontr-refresh{display:none!important}
 html.inapp .top{padding-right:0}
 
 @media (min-width:900px){.pass-g{grid-template-columns:repeat(6,1fr)}.dash3{min-height:calc(100vh - 190px);grid-template-rows:1fr 1fr auto}.dash3 .t-slide{height:100%;display:flex;flex-direction:column}.dash3 .slider{height:100%}.dash3 .t-slide .tw-t{flex:1;justify-content:flex-end}}
+
+.set-log{display:flex;flex-direction:column;gap:8px;margin-top:8px}
+.btn.del{background:#D9452F}
+.btn:disabled{opacity:.45}
 </style>
 </head>
 <body>
@@ -403,7 +407,7 @@ html.inapp .top{padding-right:0}
   <h4>이용약관</h4><ul><li>미리봄은 초등학생과 보호자가 새 학년에서 배울 내용과 관련된 체험을 미리 해 보도록 소개하는 무료 도구예요.</li><li>체험 카드는 2022 개정 교육과정의 과목 영역을 바탕으로 새로 쓴 안내예요. 교과서 내용과 순서는 학교 · 출판사마다 조금씩 달라요.</li><li>밖에서 하는 체험은 보호자와 함께 하고, 시설의 여는 시간 · 요금은 가기 전에 꼭 확인해 주세요.</li><li>광고와 결제가 없어요.</li></ul>
   <h4>개인정보 처리방침</h4><table><tr><th>받는 정보</th><th>쓰임</th><th>보관</th></tr>
   <tr><td>보호자 로그인 정보(애플 · 구글 · 카카오가 주는 로그인 번호와 이메일)</td><td>여러 기기에서 같은 기록을 이어 쓰기</td><td>'계정 지우기'를 누르면 바로 지워요</td></tr>
-  <tr><td>아이가 부르는 이름(별명 가능) · 학년 · 고른 얼굴 스티커 · 해 본 체험 · 한 줄 기록 · 엄마아빠 한마디</td><td>대시보드 · 체험 일기 보여 주기</td><td>로그인하면 Google Firebase 에 본인만 볼 수 있게 저장, 로그인하지 않으면 이 기기에만. '계정 지우기' · '기록 모두 지우기'를 누르면 바로 지워져요</td></tr>
+  <tr><td>아이가 부르는 이름(별명 가능) · 학년 · 고른 얼굴 스티커 · 해 본 체험 · 한 줄 기록 · 엄마아빠 한마디</td><td>대시보드 · 체험 일기 보여 주기</td><td>Google Firebase 에 본인만 볼 수 있게 저장해요. '계정 지우기' · '기록 모두 지우기'를 누르면 바로 지워져요</td></tr>
   <tr><td>붙인 사진</td><td>체험 일기</td><td>찍은 기기에만 저장하고 서버로 보내지 않아요</td></tr>
   <tr><td>가입한 날 · 마지막으로 쓴 날 · 기기 종류 · 아이 수</td><td>얼마나 쓰는지 세기 (이름 · 기록은 세지 않아요)</td><td>계정을 지우면 지워요</td></tr>
   <tr><td>방문 수</td><td>하루에 몇 번 열렸는지 세기 (누가 왔는지는 몰라요)</td><td>숫자만 남아요</td></tr></table>
@@ -470,7 +474,7 @@ const blankD = () => ({ kids: [], cur: null, note: null, rec: {}, pick: {}, at: 
 // 로그인 상태 (아래 로그인 스크립트가 바꿔요): wait = 확인 중 · in = 로그인 · out = 로그인 안 함
 const AUTH = { state: 'wait', kind: '' };
 const LOCAL_KEY = 'miribom-local';   // '로그인 없이 이 기기에서만 쓰기'를 고르면 1
-const isLocal = () => { try { return localStorage.getItem(LOCAL_KEY) === '1'; } catch (e) { return false; } };
+const isLocal = () => false;   // 2026-12-25 문쌤: '로그인 없이 쓰기'를 뺐어요 → 엄마아빠 로그인으로만 시작해요 (예전에 이 기기에 쓴 기록은 첫 로그인 때 서버로 올라가요)
 const NATIVE = !!window.Capacitor?.isNativePlatform?.(), IOS = NATIVE && window.Capacitor.getPlatform?.() === 'ios';
 // 앱 안(또는 주소 끝 ?app)에서는 웹용 새로고침 단추를 숨기고 위쪽 오른쪽을 메뉴 · 설정 단추에 내줘요
 if (NATIVE || /[?&]app\b/.test(location.search)) document.documentElement.classList.add('inapp');
@@ -734,8 +738,11 @@ function openSettings() {
     <div class="fld">아이</div>${D.kids.map(x => `<button class="mi" onclick="openKidEdit('${x.id}')"><b>${esc(x.nick)} · ${x.grade}학년${x.id === k?.id ? ' (지금 보는 아이)' : ''}</b><span>이름 · 얼굴 · 학년 고치기</span></button>`).join('')}
     <button class="btn g s" style="margin-top:6px" onclick="openKidEdit()">아이 더하기</button>
     <div class="fld">계정</div>${AUTH.state === 'in' ? `<div class="mi" style="cursor:default"><b>${esc(AUTH.kind)}로 로그인했어요</b><span>기록이 여러 기기에 함께 보여요 (사진은 찍은 기기에만)</span></div>
-      <div style="display:flex;gap:8px;margin-top:6px;flex-wrap:wrap"><button class="btn g s" onclick="MB.logout()">로그아웃</button><button class="btn g s" onclick="MB.del()">계정 지우기</button></div>`
-      : `<div class="mi" style="cursor:default"><b>로그인 없이 이 기기에서만 쓰고 있어요</b><span>로그인하면 엄마 폰 · 아빠 폰 · 아이 패드에서 함께 봐요</span></div><button class="btn s" style="margin-top:6px" onclick="toLogin()">로그인하기</button>`}
+      <button class="btn g s" style="margin-top:8px" onclick="MB.logout()">로그아웃</button>`
+      : `<div class="mi" style="cursor:default"><b>로그인 없이 이 기기에서만 쓰고 있어요</b><span>로그인하면 엄마 폰 · 아빠 폰 · 아이 패드에서 같은 기록을 봐요</span></div>
+      <div class="set-log"><button class="gb apple" onclick="closeModal();MB.signIn('apple')"><svg width="16" height="18" viewBox="0 0 17 20" aria-hidden="true"><path fill="#fff" d="M14.1 10.6c0-2.6 2.1-3.8 2.2-3.9-1.2-1.8-3.1-2-3.7-2-1.6-.2-3.1.9-3.9.9-.8 0-2.1-.9-3.4-.9C3.5 4.8 1.9 5.8 1 7.4c-1.9 3.2-.5 8 1.3 10.6.9 1.3 1.9 2.7 3.3 2.6 1.3-.1 1.8-.8 3.4-.8s2 .8 3.4.8c1.4 0 2.3-1.3 3.2-2.6 1-1.5 1.4-2.9 1.4-3-.1 0-2.9-1.1-2.9-4.4zM11.5 3c.7-.9 1.2-2 1.1-3.2-1 0-2.3.7-3 1.6-.7.8-1.2 2-1.1 3.1 1.1.1 2.3-.6 3-1.5z"/></svg> Apple로 로그인</button><button class="gb" onclick="closeModal();MB.signIn('google')"><img src="/google-g.svg" alt="" width="18" height="18">구글로 로그인</button><button class="gb kakao" onclick="closeModal();MB.signIn('kakao')"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path fill="#191600" d="M12 3C6.5 3 2 6.6 2 11c0 2.8 1.9 5.3 4.7 6.7l-1 3.6c-.1.3.3.6.6.4l4.2-2.8c.5.1 1 .1 1.5.1 5.5 0 10-3.6 10-8S17.5 3 12 3z"/></svg>카카오로 로그인</button></div>`}
+    <div class="fld">계정 지우기</div><div class="mi" style="cursor:default"><b>계정과 서버 기록을 모두 지워요</b><span>${AUTH.state === 'in' ? '아이 · 체험 기록 · 한마디가 서버에서 바로 지워지고 되돌릴 수 없어요' : '지금은 로그인한 계정이 없어요. 로그인한 뒤 여기서 지울 수 있어요'}</span></div>
+      <button class="btn s del" style="margin-top:8px" ${AUTH.state === 'in' ? 'onclick="MB.del()"' : 'disabled'}>계정 지우기</button>
     <div class="fld">기록</div><button class="btn g s" onclick="wipeAll()">이 기기의 기록 모두 지우기</button>
     <div class="fld">앱 정보</div><div class="sub" style="font-size:14px;line-height:1.6;font-family:-apple-system,sans-serif">미리봄 1.0 · 체험 카드 224가지 · 체험 장소 ${PLACES().length}곳<br>내용은 2022 개정 교육과정의 과목 영역을 바탕으로 썼어요. 교과서 순서는 학교마다 조금 달라요.</div></div>`;
   $('#modal').hidden = false;
@@ -865,12 +872,11 @@ function loginView() {
     <img src="${IMG('shop_animal_17')}" alt="" style="width:96px"><div style="font-size:26px;margin:8px 0 4px">새 학년 배울 것, 미리 체험해요</div>
     <p class="sub" style="margin:0 0 18px;line-height:1.6">엄마아빠가 로그인하면 아이 기록이 휴대폰 · 아이패드 · 컴퓨터에 함께 보여요. 아이는 로그인 없이 얼굴만 골라요.</p>
     <div style="display:flex;flex-direction:column;gap:8px">
-      ${IOS ? `<button class="gb apple" onclick="MB.signIn('apple')"><svg width="16" height="18" viewBox="0 0 17 20" aria-hidden="true"><path fill="#fff" d="M14.1 10.6c0-2.6 2.1-3.8 2.2-3.9-1.2-1.8-3.1-2-3.7-2-1.6-.2-3.1.9-3.9.9-.8 0-2.1-.9-3.4-.9C3.5 4.8 1.9 5.8 1 7.4c-1.9 3.2-.5 8 1.3 10.6.9 1.3 1.9 2.7 3.3 2.6 1.3-.1 1.8-.8 3.4-.8s2 .8 3.4.8c1.4 0 2.3-1.3 3.2-2.6 1-1.5 1.4-2.9 1.4-3-.1 0-2.9-1.1-2.9-4.4zM11.5 3c.7-.9 1.2-2 1.1-3.2-1 0-2.3.7-3 1.6-.7.8-1.2 2-1.1 3.1 1.1.1 2.3-.6 3-1.5z"/></svg>Apple로 계속하기</button>` : ''}
+      ${true ? `<button class="gb apple" onclick="MB.signIn('apple')"><svg width="16" height="18" viewBox="0 0 17 20" aria-hidden="true"><path fill="#fff" d="M14.1 10.6c0-2.6 2.1-3.8 2.2-3.9-1.2-1.8-3.1-2-3.7-2-1.6-.2-3.1.9-3.9.9-.8 0-2.1-.9-3.4-.9C3.5 4.8 1.9 5.8 1 7.4c-1.9 3.2-.5 8 1.3 10.6.9 1.3 1.9 2.7 3.3 2.6 1.3-.1 1.8-.8 3.4-.8s2 .8 3.4.8c1.4 0 2.3-1.3 3.2-2.6 1-1.5 1.4-2.9 1.4-3-.1 0-2.9-1.1-2.9-4.4zM11.5 3c.7-.9 1.2-2 1.1-3.2-1 0-2.3.7-3 1.6-.7.8-1.2 2-1.1 3.1 1.1.1 2.3-.6 3-1.5z"/></svg>Apple로 계속하기</button>` : ''}
       <button class="gb" onclick="MB.signIn('google')"><img src="/google-g.svg" alt="" width="18" height="18">구글로 계속하기</button>
       <button class="gb kakao" onclick="MB.signIn('kakao')"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path fill="#191600" d="M12 3C6.5 3 2 6.6 2 11c0 2.8 1.9 5.3 4.7 6.7l-1 3.6c-.1.3.3.6.6.4l4.2-2.8c.5.1 1 .1 1.5.1 5.5 0 10-3.6 10-8S17.5 3 12 3z"/></svg>카카오로 계속하기</button>
     </div>
     <div id="gErr" style="color:var(--red);font-size:15px;min-height:20px;margin-top:8px"></div>
-    <button class="btn g s" style="margin-top:4px" onclick="useLocal()">로그인 없이 이 기기에서만 쓰기</button>
   </div>`;
 }
 function landView() {
@@ -899,7 +905,6 @@ function landView() {
     <button class="gb" onclick="MB.signIn('google')"><img src="/google-g.svg" alt="" width="18" height="18">구글로 계속하기</button>
     <button class="gb kakao" onclick="MB.signIn('kakao')"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path fill="#191600" d="M12 3C6.5 3 2 6.6 2 11c0 2.8 1.9 5.3 4.7 6.7l-1 3.6c-.1.3.3.6.6.4l4.2-2.8c.5.1 1 .1 1.5.1 5.5 0 10-3.6 10-8S17.5 3 12 3z"/></svg>카카오로 계속하기</button>
     <div id="gErr" style="color:var(--red);font-size:15px;min-height:20px"></div>
-    <button class="g-local" onclick="useLocal()">로그인 없이 이 기기에서만 쓰기</button>
     <div class="g-foot">로그인하면 엄마 폰 · 아빠 폰 · 아이 패드에서 같은 기록을 이어서 봐요.<br>아이는 로그인 없이 얼굴만 골라서 들어가요.</div>
   </div></div>`;
 }
