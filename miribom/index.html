@@ -407,6 +407,37 @@ html.inapp .top{padding-right:0}
 .sdwrap .slarr.prev{left:6px}.sdwrap .slarr.next{right:6px}
 .sdno{top:auto;bottom:8px;right:8px;font-size:11.5px;padding:2px 6px}
 @media (min-width:900px){.slarr{top:150px}.sdwrap .slarr{top:46px}}
+
+/* ===== 홈 4 (2026-12-25 문쌤: 큰 칸 + 옆으로 넘기는 줄 셋 · 한 화면에 많이) ===== */
+.home4{display:flex;flex-direction:column;gap:8px;animation:rise .35s cubic-bezier(.2,.8,.2,1)}
+.home4 .t-slide .tw-pic{height:100px}
+.home4 .t-slide .tw-t{padding:7px 12px 9px}.home4 .t-slide .tw-t b{font-size:23px}
+.hrows{display:flex;flex-direction:column;gap:8px;min-width:0}
+.home4 .htrip{padding:6px 12px}
+.home4 .slarr{top:34px}
+.hrow{min-width:0}
+.hr-h{display:flex;align-items:center;gap:6px;margin-bottom:5px}
+.hr-h b{font:400 18px/1.2 "UNZ",sans-serif;white-space:nowrap}
+.hr-h span{font:400 11px/1.2 -apple-system,"Apple SD Gothic Neo",sans-serif;color:#6B635A;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.hr-h em{margin-left:auto;font:700 11px/1 -apple-system,sans-serif;font-style:normal;color:#6B635A;white-space:nowrap}
+.hr-h .slarr{position:static;width:28px;height:28px;flex:none}
+.hr-s{display:flex;gap:8px;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;overscroll-behavior-x:contain}
+.hr-s::-webkit-scrollbar{display:none}
+.mc{flex:0 0 calc((100% - 16px) / 3);scroll-snap-align:start;border:2px solid #1E1E1E;border-radius:12px;background:#fff;overflow:hidden;padding:0;text-align:left;color:#1E1E1E;display:flex;flex-direction:column;transition:transform .18s cubic-bezier(.2,.8,.2,1)}
+.mc:active,.mc.pressed{transform:scale(.96)}
+.mc-pic{display:block;height:46px;border-bottom:2px solid #1E1E1E}
+.mc-t{display:flex;flex-direction:column;gap:1px;padding:5px 7px 7px;min-width:0}
+.mc-t b{font:400 14.5px/1.15 "UNZ",sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mc-t em{font:800 10.5px/1.3 -apple-system,"Apple SD Gothic Neo",sans-serif;font-style:normal;color:#2F7D32;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mc-t i{font:400 10.5px/1.3 -apple-system,"Apple SD Gothic Neo",sans-serif;font-style:normal;color:#666;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media (min-width:900px){
+  .home4{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:14px 18px;align-items:start}
+  .home4 .htrip{grid-column:1 / -1}
+  .home4 .slwrap{grid-column:1}.home4 .hrows{grid-column:2;gap:14px}
+  .home4 .t-slide .tw-pic{height:330px}.home4 .slarr{top:150px}
+  .mc-pic{height:78px}
+}
+@media (prefers-reduced-motion: reduce){.home4{animation:none}.mc{transition:none}}
 </style>
 </head>
 <body>
@@ -674,33 +705,29 @@ function home() {
   const se = season(), R = recOf(), trip = nextTrip();
   // 큰 칸 = 이 학년과 이어지는 장소를 옆으로 넘겨 봐요 (이름 있는 곳 먼저 · 주마다 시작 자리가 바뀌어요)
   const named = GP.filter(x => !x.p.local), local = GP.filter(x => x.p.local), wk = Math.floor(dayNo() / 7);
-  const rot = named.length ? named.slice(wk % named.length).concat(named.slice(0, wk % named.length)) : [];
+  const top6 = named.slice(0, 6), o = top6.length ? wk % top6.length : 0;   // 이어지는 공부가 많은 여섯 곳 안에서 주마다 첫 장이 바뀌어요
+  const rot = top6.slice(o).concat(top6.slice(0, o), named.slice(6));
   const SL = rot.concat(local).slice(0, 20);
   const best = x => x.L.slice().sort((a, b) => (R[a.id] ? 1 : 0) - (R[b.id] ? 1 : 0) || (a.term === se.term ? 0 : 1) - (b.term === se.term ? 0 : 1))[0];
-  // 작은 두 칸 = 다른 주제의 장소 (수목원 같은 자연 · 지역 축제 · 시장 …), 이름 있는 곳(수목원 등) 먼저
-  // 작은 칸 = 다른 주제 장소를 옆으로 넘겨 봐요 (자연 · 축제 · 시장 · 공연 · 미술관 · 도서관을 번갈아, 이름 있는 곳 먼저)
-  const KO = ['자연', '축제', '시장', '공연', '미술관', '도서관', '박물관', '과학관'], byK = KO.map(kk => GP.filter(y => y.p.kind === kk).sort((a, b) => (a.p.local ? 1 : 0) - (b.p.local ? 1 : 0)));
-  const side = []; for (let r = 0; side.length < 12 && r < 6; r++) byK.forEach(L => { if (L[r] && side.length < 12 && L[r].p.id !== SL[0].p.id) side.push(L[r]); });
-  const c0 = best(SL[0]), wordC = (c0.word ? c0 : L.find(x => x.word && !R[x.id]) || L[0]);
-  const mp = trip ? missions(trip.p) : [], md = trip ? (misOf()[trip.p.id] || []).length : 0, visits = Object.keys(visitOf()).length;
-  const T = (cls, act, inner, label) => `<button class="tl ${cls}" onclick="zoomOpen(this, () => { ${act} })" aria-label="${esc(label)}">${inner}</button>`;
+  const subsOf = x => [...new Set(x.L.map(c => c.sub))].slice(0, 2).join(' · ');
+  const arrow = (d, f) => `<button class="slarr ${d}" onclick="event.stopPropagation();slideBy('${f}',${d === 'prev' ? -1 : 1})" aria-label="${d === 'prev' ? '앞' : '다음'}"><svg width="12" height="14" viewBox="0 0 14 16" aria-hidden="true"><path d="${d === 'prev' ? 'M11 2 L3 8 L11 14 Z' : 'M3 2 L11 8 L3 14 Z'}" fill="#1E1E1E"/></svg></button>`;
   const slide = (x, i) => { const c = best(x); return `<button class="tl t-slide" onclick="zoomOpen(this, () => { openPlace('${x.p.id}') })" aria-label="${esc(x.p.name)} 코스 보기">
-      <div class="tw-pic">${scene(x.p.pic, 360, 150, true)}</div>
-      <div class="tw-t"><span class="lbl">${i === 0 ? '이번 주 체험 여행' : esc(x.p.kind) + ' · ' + esc(x.p.area)}</span><b>${esc(x.p.name)}</b><span class="sm">${esc(c.sub)} ${k.grade}학년 ${c.term}학기 · ${esc(c.title)}</span></div></button>`; };
-  const fest = NEWS().find(n => n.kind === '축제' && (!n.start || dLeft(n.start) <= 40));
-  const sideT = x => { if (x.p.kind === '축제' && fest) return T('t-side', `openNews('${fest.id}')`, `<div class="tm-pic">${scene('festival', 180, 74)}</div><span class="lbl">축제 · ${nDate(fest)}</span><b class="mid">${esc(fest.title.replace(/^제\s*\d+\s*회\s*/, ''))}</b>`, fest.title); const c = best(x); return T('t-side', `openPlace('${x.p.id}')`, `<div class="tm-pic">${scene(x.p.pic, 180, 74)}</div><span class="lbl">${esc(x.p.kind)} · ${esc(c.sub)}</span><b class="mid">${esc(x.p.name.replace(/^우리 (동네|지역) /, ''))}</b>`, x.p.name); };
-  return `<div class="dash3">
+      <div class="tw-pic">${scene(x.p.pic, 360, 130, true)}</div>
+      <div class="tw-t"><span class="lbl">${i === 0 ? '이번 주 체험 여행' : esc(x.p.kind) + ' · ' + esc(x.p.area)}</span><b>${esc(x.p.name)}</b><span class="sm">${esc(subsOf(x))} ${x.L.length}가지와 이어져요 · ${x.p.inside ? '실내' : '실외'} · ${esc(x.p.time)}</span></div></button>`; };
+  // 줄 하나 = 제목 · 화살표 · 옆으로 넘기는 작은 카드
+  const mini = (act, pic, name, why, meta, label) => `<button class="mc" onclick="zoomOpen(this, () => { ${act} })" aria-label="${esc(label)}"><span class="mc-pic">${scene(pic, 120, 58)}</span><span class="mc-t"><b>${esc(name)}</b><em>${esc(why)}</em><i>${esc(meta)}</i></span></button>`;
+  const rowH = (id, title, sub, items) => items.length ? `<section class="hrow"><div class="hr-h"><b>${title}</b><span>${sub}</span><em id="${id}n">1-${Math.min(3, items.length)} / ${items.length}</em>${arrow('prev', id)}${arrow('next', id)}</div>
+      <div class="hr-s" id="${id}" onscroll="slideNo(this, '${id}n', 3)">${items.join('')}</div></section>` : '';
+  const r1 = GP.filter(x => !x.p.local && x.p.id !== SL[0].p.id).slice(0, 12).map(x => mini(`openPlace('${x.p.id}')`, x.p.pic, x.p.name, `${subsOf(x)} ${x.L.length}가지`, `${x.p.inside ? '실내' : '실외'} · ${x.p.time}`, x.p.name));
+  const r2 = NEWS().slice(0, 12).map(n => { const p = n.place && placeById(n.place); return mini(`openNews('${n.id}')`, p ? p.pic : (n.kind === '축제' ? 'festival' : 'museum'), n.title.replace(/^(제\s*\d+\s*회|\d{4})\s*/, ''), nDate(n), p ? p.name : (n.area || ''), n.title); });
+  const r3 = GP.filter(x => x.p.local || !x.p.inside).slice(0, 12).map(x => mini(`openPlace('${x.p.id}')`, x.p.pic, x.p.name.replace(/^우리 (동네|지역) /, ''), `${subsOf(x)} ${x.L.length}가지`, `${x.p.inside ? '실내' : '실외'} · ${x.p.time}`, x.p.name));
+  return `<div class="home4">
+    ${trip ? `<button class="htrip" onclick="openPlace('${trip.p.id}')"><b>${dLeft(trip.d) ? 'D-' + dLeft(trip.d) : '오늘'}</b><span>다가오는 여행 · ${dLabel(trip.d)} · ${esc(trip.p.name)}</span></button>` : ''}
     <div class="slwrap"><div class="slider" id="slider" onscroll="slideNo(this)">${SL.map(slide).join('')}</div>
-      <span class="slno" id="slno" aria-live="polite">1 / ${SL.length}</span><button class="slarr prev" onclick="event.stopPropagation();slideBy('slider',-1)" aria-label="앞 장소"><svg width="14" height="16" viewBox="0 0 14 16" aria-hidden="true"><path d="M11 2 L3 8 L11 14 Z" fill="#1E1E1E"/></svg></button><button class="slarr next" onclick="event.stopPropagation();slideBy('slider',1)" aria-label="다음 장소"><svg width="14" height="16" viewBox="0 0 14 16" aria-hidden="true"><path d="M3 2 L11 8 L3 14 Z" fill="#1E1E1E"/></svg></button></div>
-    <div class="sides sdwrap"><div class="sdslider" id="sdslider" onscroll="slideNo(this, 'sdno', 2)">${side.map(sideT).join('')}</div>
-      <span class="slno sdno" id="sdno">1-2 / ${side.length}</span><button class="slarr prev" onclick="event.stopPropagation();slideBy('sdslider',-1)" aria-label="앞 장소"><svg width="14" height="16" viewBox="0 0 14 16" aria-hidden="true"><path d="M11 2 L3 8 L11 14 Z" fill="#1E1E1E"/></svg></button><button class="slarr next" onclick="event.stopPropagation();slideBy('sdslider',1)" aria-label="다음 장소"><svg width="14" height="16" viewBox="0 0 14 16" aria-hidden="true"><path d="M3 2 L11 8 L3 14 Z" fill="#1E1E1E"/></svg></button></div>
-    ${trip ? T('t-trip', `openPlace('${trip.p.id}')`, `<span class="lbl">다가오는 여행</span><b class="big">${dLeft(trip.d) ? 'D-' + dLeft(trip.d) : '오늘'}</b><span class="sm">${dLabel(trip.d)} · ${esc(trip.p.name)}</span>`, '다가오는 여행')
-      : T('t-trip', `go('travel')`, `<span class="lbl">여행 계획</span><b class="mid">어디로 갈까요?</b><span class="sm">장소를 고르고 날짜를 정해요</span>`, '여행 계획 세우기')}
-    ${T('t-home', `openCard('${c0.id}')`, `<span class="lbl">집에서 먼저</span><span class="ic"><img src="${IMG('shop_daily_16')}" alt=""></span><b class="mid">${esc(c0.home?.name || c0.title)}</b><span class="sm">${c0.home?.time ? c0.home.time + '분 · ' : ''}${esc(c0.sub)}</span>`, '집에서 먼저 할 체험')}
-    ${T('t-s1', `go('diary')`, `<b class="num">${visits}</b><span class="sm">여권 도장</span>`, '체험 여행 여권')}
-    ${T('t-s2', trip ? `openPlace('${trip.p.id}')` : `go('travel')`, `<b class="num">${trip ? md + '/' + mp.length : '0'}</b><span class="sm">찾아볼 미션</span>`, '찾아볼 미션')}
-    ${T('t-s3', `openCard('${wordC.id}')`, `<b class="wd2">${esc(wordC.word?.w || '')}</b><span class="sm">만날 말</span>`, '만날 말')}
-    ${T('t-s4', `go('travel')`, `<b class="num">${PLACES().length}</b><span class="sm">체험 장소</span>`, '체험 장소 모두 보기')}
+      <span class="slno" id="slno" aria-live="polite">1 / ${SL.length}</span>${arrow('prev', 'slider')}${arrow('next', 'slider')}</div>
+    <div class="hrows">${rowH('hr1', `${k.grade}학년 공부와 딱 맞는 곳`, '이어지는 공부가 많은 순', r1)}
+    ${rowH('hr2', '지금 열리는 전시 · 축제', '끝나는 날 가까운 순', r2)}
+    ${rowH('hr3', '밖에서 · 우리 동네', '추우면 짧게', r3)}</div>
   </div>`;
 }
 // 넘길 때 '3 / 20' 과 점을 바꿔요
