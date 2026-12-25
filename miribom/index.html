@@ -394,6 +394,19 @@ html.inapp .top{padding-right:0}
 .set-log{display:flex;flex-direction:column;gap:8px;margin-top:8px}
 .btn.del{background:#D9452F}
 .btn:disabled{opacity:.45}
+
+/* 홈 넘기기 화살표 · 작은 칸 넘기기 (2026-12-25 문쌤) */
+.slarr{position:absolute;top:56px;width:34px;height:34px;border-radius:50%;border:2px solid #1E1E1E;background:#fff;display:grid;place-items:center;padding:0;z-index:2;transition:transform .15s}
+.slarr:active{transform:scale(.9)}
+.slarr.prev{left:8px}.slarr.next{right:8px}
+.sdwrap{position:relative;display:block!important}
+.sdslider{display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;overscroll-behavior-x:contain}
+.sdslider::-webkit-scrollbar{display:none}
+.sdslider .t-side{flex:0 0 calc(50% - 5px);scroll-snap-align:start}
+.sdwrap .slarr{top:14px;width:30px;height:30px}
+.sdwrap .slarr.prev{left:6px}.sdwrap .slarr.next{right:6px}
+.sdno{top:auto;bottom:8px;right:8px;font-size:11.5px;padding:2px 6px}
+@media (min-width:900px){.slarr{top:150px}.sdwrap .slarr{top:46px}}
 </style>
 </head>
 <body>
@@ -665,8 +678,9 @@ function home() {
   const SL = rot.concat(local).slice(0, 20);
   const best = x => x.L.slice().sort((a, b) => (R[a.id] ? 1 : 0) - (R[b.id] ? 1 : 0) || (a.term === se.term ? 0 : 1) - (b.term === se.term ? 0 : 1))[0];
   // 작은 두 칸 = 다른 주제의 장소 (수목원 같은 자연 · 지역 축제 · 시장 …), 이름 있는 곳(수목원 등) 먼저
-  const used = new Set(), side = [];
-  for (const kind of ['자연', '축제', '시장', '공연', '미술관', '도서관']) { const x = GP.filter(y => y.p.kind === kind && !used.has(y.p.id)).sort((a, b) => (a.p.local ? 1 : 0) - (b.p.local ? 1 : 0))[0]; if (x && side.length < 2) { side.push(x); used.add(x.p.id); } }
+  // 작은 칸 = 다른 주제 장소를 옆으로 넘겨 봐요 (자연 · 축제 · 시장 · 공연 · 미술관 · 도서관을 번갈아, 이름 있는 곳 먼저)
+  const KO = ['자연', '축제', '시장', '공연', '미술관', '도서관', '박물관', '과학관'], byK = KO.map(kk => GP.filter(y => y.p.kind === kk).sort((a, b) => (a.p.local ? 1 : 0) - (b.p.local ? 1 : 0)));
+  const side = []; for (let r = 0; side.length < 12 && r < 6; r++) byK.forEach(L => { if (L[r] && side.length < 12 && L[r].p.id !== SL[0].p.id) side.push(L[r]); });
   const c0 = best(SL[0]), wordC = (c0.word ? c0 : L.find(x => x.word && !R[x.id]) || L[0]);
   const mp = trip ? missions(trip.p) : [], md = trip ? (misOf()[trip.p.id] || []).length : 0, visits = Object.keys(visitOf()).length;
   const T = (cls, act, inner, label) => `<button class="tl ${cls}" onclick="zoomOpen(this, () => { ${act} })" aria-label="${esc(label)}">${inner}</button>`;
@@ -677,9 +691,9 @@ function home() {
   const sideT = x => { if (x.p.kind === '축제' && fest) return T('t-side', `openNews('${fest.id}')`, `<div class="tm-pic">${scene('festival', 180, 74)}</div><span class="lbl">축제 · ${nDate(fest)}</span><b class="mid">${esc(fest.title.replace(/^제\s*\d+\s*회\s*/, ''))}</b>`, fest.title); const c = best(x); return T('t-side', `openPlace('${x.p.id}')`, `<div class="tm-pic">${scene(x.p.pic, 180, 74)}</div><span class="lbl">${esc(x.p.kind)} · ${esc(c.sub)}</span><b class="mid">${esc(x.p.name.replace(/^우리 (동네|지역) /, ''))}</b>`, x.p.name); };
   return `<div class="dash3">
     <div class="slwrap"><div class="slider" id="slider" onscroll="slideNo(this)">${SL.map(slide).join('')}</div>
-      <span class="slno" id="slno" aria-live="polite">1 / ${SL.length}</span>
-</div>
-    <div class="sides">${side.map(sideT).join('')}</div>
+      <span class="slno" id="slno" aria-live="polite">1 / ${SL.length}</span><button class="slarr prev" onclick="event.stopPropagation();slideBy('slider',-1)" aria-label="앞 장소"><svg width="14" height="16" viewBox="0 0 14 16" aria-hidden="true"><path d="M11 2 L3 8 L11 14 Z" fill="#1E1E1E"/></svg></button><button class="slarr next" onclick="event.stopPropagation();slideBy('slider',1)" aria-label="다음 장소"><svg width="14" height="16" viewBox="0 0 14 16" aria-hidden="true"><path d="M3 2 L11 8 L3 14 Z" fill="#1E1E1E"/></svg></button></div>
+    <div class="sides sdwrap"><div class="sdslider" id="sdslider" onscroll="slideNo(this, 'sdno', 2)">${side.map(sideT).join('')}</div>
+      <span class="slno sdno" id="sdno">1-2 / ${side.length}</span><button class="slarr prev" onclick="event.stopPropagation();slideBy('sdslider',-1)" aria-label="앞 장소"><svg width="14" height="16" viewBox="0 0 14 16" aria-hidden="true"><path d="M11 2 L3 8 L11 14 Z" fill="#1E1E1E"/></svg></button><button class="slarr next" onclick="event.stopPropagation();slideBy('sdslider',1)" aria-label="다음 장소"><svg width="14" height="16" viewBox="0 0 14 16" aria-hidden="true"><path d="M3 2 L11 8 L3 14 Z" fill="#1E1E1E"/></svg></button></div>
     ${trip ? T('t-trip', `openPlace('${trip.p.id}')`, `<span class="lbl">다가오는 여행</span><b class="big">${dLeft(trip.d) ? 'D-' + dLeft(trip.d) : '오늘'}</b><span class="sm">${dLabel(trip.d)} · ${esc(trip.p.name)}</span>`, '다가오는 여행')
       : T('t-trip', `go('travel')`, `<span class="lbl">여행 계획</span><b class="mid">어디로 갈까요?</b><span class="sm">장소를 고르고 날짜를 정해요</span>`, '여행 계획 세우기')}
     ${T('t-home', `openCard('${c0.id}')`, `<span class="lbl">집에서 먼저</span><span class="ic"><img src="${IMG('shop_daily_16')}" alt=""></span><b class="mid">${esc(c0.home?.name || c0.title)}</b><span class="sm">${c0.home?.time ? c0.home.time + '분 · ' : ''}${esc(c0.sub)}</span>`, '집에서 먼저 할 체험')}
@@ -690,8 +704,9 @@ function home() {
   </div>`;
 }
 // 넘길 때 '3 / 20' 과 점을 바꿔요
-function slideNo(el) {
-  const w = (el.children[0]?.offsetWidth || el.clientWidth) + 10, i = Math.round(el.scrollLeft / w), n = el.children.length, t = $('#slno'); if (t) t.textContent = `${Math.min(n, i + 1)} / ${n}`;
+function slideNo(el, id = 'slno', per = 1) {
+  const w = (el.children[0]?.offsetWidth || el.clientWidth) + 10, i = Math.round(el.scrollLeft / w), n = el.children.length, t = document.getElementById(id);
+  if (t) t.textContent = per > 1 ? `${Math.min(n, i + 1)}-${Math.min(n, i + per)} / ${n}` : `${Math.min(n, i + 1)} / ${n}`;
 }
 
 /* ---------- 지금 열리는 전시 · 축제 (data/news.js, 2026-12-25) ----------
@@ -717,6 +732,13 @@ function openNews(id) {
     </div></div>`;
   $('#sheet').hidden = false; $('#sheet').scrollTop = 0; document.body.style.overflow = 'hidden';
   $('#bar').innerHTML = `<div class="in">${n.url ? `<button class="btn" onclick="openOut('${esc(n.url)}')">공식 안내 보기</button>` : ''}<button class="btn g" onclick="closeSheet()">닫기</button></div>`; $('#bar').hidden = false;
+}
+
+// 세모 화살표: 한 칸씩 넘겨요 (끝에서 누르면 처음으로)
+function slideBy(id, d) {
+  const el = document.getElementById(id); if (!el) return; const w = (el.children[0]?.offsetWidth || el.clientWidth) + 10, max = el.scrollWidth - el.clientWidth;
+  let x = el.scrollLeft + d * w; if (x > max + 4) x = 0; else if (x < -4) x = max;
+  el.scrollTo({ left: x, behavior: RM() ? 'auto' : 'smooth' });
 }
 
 /* ---------- 위쪽 오른쪽: 메뉴 · 설정 ---------- */
