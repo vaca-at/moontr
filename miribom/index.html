@@ -670,7 +670,7 @@ function loadGrade(g) {
 // 장소 · 소식 · 그림 · 먼저 찾아보기 (data/*.js). 모두 받은 뒤 한 번 그려요. 소식은 날마다 새로 받아요
 let dataP = null;
 function loadData() {
-  const one = (f, n = 0) => new Promise(ok => { const s = document.createElement('script'); s.src = `/miribom/data/${f}.js?v=${f.startsWith('news') ? TODAY() : 7}${n ? '&r=' + n : ''}`; s.onload = ok; s.onerror = () => n < 2 ? setTimeout(() => one(f, n + 1).then(ok), 700) : ok(); document.head.appendChild(s); });   // 못 받으면 두 번 더
+  const one = (f, n = 0) => new Promise(ok => { const s = document.createElement('script'); s.src = `/miribom/data/${f}.js?v=${f.startsWith('news') ? TODAY() : 8}${n ? '&r=' + n : ''}`; s.onload = ok; s.onerror = () => n < 2 ? setTimeout(() => one(f, n + 1).then(ok), 700) : ok(); document.head.appendChild(s); });   // 못 받으면 두 번 더
   return dataP ||= Promise.all(['places', 'news', 'art', 'newsart', 'icons', 'look', 'links', 'info', 'regions', 'markets', 'marketart', 'fairs', 'libs', 'libart', 'hallart'].map(one)).then(() => { if (!window.MIRI_PLACES) { dataP = null; $('#app').innerHTML = topBar() + '<div class="card">장소를 불러오지 못했어요. 인터넷을 확인하고 다시 열어 주세요.</div>'; return; } render(); });
 }
 const cards = () => MIRI[kid()?.grade] || [];
@@ -1185,10 +1185,11 @@ function marketBlk() {
   const R = V.mk || (TOWN.sido ? [TOWN.sido] : []), ok = m => !R.length || R.includes(m.sido), by = (a, b) => nearA(a.sido, a.sgg) - nearA(b.sido, b.sgg);
   const A = MK().markets.filter(ok).sort(by), nm = x => x.replace(/\s|전통|시장|민속|5일장|오일장|장$/g, ''), F = (window.MIRI_FAIRS || []).filter(m => ok(m) && !MK().markets.some(x => x.sgg === m.sgg && mkDays(x).length && nm(x.name) === nm(m.n))).sort(by);
   const T1 = A.filter(fairToday), T2 = F.filter(fairToday), rest = F.filter(m => !fairToday(m)).sort((a, b) => nextFair(a).i - nextFair(b).i || by(a, b)), fam = A.filter(m => !fairToday(m));
+  if (!R.length && !TOWN.sido) { const n = {}; fam.forEach(m => m._o = n[m.sido] = (n[m.sido] || 0) + 1); fam.sort((a, b) => a._o - b._o); }   // 전국으로 볼 때는 한 지역만 몰리지 않게 지역마다 하나씩 돌아가며
   const cut = (k, L, n) => { const all = V.mkAll?.[k]; return (all ? L : L.slice(0, n)).join('') + (!all && L.length > n ? `<button class="nrow" style="justify-content:center" onclick="mkMore('${k}')"><b>${L.length - n}곳 더 보기</b></button>` : ''); };
   const d = new Date(TODAY() + 'T00:00'), has = new Set([...MK().markets, ...(window.MIRI_FAIRS || [])].map(m => m.sido));
   return `<div class="blk"><h3>어느 지역 시장을 볼까요?</h3><div class="nf wrap" role="group" aria-label="지역 고르기 (여러 개)"><button class="hc ${R.length ? '' : 'on'}" onclick="mkReg('')">전국</button>${REG.filter(x => has.has(x)).map(x => `<button class="hc ${R.includes(x) ? 'on' : ''}" aria-pressed="${R.includes(x)}" onclick="mkReg('${x}')">${x}</button>`).join('')}</div></div>
-    <div class="blk"><h3>오늘 장 서는 오일장 <span class="sub" style="font-size:15px">${d.getMonth() + 1}월 ${d.getDate()}일 · ${T1.length + T2.length}곳</span></h3>${cut('t', [...T1.map(mkRow), ...T2.map(fairRow)], 10) || '<p class="sub" style="margin:0;font-size:15px">오늘은 고른 지역에 서는 오일장이 없어요.</p>'}</div>
+    ${T1.length + T2.length + rest.length || A.some(m => mkDays(m).length) ? `<div class="blk"><h3>오늘 장 서는 오일장 <span class="sub" style="font-size:15px">${d.getMonth() + 1}월 ${d.getDate()}일 · ${T1.length + T2.length}곳</span></h3>${cut('t', [...T1.map(mkRow), ...T2.map(fairRow)], 10) || '<p class="sub" style="margin:0;font-size:15px">오늘은 고른 지역에 서는 오일장이 없어요.</p>'}</div>` : ''}
     ${fam.length ? `<div class="blk"><h3>유명한 지역 시장</h3>${cut('f', fam.map(mkRow), 8)}</div>` : ''}
     ${rest.length ? `<div class="blk"><h3>다른 날 서는 오일장 <span class="sub" style="font-size:15px">장날 가까운 순</span></h3>${cut('r', rest.map(fairRow), 10)}<p class="sub" style="margin:8px 0 0;font-size:14px">명절이나 31일에는 장날이 바뀌기도 해요. 멀리 갈 때는 시 · 군청에 먼저 확인해요.</p></div>` : ''}
     <div class="blk"><h3>마트와 시장은 뭐가 다를까?</h3><div class="xs"><table class="cmp"><thead><tr><th></th><th>마트</th><th>전통 시장</th></tr></thead><tbody>${MK().compare.map(x => `<tr><th>${esc(x.k)}</th><td>${esc(x.mart)}</td><td>${esc(x.market)}</td></tr>`).join('')}</tbody></table></div></div>
@@ -1198,14 +1199,16 @@ const mkRe = () => { const y = $('#sheet').scrollTop; openPlace('market'); $('#s
 function mkReg(r) { const a = V.mk || (TOWN.sido ? [TOWN.sido] : []); V.mk = !r ? [] : a.includes(r) ? a.filter(x => x !== r) : [...a, r]; V.mkAll = {}; mkRe(); }
 function mkMore(k) { (V.mkAll ||= {})[k] = 1; mkRe(); }
 // 특성화 도서관: 미술 · 음악 · 과학 · 박물관 안 도서관 · 어린이도서관 (data/libs.js, 2026-12-26 문쌤). 지역 · 종류를 여러 개 고를 수 있어요
+// 새로 여는 곳: from(문 여는 날)이 있으면 열기 전에는 날짜를, 연 뒤 석 달은 '새로 열었어요'를 달고 맨 앞에 둬요 (2026-12-26 문쌤: 새로 생기면 가 보게)
+const libNew = x => !x.from ? '' : x.from > TODAY() ? `${+x.from.slice(5, 7)}월 ${+x.from.slice(8)}일 문 열어요` : (new Date(TODAY()) - new Date(x.from)) / 864e5 <= 90 ? '새로 열었어요' : '';
 function libBlk() {
   const A = window.MIRI_LIBS || []; if (!A.length) return '';
-  const R = V.lr || [], K = V.lk || '', by = (a, b) => nearA(a.sido, a.sgg) - nearA(b.sido, b.sgg), L = A.filter(x => (!R.length || R.includes(x.sido)) && (!K || (K === '박물관 안' ? x.in : x.kind === K))).sort(by), n = V.lall ? L.length : 8;
+  const R = V.lr || [], K = V.lk || '', by = (a, b) => !!libNew(b) - !!libNew(a) || nearA(a.sido, a.sgg) - nearA(b.sido, b.sgg), L = A.filter(x => (!R.length || R.includes(x.sido)) && (!K || (K === '박물관 안' ? x.in : x.kind === K))).sort(by), n = V.lall ? L.length : 8;
   const kinds = ['박물관 안', ...new Set(A.map(x => x.kind))].filter(k => k !== '그 밖');
   return `<div class="blk"><h3>특별한 도서관 <span class="sub" style="font-size:15px">${L.length}곳</span></h3>
     <div class="nf wrap" role="group" aria-label="지역 고르기 (여러 개)"><button class="hc ${R.length ? '' : 'on'}" onclick="libReg('')">전국</button>${REG.filter(r => A.some(x => x.sido === r)).map(r => `<button class="hc ${R.includes(r) ? 'on' : ''}" aria-pressed="${R.includes(r)}" onclick="libReg('${r}')">${r}</button>`).join('')}</div>
     <div class="nf wrap" style="margin-top:8px"><button class="hc ${K ? '' : 'on'}" onclick="libKind('')">모든 종류</button>${kinds.map(k => `<button class="hc ${K === k ? 'on' : ''}" onclick="libKind('${k}')">${k}</button>`).join('')}</div>
-    ${L.slice(0, n).map(x => `<button class="nrow" onclick="openLib('${x.id}')"><span class="n-pic">${scene(G['b_' + x.id] ? 'b_' + x.id : 'library', 72, 60)}</span><span class="n-t"><span class="nk"><i>${esc(x.kind)}</i>${esc(x.sido)} ${esc(x.sgg)}</span><b>${esc(x.name)}</b><span class="nd">${esc(x.desc)}</span></span></button>`).join('') || '<p class="sub" style="margin:10px 0 0;font-size:15px">고른 조건에 맞는 도서관이 아직 없어요.</p>'}${L.length > n ? `<button class="nrow" style="justify-content:center" onclick="V.lall=1;libRe()"><b>${L.length - n}곳 더 보기</b></button>` : ''}</div>`;
+    ${L.slice(0, n).map(x => `<button class="nrow" onclick="openLib('${x.id}')"><span class="n-pic">${scene(G['b_' + x.id] ? 'b_' + x.id : 'library', 72, 60)}</span><span class="n-t"><span class="nk">${libNew(x) ? `<i class="on">${libNew(x)}</i>` : ''}<i>${esc(x.kind)}</i>${esc(x.sido)} ${esc(x.sgg)}</span><b>${esc(x.name)}</b><span class="nd">${esc(x.desc)}</span></span></button>`).join('') || '<p class="sub" style="margin:10px 0 0;font-size:15px">고른 조건에 맞는 도서관이 아직 없어요.</p>'}${L.length > n ? `<button class="nrow" style="justify-content:center" onclick="V.lall=1;libRe()"><b>${L.length - n}곳 더 보기</b></button>` : ''}</div>`;
 }
 const libRe = () => { const y = $('#sheet').scrollTop; openPlace('library'); $('#sheet').scrollTop = y; };
 function libReg(r) { const a = V.lr || []; V.lr = !r ? [] : a.includes(r) ? a.filter(x => x !== r) : [...a, r]; V.lall = 0; libRe(); }
