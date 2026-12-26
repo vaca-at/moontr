@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>미리봄 관리자</title>
+<link rel="icon" href="/miribom/icon-180.png">
+<!-- 미리봄 관리자 화면 (2026-12-26, DAKKU 관리자 화면과 같은 모양)
+     아이 이름 · 체험 기록은 그 가족만 봐요 → 여기서는 숫자만 보여요
+     · 가족 수 · 쓴 날: miribom_stat (로그인한 계정마다 한 줄 { created, lastDay, plat, kinds, kids, days })
+     · 자료 수: miribom/data 의 파일을 읽어서 세요 -->
+<style>
+:root{--ink:#26221E;--sub:#7A736B;--line:#E9E3DA;--bg:#F7F4EE;--card:#fff;--blue:#2F7BD9;--green:#2E9E5B;--red:#D2402F}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,'Apple SD Gothic Neo','Malgun Gothic',sans-serif;line-height:1.55;word-break:keep-all}
+main{max-width:980px;margin:0 auto;padding:24px 18px 60px}
+header{display:flex;align-items:center;gap:14px;margin-bottom:18px;flex-wrap:wrap}
+header img{width:60px;height:60px;border-radius:14px}
+h1{font-size:22px;margin:0}
+header p{margin:2px 0 0;color:var(--sub);font-size:14px}
+header .r{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap}
+button,.b{font:inherit;font-size:14px;border:1px solid var(--line);background:#fff;color:var(--ink);border-radius:9px;padding:8px 13px;cursor:pointer;text-decoration:none}
+button:hover,.b:hover{border-color:#CFC6B8}
+button:disabled{opacity:.5;cursor:default}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px;margin-bottom:14px}
+.card h2{font-size:16px;margin:0 0 12px}
+.card h2 small{font-weight:400;color:var(--sub);font-size:13px;margin-left:6px}
+.kv{display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:14px}
+.kv small{display:block;color:var(--sub);font-size:13px}
+.kv b{font-size:26px;font-variant-numeric:tabular-nums;line-height:1.3}
+.kv span{display:block;color:var(--sub);font-size:12px}
+.kv .s b{font-size:18px}
+svg{display:block;width:100%;height:auto}
+svg text{font-size:11px;fill:var(--sub)}
+table{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums}
+th,td{padding:7px 8px;border-bottom:1px solid var(--line);text-align:right}
+th:first-child,td:first-child{text-align:left}
+th{color:var(--sub);font-weight:500;font-size:13px}
+.msg{color:var(--sub);font-size:14px;margin:0}
+.links{display:flex;gap:8px;flex-wrap:wrap}
+#login{text-align:center;padding:60px 18px}
+#err{color:var(--red);min-height:1.5em;font-size:14px}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <img src="/miribom/icon-180.png" alt="">
+    <div><h1>미리봄</h1><p>새 학년 배울 것을 미리 체험 · 웹과 앱이 같은 화면</p></div>
+    <div class="r" id="acts" hidden><button type="button" id="again">다시 세기</button></div>
+  </header>
+  <section class="card" id="login" hidden>
+    <p>관리자만 볼 수 있어요.</p>
+    <button type="button" id="glogin"><img src="https://moontr.site/google-g.svg" alt="" width="18" height="18" style="vertical-align:-5px;margin-right:8px;background:#fff;border-radius:5px;padding:2px">구글 계정으로 로그인</button>
+    <p id="err"></p>
+  </section>
+  <div id="body" hidden>
+    <section class="card"><h2>가족 <small>로그인한 계정 하나 = 한 가족</small></h2><div id="nums"><p class="msg">불러오는 중...</p></div></section>
+    <section class="card" id="dayBox" hidden><h2>날짜별 <small>최근 14일</small></h2><table><thead><tr><th>날짜</th><th>쓴 가족</th><th>새 가족</th></tr></thead><tbody id="days"></tbody></table></section>
+    <section class="card"><h2>담긴 자료 <small id="newsAt"></small></h2><div id="data"><p class="msg">세는 중...</p></div></section>
+    <section class="card"><h2>바로 열기</h2><div class="links">
+      <a class="b" href="/miribom/" target="_blank" rel="noopener">미리봄 열기 ↗</a>
+      <a class="b" href="/miribom/guide/" target="_blank" rel="noopener">사용 설명서 ↗</a>
+      <a class="b" href="/miribom/privacy.html" target="_blank" rel="noopener">개인정보 처리방침 ↗</a>
+      <a class="b" href="https://appstoreconnect.apple.com/apps/6851901109/distribution" target="_blank" rel="noopener">App Store Connect ↗</a>
+    </div></section>
+    <section class="card"><h2>여기서 볼 수 없는 것</h2><p class="msg">아이 이름 · 체험 일기 · 한마디 · 사진은 보이지 않아요. 그 가족만 읽을 수 있게 막아 두었어요 (관리자도 못 읽어요). 사진은 찍은 기기에만 있어요.</p></section>
+  </div>
+</main>
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import { getAuth, onAuthStateChanged, signOut, GoogleAuthProvider, signInWithPopup } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import { getFirestore, collection, getDocs } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+const app = initializeApp({ apiKey:"AIzaSyA3CxawUPIfGeBWyffsNbCSM3ymjKHLH6o", authDomain:"moon-d528d.firebaseapp.com", projectId:"moon-d528d", storageBucket:"moon-d528d.firebasestorage.app", messagingSenderId:"126636401536", appId:"1:126636401536:web:25b8a8296ec42b86f99765" });
+const auth = getAuth(app), db = getFirestore(app);
+const ADMIN_EMAILS = ['anstjsdud@sen.go.kr', 'bellachord@gmail.com'];
+const isAdminEmail = e => ADMIN_EMAILS.includes(String(e || '').toLowerCase());
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
+const n = v => v == null ? '–' : Number(v).toLocaleString();
+const ymd = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const md = k => `${+k.slice(5, 7)}월 ${+k.slice(8)}일`;
+const keys = (count, end) => Array.from({ length: count }, (_, i) => { const d = new Date(end + 'T00:00:00'); d.setDate(d.getDate() - (count - 1 - i)); return ymd(d); });
+const cell = (t, v, s = '', c = '') => `<div class="${c}"><small>${t}</small><b>${v}</b><span>${s}</span></div>`;
+
+const dayOf = t => t && t.toDate ? ymd(t.toDate()) : '';
+
+/* 가족 수 · 쓴 날 (내용은 안 읽어요) */
+async function load(){
+  $('#again').disabled = true;
+  try { draw((await getDocs(collection(db, 'miribom_stat'))).docs.map(d => d.data())); }
+  catch (e){ $('#dayBox').hidden = true; $('#nums').innerHTML = `<p class="msg">숫자를 읽지 못했어요 (${esc(e.code || e.message)}). 'permission-denied' 라면 Firebase 콘솔에 firestore.rules 를 게시해 주세요.</p>`; }
+  $('#again').disabled = false;
+}
+function draw(R){
+  const today = ymd(new Date()), K = keys(14, today), used = (r, k) => r.lastDay === k || !!(r.days || {})[k], W = keys(7, today);
+  const cnt = f => R.filter(f).length, has = p => cnt(r => (r.kinds || []).some(k => String(k).includes(p)));
+  $('#nums').innerHTML = `<div class="kv">${cell('모든 가족', n(R.length), '지금까지')}${cell('오늘', n(cnt(r => used(r, today))), '오늘 쓴 가족')}${cell('7일', n(cnt(r => W.some(k => used(r, k)))), '최근 7일')}${cell('아이', n(R.reduce((s, r) => s + (+r.kids || 0), 0)), '가족마다 넣은 아이')}${cell('애플', n(has('apple')), '로그인', 's')}${cell('구글', n(has('google')), '로그인', 's')}${cell('카카오', n(has('kakao')), '로그인', 's')}</div>`;
+  $('#days').innerHTML = K.slice().reverse().map(k => `<tr><td>${md(k)}</td><td>${n(cnt(r => used(r, k)))}</td><td>${n(cnt(r => dayOf(r.created) === k))}</td></tr>`).join('');
+  $('#dayBox').hidden = false;
+}
+/* 담긴 자료: 앱이 읽는 파일을 그대로 읽어서 세요 */
+async function data(){
+  const one = f => new Promise(ok => { const s = document.createElement('script'); s.src = `/miribom/data/${f}.js?t=${Date.now()}`; s.onload = s.onerror = ok; document.head.appendChild(s); });
+  await Promise.all(['places', 'news', 'info', 'markets', 'fairs', 'libs'].map(one));
+  const w = window, len = x => x ? x.length : null, N = w.MIRI_NEWS, T = ymd(new Date());
+  $('#newsAt').textContent = N ? `전시 · 축제는 ${md(N.at)}에 찾음 · 월 · 목 새벽마다 저절로` : '';
+  $('#data').innerHTML = `<div class="kv">${cell('전시 · 축제', n(N ? N.items.filter(x => !x.end || x.end >= T).length : null), '끝나지 않은 것')}${cell('장소', n(len(w.MIRI_PLACES)), '박물관 · 과학관 등')}${cell('층 · 관', n(w.MIRI_INFO ? Object.values(w.MIRI_INFO).reduce((s, x) => s + (x.halls || []).length, 0) : null), '관마다 미션')}${cell('시장', n(len(w.MIRI_MARKETS?.markets)), '유명한 시장')}${cell('오일장', n(len(w.MIRI_FAIRS)), '전국')}${cell('도서관', n(len(w.MIRI_LIBS)), '특성화')}</div>`;
+}
+onAuthStateChanged(auth, u => {
+  const ok = !!u && isAdminEmail(u.email);
+  $('#login').hidden = ok; $('#body').hidden = $('#acts').hidden = !ok;
+  if (ok){ load(); data(); }
+  else if (u){ $('#err').textContent = '관리자 계정이 아니라서 로그아웃했어요.'; signOut(auth).catch(() => {}); }
+});
+$('#again').onclick = load;
+$('#glogin').onclick = async () => {
+  $('#err').textContent = '';
+  const p = new GoogleAuthProvider(); p.setCustomParameters({ prompt:'select_account' });
+  try { await signInWithPopup(auth, p); }
+  catch (e){ if (!/popup-closed|cancelled-popup/.test(e.code || '')) $('#err').textContent = e.code === 'auth/popup-blocked' ? '팝업이 막혔어요. 팝업을 허용해 주세요' : '구글 로그인을 하지 못했어요'; }
+};
+</script>
+<script src="/refresh.js" defer></script>
+</body>
+</html>

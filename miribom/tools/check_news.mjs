@@ -20,6 +20,7 @@ for (const n of N.items) {
   if (!n.sido || n.sido !== (n.area || '').split(/\s|·/)[0]) say(t, '시 · 도 sido', n.sido); if (!n.sgg && n.sido !== '세종') say(t, '시 · 군 · 구 sgg 없음');
   if (!(n.see || []).length) say(t, '볼 것 see 없음');
   for (const x of n.cards || []) if (!CARDS.has(x.c) || !x.why) say(t, '단원 연결', x.c);
+  if (!['in', 'out', 'both'].includes(n.io)) say(t, '실내 · 실외 io', n.io);
   if (!['free', 'paid', 'part', ''].includes(n.fee)) say(t, '요금', n.fee);
   if (!n.venue) say(t, '장소 이름 없음'); if (n.place && !pl.has(n.place)) say(t, '없는 장소', n.place);
   if (!n.desc || n.desc.length > 160) say(t, '설명 길이', (n.desc || '').length);
