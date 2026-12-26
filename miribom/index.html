@@ -836,9 +836,9 @@ function printPlace() {
 function passport(list, ex) {
   const VS = list || Object.entries(visitOf()).map(([id, v]) => ({ p: placeById(id), v })).filter(x => x.p), R = recOf();
   const words = Object.keys(R).map(cardById).filter(c => c?.word).length, mis = Object.values(misOf()).reduce((n, a) => n + a.length, 0);
-  const slots = Math.max(6, Math.ceil((VS.length + 1) / 3) * 3);
+  const slots = ex ? 3 : Math.max(6, Math.ceil((VS.length + 1) / 3) * 3);
   return `<div class="pass"><div class="pass-h"><span>${esc(kid().nick)}의 체험 여행 여권</span><span class="sub">${GL(kid().grade)}</span></div>
-    <div class="pass-n"><div><b>${VS.length}</b>다녀온 곳</div><div><b>${ex ? 3 : Object.keys(R).length}</b>해 본 체험</div><div><b>${words}</b>만난 말</div><div><b>${mis}</b>끝낸 미션</div></div>
+    <div class="pass-n"><div><b>${VS.length}</b>다녀온 곳</div><div><b>${ex ? 1 : Object.keys(R).length}</b>해 본 체험</div><div><b>${words}</b>만난 말</div><div><b>${mis}</b>끝낸 미션</div></div>
     <div class="pass-g">${Array.from({ length: slots }, (_, i) => { const x = VS[i]; return x ? `<button class="stamp" style="transform:rotate(${[-8, 5, -3, 9, -6, 4][i % 6]}deg)${ex ? ';opacity:.7' : ''}" onclick="${ex ? '' : `openPlace('${x.p.id}')`}"><span class="st-pic">${scene(x.p.pic, 80, 80)}</span><b>${esc(x.p.name.replace(/^우리 동네 /, ''))}</b><i>${esc(x.v.at.slice(5).replace('-', '.'))}</i></button>` : `<span class="stamp empty">도장 자리</span>`; }).join('')}</div></div>`;
 }
 
@@ -894,12 +894,14 @@ function home() {
   const mini = (act, pic, name, why, meta, label) => `<button class="mc" onclick="zoomOpen(this, () => { ${act} })" aria-label="${esc(label)}"><span class="mc-pic">${scene(pic, 120, 58)}</span><span class="mc-t"><b>${esc(name)}</b><em>${esc(why)}</em><i>${esc(meta)}</i></span></button>`;
   const rowH = (id, title, sub, items) => items.length ? `<section class="hrow"><div class="hr-h"><b>${title}</b><span>${sub}</span><em id="${id}n">1-${Math.min(3, items.length)} / ${items.length}</em>${arrow('prev', id)}${arrow('next', id)}</div>
       <div class="hr-s" id="${id}" onscroll="slideNo(this, '${id}n', 3)">${items.join('')}</div></section>` : '';
+  // 작은 카드 셋째 줄 = 지역 (우리 동네 장소는 설정에서 고른 동네 이름, 2026-12-26 문쌤)
+  const where = p => p.local ? townName() || p.area : p.area;
   const g1 = GP.filter(x => !x.p.local && x.p.id !== SL[0].p.id).slice(0, 12); LISTS.r1 = g1.map(x => x.p.id);
-  const r1 = g1.map(x => mini(`openPlace('${x.p.id}', 'r1')`, x.p.pic, x.p.name, `${subsOf(x)} ${x.L.length}가지`, `${x.p.inside ? '실내' : '실외'} · ${x.p.time}`, x.p.name));
+  const r1 = g1.map(x => mini(`openPlace('${x.p.id}', 'r1')`, x.p.pic, x.p.name, `${subsOf(x)} ${x.L.length}가지`, where(x.p), x.p.name));
   const g2 = NEWS().slice(0, 12); LISTS.r2 = g2.map(n => n.id);
   const r2 = g2.map(n => { const p = n.place && placeById(n.place); return mini(`openNews('${n.id}', 'r2')`, nPic(n), n.title.replace(/^(제\s*\d+\s*회|\d{4})\s*/, ''), nSoon(n) || nDate(n), [nRegion(n), n.sgg].filter(Boolean).join(' ') + (nFee(n) ? ' · ' + nFee(n) : ''), n.title); });
   const g3 = GP.filter(x => x.p.local || !x.p.inside).slice(0, 12); LISTS.r3 = g3.map(x => x.p.id);
-  const r3 = g3.map(x => mini(`openPlace('${x.p.id}', 'r3')`, x.p.pic, x.p.name.replace(/^우리 (동네|지역) /, ''), `${subsOf(x)} ${x.L.length}가지`, `${x.p.inside ? '실내' : '실외'} · ${x.p.time}`, x.p.name));
+  const r3 = g3.map(x => mini(`openPlace('${x.p.id}', 'r3')`, x.p.pic, x.p.name.replace(/^우리 (동네|지역) /, ''), `${subsOf(x)} ${x.L.length}가지`, where(x.p), x.p.name));
   return `<div class="home4">
     <div class="slwrap"><div class="slider" id="slider" onscroll="slideNo(this)">${SL.map(slide).join('')}</div>
       <span class="slno" id="slno" aria-live="polite">1 / ${SL.length}</span>${arrow('prev', 'slider')}${arrow('next', 'slider')}</div>
@@ -1001,13 +1003,17 @@ function slideBy(id, d) {
 }
 
 /* ---------- 위쪽 오른쪽: 메뉴 · 설정 ---------- */
+// 위쪽 메뉴: 아래 메뉴(체험 여행 · 과목 · 홈 · 체험 일기 · 엄마아빠)에 있는 것은 넣지 않고, 바로 찾기와 안내만 둬요 (2026-12-26 문쌤)
 function openMenu() {
   const it = (t, s, act) => `<button class="mi" onclick="closeModal();${act}"><b>${t}</b><span>${s}</span></button>`;
+  const news = (st, fee) => `V.kind='';V.q='';V.region=[];V.cardId='';V.nall=0;V.nst='${st}';V.fee='${fee}';go('travel')`;
+  const N = NEWS(), end = N.filter(n => nSoon(n)).length, free = N.filter(n => n.fee === 'free' || n.fee === 'part').length;
+  const F = (window.MIRI_FAIRS || []).filter(fairToday).length;
   $('#modal').innerHTML = `<div class="box"><div class="mh"><span>메뉴</span><button class="btn g s" onclick="closeModal()">닫기</button></div>
-    ${it('홈', '이번 주 체험 여행 · 다가오는 여행', "go('home')")}${it('체험 여행', '박물관 · 과학관 · 미술관 · 자연 · 축제 · 시장 · 도서관', "V.kind='';V.q='';go('travel')")}
-    ${it('과목', `${kid() ? GL(kid().grade) + ' ' : ''}과목별 체험 카드 · 3월에 처음`, "go('subs')")}${it('체험 일기', '여행 여권 · 달력 · 해 본 체험', "go('diary')")}
-    ${it('엄마아빠', '아이에게 한마디 · 2초 꾹 눌러 들어가요', 'openParent()')}
-    <div class="mline"></div>
+    <div class="fld">바로 찾기</div>
+    ${end ? it('곧 끝나는 전시 · 축제', `${end}개 · 놓치기 전에 먼저 봐요`, news('end', '')) : ''}${free ? it('무료 전시 · 축제', `${free}개 · 일부만 무료인 곳도 있어요`, news('', 'free')) : ''}
+    ${it('전통 시장 · 오일장', F ? `오늘 서는 장 ${F}곳 · 유명한 시장` : '장날 · 유명한 시장', "openPlace('market')")}${it('특별한 도서관', '그림책 · 만화 · 과학 도서관 · 새로 여는 곳', "openPlace('library')")}
+    <div class="fld">안내</div>
     <a class="mi" href="/miribom/guide/" target="_blank" rel="noopener" onclick="if(NATIVE){event.preventDefault();openOut('https://moontr.site/miribom/guide/')}"><b>사용 설명서</b><span>미리봄 쓰는 법</span></a>
     <a class="mi" href="/miribom/privacy.html" target="_blank" rel="noopener" onclick="if(NATIVE){event.preventDefault();openOut('https://moontr.site/miribom/privacy.html')}"><b>이용약관 · 개인정보 처리방침</b><span>받는 정보 · 지우는 법</span></a>
     <div class="mi" style="cursor:default"><b>문의</b><span>anstjsdud@sen.go.kr</span></div></div>`;
@@ -1017,7 +1023,7 @@ function openSettings() {
   const k = kid();
   $('#modal').innerHTML = `<div class="box"><div class="mh"><span>설정</span><button class="btn g s" onclick="closeModal()">닫기</button></div>
     <div class="fld">아이</div>${D.kids.map(x => `<button class="mi" onclick="openKidEdit('${x.id}')"><b>${esc(x.nick)} · ${GL(x.grade)}${x.id === k?.id ? ' (지금 보는 아이)' : ''}</b><span>이름 · 얼굴 · 학년 고치기</span></button>`).join('')}
-    <button class="btn g s" style="margin-top:6px" onclick="openKidEdit()">아이 더하기</button>
+    <button class="btn g s" style="margin-top:6px" onclick="openKidEdit()">아이 추가</button>
     ${townBlk()}
     <div class="fld">장소마다 미션 수</div><div class="misn">${[1, 3, 5].map(n => `<button data-n="${n}" class="${MIS_N() === n ? 'on' : ''}" onclick="setMisN(${n})">${n}개</button>`).join('')}</div>
     <div class="fld">소리</div><div class="rgs"><label class="all"><input type="checkbox" ${SND_ON ? 'checked' : ''} onchange="setSnd(this.checked)">도장 · 스티커 받을 때 효과음</label></div>
@@ -1302,11 +1308,11 @@ function subsView() {
 }
 
 /* ---------- 체험 일기 (2026-12-25 문쌤: 책갈피로 도장별 · 지역별 · 달력별, 처음이라 비어 있으면 예시 3개씩) ---------- */
-function diarySample() {   // 처음 쓰는 사람에게 '이렇게 쌓여요'를 보여 주는 예시 (저장하지 않아요)
+function diarySample() {   // 처음 쓰는 사람에게 '이렇게 쌓여요'를 보여 주는 예시 (저장하지 않아요). 장소 하나 · 체험 하나만 (2026-12-26 문쌤)
   const d = n => { const x = new Date(); x.setDate(x.getDate() - n); return ymd(x); };
-  const VS = [['nmk', 6, '금관과 옛 도자기를 봤어요'], ['gwacheon', 3, '천체관에서 겨울 별자리를 찾았어요'], ['market', 1, '사과 값을 세 가게에서 비교했어요']]
+  const VS = [['nmk', 3, '금관과 옛 도자기를 봤어요']]
     .map(([id, n, line]) => ({ p: placeById(id), v: { at: d(n), line } })).filter(x => x.p);
-  const E = cards().slice(0, 3).map((c, i) => ({ id: c.id, c, r: { at: d(5 - i * 2), line: ['재미있었다', '생각보다 어려웠다', '또 해 보고 싶다'][i], st: REWARD[i] } }));
+  const E = cards().slice(0, 1).map(c => ({ id: c.id, c, r: { at: d(1), line: '또 해 보고 싶다', st: REWARD[0] } }));
   return { VS, E };
 }
 function diaryView() {
@@ -1509,7 +1515,7 @@ function parentView() {
   $('#modal').innerHTML = `<div class="box"><div style="font-size:24px">엄마아빠</div>
     <label class="fld" for="pn">아이에게 한마디 (홈에 보여요)</label><textarea class="inp" id="pn" rows="3" maxlength="120" placeholder="예: 얼음 실험 사진 꼭 보여 줘!">${esc(n?.text || '')}</textarea>
     <div style="display:flex;gap:8px;margin-top:8px"><button class="btn s" onclick="saveNote()">한마디 남기기</button>${n ? `<button class="btn g s" onclick="D.note=null;save();parentView();render()">지우기</button>` : ''}</div>
-    <div class="fld">아이</div>${D.kids.map(k => `<button class="kid" style="margin:0 6px 6px 0" onclick="openKidEdit('${k.id}')"><img src="${IMG(k.face)}" alt="">${esc(k.nick)} · ${GL(k.grade)} 고치기</button>`).join('')}<button class="btn g s" onclick="openKidEdit()">+ 아이 더하기</button>
+    <div class="fld">아이</div>${D.kids.map(k => `<button class="kid" style="margin:0 6px 6px 0" onclick="openKidEdit('${k.id}')"><img src="${IMG(k.face)}" alt="">${esc(k.nick)} · ${GL(k.grade)} 고치기</button>`).join('')}<button class="btn g s" onclick="openKidEdit()">+ 아이 추가</button>
     <div class="fld">이렇게 써 보세요</div><ul style="margin:0;padding-left:1.2em;line-height:1.7;font-size:15px"><li>겨울방학에는 '내년 학년'으로 넣으면 내년에 배울 것과 관련된 체험이 나와요.</li><li>3~4월에는 새 학년 1학기 첫 단원 체험부터 보여 줘요.</li><li>'종이로 뽑기'로 A4 한 장 체험지를 만들 수 있어요.</li><li>로그인하면 기록이 여러 기기에 함께 보여요. 사진은 찍은 기기에만 남아요.</li></ul>
     <div class="fld">계정</div>${AUTH.state === 'in' ? `<div style="line-height:1.6">${esc(AUTH.kind)}로 로그인했어요. 기록이 여러 기기에 함께 보여요 (사진은 찍은 기기에만).</div>
       <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap"><button class="btn g s" onclick="MB.logout()">로그아웃</button><button class="btn g s" onclick="MB.del()">계정 지우기</button></div>`
