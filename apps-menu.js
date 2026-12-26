@@ -21,9 +21,13 @@
     { k:'cat', n:'고양이의 하루', t:'고양이가 반겨 주는 할 일 달력', u:'/cat/guide.html', i:'/cat/icon-180.png', d:'2026-12-14' },
     { k:'wifi', n:'Wifi Analyzer', t:'시험 중 새 와이파이만 찾는 복도 감독 앱', u:'/wifi/guide/', i:'/wifi/icon-512.png', d:'2026-12-18' },
     { k:'math', n:'수학한장', t:'하루 한 장, 아이와 함께하는 수학', u:'/math/guide/', i:'/math/icon-180.png', d:'2026-12-22' },
-    { k:'dakku', n:'DAKKU', t:'타이핑으로 쓰고 꾸미는 다이어리', u:'/dakku/guide/', i:'/dakku/icon-512.png', d:'2026-12-22' }
+    { k:'dakku', n:'DAKKU', t:'타이핑으로 쓰고 꾸미는 다이어리', u:'/dakku/guide/', i:'/dakku/icon-512.png', d:'2026-12-22' },
+    // 심사 중인 앱은 soon:1 → 설명서 모음(/guide)에만 나오고 '다른 앱' 메뉴에는 안 나와요. 앱스토어에 나오면 soon 을 지우고 d 를 나온 날로 고쳐요
+    { k:'miribom', n:'미리봄', t:'새 학년 배울 것을 미리 체험하는 여행', u:'/miribom/guide/', i:'/miribom/icon-180.png', d:'2026-12-26', soon:1, web:'/miribom/' },
+    { k:'dadok', n:'다독다독', t:'초중고 학년별 글 읽기', u:'/dadok/guide/', i:'/dadok/icon-180.png', d:'2026-12-26', soon:1, web:'/dadok/' }
   ];
   window.MOONTR_APPS = APPS;      // guide-top.js 도 같은 목록을 써요
+  APPS = APPS.filter(function (a) { return !a.soon; });
   var me = document.currentScript || {}, ds = me.dataset || {}, now = ds.app || '';
   if (document.getElementById('appsMenu') || self !== window.top) return;   // 앱 안 창(iframe)으로 열린 설명서에서는 스토어 단추처럼 숨겨요
   var abs = function (p) { return /^http/.test(p) ? p : M + p; };
