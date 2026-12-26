@@ -75,6 +75,8 @@ function many(r, fns){ return pk(r, fns)(); }  // 여러 문제 꼴 중 하나
 
 var NAMES = ['민지','준호','서연','하준','지우','도윤','수아','시우','하린','예준','유나','건우'];
 var ACTS = ['아침을 먹은','학교에 간','책을 읽은','공원에 간','점심을 먹은','숙제를 한','줄넘기를 한','피아노를 친','간식을 먹은','그림을 그린','잠자리에 든','일어난','친구를 만난','축구를 한','저녁을 먹은','산책을 한'];
+var ACTH = { '아침을 먹은':[7, 8], '학교에 간':[8], '일어난':[6, 7, 8], '점심을 먹은':[12, 1], '저녁을 먹은':[6, 7], '잠자리에 든':[8, 9, 10] };   // 때가 정해진 일은 그 시에만
+function actAt(r, h){ return pk(r, ACTS.filter(function(x){ return !ACTH[x] || ACTH[x].indexOf(h) >= 0; })); }
 var LET = ['ㄱ','ㄴ','ㄷ','ㄹ','ㅁ','ㅂ','ㅅ','ㅇ'];
 var GA = ['가','나','다','라','마','바','사','아','자','차','카','타','파','하'];
 
@@ -322,17 +324,17 @@ var G1 = [
     if (L === 1){ var o = pk(r, objs), l = sh(r, [ri(r, 60, 100), ri(r, 120, 180)]), lg = r() < .5, b = '';
       for (var i = 0; i < 2; i++) b += R(30, 10 + i * 30, l[i], 16, MF) + T(16, 23 + i * 30, GA[i], 12);
       var ans = GA[(l[0] > l[1]) === lg ? 0 : 1];
-      return CH(r, '더 ' + (lg ? '긴' : '짧은') + ' ' + o + '은 어느 것일까요?', ans, ['가', '나'], { svg: SV(220, 70, b), say: '더 ' + (lg ? '긴' : '짧은') + ' ' + o + '은 어느 것일까요?' }, true); }
-    if (L === 2){ var bld = pk(r, ['건물','나무','탑','기둥','꽃','사람']), h = sh(r, [40, 65, 90]), tall = r() < .5, c = '';
+      return CH(r, '더 ' + (lg ? '긴' : '짧은') + ' ' + jo(o, '은', '는') + ' 어느 것일까요?', ans, ['가', '나'], { svg: SV(220, 70, b), say: '더 ' + (lg ? '긴' : '짧은') + ' ' + jo(o, '은', '는') + ' 어느 것일까요?' }, true); }
+    if (L === 2){ var bld = pk(r, ['건물','나무','탑','기둥','꽃']), h = sh(r, [40, 65, 90]), tall = r() < .5, c = '';
       for (var j = 0; j < 3; j++) c += R(25 + j * 55, 100 - h[j], 30, h[j], MF) + T(40 + j * 55, 116, GA[j], 12);
       var bi = h.indexOf(tall ? 90 : 40);
-      return CH(r, '가장 ' + (tall ? '높은' : '낮은') + ' ' + bld + '은 어느 것일까요?', GA[bi], ['가', '나', '다'], { svg: SV(190, 122, c) }, true); }
+      return CH(r, '가장 ' + (tall ? '높은' : '낮은') + ' ' + jo(bld, '은', '는') + ' 어느 것일까요?', GA[bi], ['가', '나', '다'], { svg: SV(190, 122, c) }, true); }
     return many(r, [
       function(){ var lv = sh(r, [20, 35, 50]), more = r() < .5, d = '', drink = pk(r, ['물','주스','우유','보리차']);
         for (var j = 0; j < 3; j++) d += R(20 + j * 55, 70 - lv[j], 34, lv[j], MF, 0) + Pa('M' + (20 + j * 55) + ',10 L' + (20 + j * 55) + ',70 L' + (54 + j * 55) + ',70 L' + (54 + j * 55) + ',10', 'none', 2) + T(37 + j * 55, 86, GA[j], 12);
         var ix = lv.indexOf(more ? 50 : 20);
-        return CH(r, '똑같은 컵이에요. ' + drink + '가 가장 ' + (more ? '많은' : '적은') + ' 컵은?', GA[ix], ['가', '나', '다'], { svg: SV(190, 92, d) }, true); },
-      function(){ var an = sh(r, ['토끼','곰','강아지','고양이','코끼리','생쥐']).slice(0, 2), heavyLeft = r() < .5, ask = r() < .5, e = '';
+        return CH(r, '똑같은 컵이에요. ' + jo(drink, '이', '가') + ' 가장 ' + (more ? '많은' : '적은') + ' 컵은?', GA[ix], ['가', '나', '다'], { svg: SV(190, 92, d) }, true); },
+      function(){ var W = ['생쥐','토끼','강아지','곰','코끼리'], an = sh(r, W).slice(0, 2), heavyLeft = W.indexOf(an[0]) > W.indexOf(an[1]), ask = r() < .5, e = '';
         var yl = heavyLeft ? 60 : 30, yr = heavyLeft ? 30 : 60;
         e += Pg([[100, 62], [90, 80], [110, 80]], MF) + Ln(30, yl, 170, yr, 3) + R(15, yl - 22, 30, 20, LF) + T(30, yl - 8, '가', 11) + R(155, yr - 22, 30, 20, LF) + T(170, yr - 8, '나', 11);
         var heavyName = heavyLeft ? an[0] : an[1], ansName = ask ? heavyName : (heavyLeft ? an[1] : an[0]);
@@ -340,16 +342,16 @@ var G1 = [
       function(){ var th = pk(r, ['손수건','색종이','공책','달력','방석','스케치북']), sz = sh(r, [30, 44, 58]), wide = r() < .5, f = '';
         for (var j = 0; j < 3; j++) f += R(10 + j * 64, 70 - sz[j], sz[j], sz[j], LF) + T(10 + j * 64 + sz[j] / 2, 86, GA[j], 12);
         var ix = sz.indexOf(wide ? 58 : 30);
-        return CH(r, '가장 ' + (wide ? '넓은' : '좁은') + ' ' + th + '은 어느 것일까요?', GA[ix], ['가', '나', '다'], { svg: SV(210, 92, f) }, true); }]);
+        return CH(r, '가장 ' + (wide ? '넓은' : '좁은') + ' ' + jo(th, '은', '는') + ' 어느 것일까요?', GA[ix], ['가', '나', '다'], { svg: SV(210, 92, f) }, true); }]);
   } },
 
 { id:'g1-num50', code:'[2수01-01]', area:'num', title:'50까지의 수', desc:'10개씩 묶음과 낱개로 수를 알아요.',
   gen:function(L, r){
     var t = ri(r, 1, 4), o = ri(r, 0, 9), n = t * 10 + o;
     if (L === 1) return r() < .5 ? N('10개씩 묶음 ' + t + '개와 낱개 ' + o + '개는?', n, { say: '십 개씩 묶음 ' + K(t) + '개와 낱개 ' + K(o) + '개는 얼마일까요?' })
-      : N(pk(r, ['구슬','단추','사탕','클립','콩','수수깡','색연필']) + '은 모두 몇 개일까요?', n, { svg: tensSvg(t, o), hint: '10개씩 묶음을 먼저 세어요' });
-    if (L === 2) return r() < .5 ? N(n + '은 10개씩 묶음 □개와 낱개 ' + o + '개', t, { say: K(n) + '은 십 개씩 묶음 몇 개와 낱개 ' + K(o) + '개일까요?' })
-      : N(n + '은 10개씩 묶음 ' + t + '개와 낱개 □개', o, { say: K(n) + '은 십 개씩 묶음 ' + K(t) + '개와 낱개 몇 개일까요?' });
+      : N(pk(r, ['구슬','단추','사탕','클립','콩','수수깡','색연필'].map(function(x){ return jo(x, '은', '는'); })) + ' 모두 몇 개일까요?', n, { svg: tensSvg(t, o), hint: '10개씩 묶음을 먼저 세어요' });
+    if (L === 2) return r() < .5 ? N(jo(n, '은', '는') + ' 10개씩 묶음 □개와 낱개 ' + o + '개', t, { say: jo(K(n), '은', '는') + ' 십 개씩 묶음 몇 개와 낱개 ' + K(o) + '개일까요?' })
+      : N(jo(n, '은', '는') + ' 10개씩 묶음 ' + t + '개와 낱개 □개', o, { say: jo(K(n), '은', '는') + ' 십 개씩 묶음 ' + K(t) + '개와 낱개 몇 개일까요?' });
     return many(r, [function(){ var m = ri(r, 10, 49); return NS(m + ' 다음 수는?', m + 1); },
       function(){ var m = ri(r, 11, 50); return NS(m + ' 바로 앞의 수는?', m - 1); },
       function(){ var m = ri(r, 10, 48); return NS(jo(m, '과', '와') + ' ' + (m + 2) + ' 사이의 수는?', m + 1); },
@@ -363,10 +365,10 @@ var G1 = [
       function(){ return N('10개씩 묶음 ' + t + '개와 낱개 ' + o + '개는?', n, { say: '십 개씩 묶음 ' + K(t) + '개와 낱개 ' + K(o) + '개는?' }); }]);
     if (L === 2) return many(r, [function(){ var m = ri(r, 50, 98); return NS(m + ' 다음 수는?', m + 1); },
       function(){ var m = ri(r, 51, 100); return NS(m + ' 바로 앞의 수는?', m - 1); },
-      function(){ return N(n + '은 10개씩 묶음 □개와 낱개 ' + o + '개', t, { say: K(n) + '은 십 개씩 묶음 몇 개와 낱개 ' + K(o) + '개일까요?' }); },
+      function(){ return N(jo(n, '은', '는') + ' 10개씩 묶음 □개와 낱개 ' + o + '개', t, { say: jo(K(n), '은', '는') + ' 십 개씩 묶음 몇 개와 낱개 ' + K(o) + '개일까요?' }); },
       function(){ return NS('99보다 1 큰 수는?', 100); }]);
     var m = ri(r, 2, 40);
-    return many(r, [function(){ return CH(r, m + '은 짝수일까요, 홀수일까요?', m % 2 ? '홀수' : '짝수', ['짝수', '홀수'], { say: K(m) + '은 짝수일까요, 홀수일까요?', hint: '둘씩 짝을 지어 남는 게 있으면 홀수' }, true); },
+    return many(r, [function(){ return CH(r, jo(m, '은', '는') + ' 짝수일까요, 홀수일까요?', m % 2 ? '홀수' : '짝수', ['짝수', '홀수'], { say: jo(K(m), '은', '는') + ' 짝수일까요, 홀수일까요?', hint: '둘씩 짝을 지어 남는 게 있으면 홀수' }, true); },
       function(){ var k = ri(r, 5, 9); return N('10개씩 묶음 ' + k + '개와 낱개 ' + (10 + ri(r, 0, 5)) + '개는?', 0, {}); }].slice(0, 1).concat([
       function(){ var k = ri(r, 5, 8), oo = ri(r, 10, 19); return N('10개씩 묶음 ' + k + '개와 낱개 ' + oo + '개는?', k * 10 + oo, { hint: '낱개 10개는 10개씩 묶음 1개' }); },
       function(){ var mm = ri(r, 50, 97); return NS(mm + '부터 1씩 세면 ' + mm + ', ' + (mm + 1) + ', □', mm + 2); }]));
@@ -395,10 +397,10 @@ var G1 = [
 
 { id:'g1-clock', code:'[2수03-07]', area:'geo', title:'몇 시, 몇 시 30분', desc:'시계를 보고 시각을 읽어요. 5:30 처럼 써요.',
   gen:function(L, r){
-    var h = ri(r, 1, 12), m = L === 1 ? 0 : (L === 2 ? 30 : pk(r, [0, 30])), who = pk(r, NAMES), act = pk(r, ACTS);
+    var h = ri(r, 1, 12), m = L === 1 ? 0 : (L === 2 ? 30 : pk(r, [0, 30])), who = pk(r, NAMES), act = actAt(r, h);
     var o = { svg: clockSvg(h, m), hint: '짧은바늘은 시, 긴바늘은 분. 5시 30분은 5:30', alt: m ? [] : [String(h), h + ':0'] };
     if (L === 3 && r() < .4){ var hh = ri(r, 1, 12), half = r() < .5;
-      return N('짧은바늘이 ' + (half ? hh + '과 ' + (hh % 12 + 1) + ' 사이' : hh) + ', 긴바늘이 ' + (half ? 6 : 12) + '이면?', hm(hh, half ? 30 : 0), { alt: half ? [] : [String(hh)], hint: '5시 30분은 5:30 처럼 써요' }); }
+      return N('짧은바늘이 ' + (half ? jo(hh, '과', '와') + ' ' + (hh % 12 + 1) + ' 사이' : hh) + ', 긴바늘이 ' + (half ? 6 : 12) + '이면?', hm(hh, half ? 30 : 0), { alt: half ? [] : [String(hh)], hint: '5시 30분은 5:30 처럼 써요' }); }
     o.say = jo(who, '이', '가') + ' ' + act + ' 시각은 몇 시일까요?';
     return N(jo(who, '이', '가') + ' ' + act + ' 시각은?', hm(h, m), o);
   } },
@@ -582,7 +584,7 @@ var G2 = [
     if (L === 1) return N(a + ' + ' + b + ' = ' + c + ' 이면 ' + c + ' - ' + b + ' = □', a, { say: sayX(a + ' + ' + b + ' = ' + c) + '이면 ' + sayX(c + ' - ' + b + ' =') });
     if (L === 2) return r() < .5 ? N(c + ' - ' + a + ' = ' + b + ' 이면 ' + b + ' + ' + a + ' = □', c) : N(c + ' - ' + a + ' = ' + b + ' 이면 ' + c + ' - ' + b + ' = □', a);
     var good = c + ' - ' + b + ' = ' + a, bad1 = a + ' - ' + b + ' = ' + c, bad2 = b + ' - ' + c + ' = ' + a, bad3 = c + ' + ' + b + ' = ' + a;
-    return CH(r, a + ' + ' + b + ' = ' + c + ' 를 뺄셈식으로 바르게 쓴 것은?', good, [bad1, bad2, bad3]);
+    return CH(r, a + ' + ' + b + ' = ' + jo(c, '을', '를') + ' 뺄셈식으로 바르게 쓴 것은?', good, [bad1, bad2, bad3]);
   } },
 
 { id:'g2-box', code:'[2수01-09]', area:'num', title:'□가 있는 식', desc:'□에 알맞은 수를 구해요.',
@@ -696,7 +698,7 @@ var G2 = [
 
 { id:'g2-clock', code:'[2수03-07]', area:'geo', title:'몇 시 몇 분', desc:'긴바늘이 가리키는 작은 눈금까지 읽어요.',
   gen:function(L, r){
-    var h = ri(r, 1, 12), m = L === 1 ? ri(r, 1, 11) * 5 : ri(r, 1, 59), who = pk(r, NAMES), act = pk(r, ACTS);
+    var h = ri(r, 1, 12), m = L === 1 ? ri(r, 1, 11) * 5 : ri(r, 1, 59), who = pk(r, NAMES), act = actAt(r, h);
     if (L === 3 && r() < .4){ var mm = ri(r, 1, 3) * 5 + (r() < .5 ? 0 : ri(r, 1, 4)), hh = ri(r, 1, 11);
       return N(hh + '시 ' + (60 - mm) + '분은 ' + (hh + 1) + '시 몇 분 전?', mm, { svg: clockSvg(hh, 60 - mm) }); }
     if (L === 2) m = ri(r, 1, 11) * 5 + pk(r, [1, 2, 3, 4]);
@@ -734,7 +736,7 @@ var G2 = [
     if (L === 1) return N(jo(t.items[i], '을', '를') + ' 좋아하는 학생은 몇 명?', v[i], { svg: tableSvg(t.head, t.items, v, tot) });
     if (L === 2){ if (r() < .5) return N(t.head + '별 학생 수의 합계는 몇 명일까요?', tot, { svg: tableSvg(t.head, t.items, v, null) });
       var j = (i + ri(r, 1, 3)) % 4; if (v[i] === v[j]) v[i]++; var big = v[i] > v[j] ? i : j, sm = big === i ? j : i; tot = v.reduce(function(s, x){ return s + x; }, 0);
-      return N(t.items[big] + '은 ' + t.items[sm] + '보다 몇 명 더 많을까요?', v[big] - v[sm], { svg: tableSvg(t.head, t.items, v, tot) }); }
+      return N(jo(t.items[big], '은', '는') + ' ' + t.items[sm] + '보다 몇 명 더 많을까요?', v[big] - v[sm], { svg: tableSvg(t.head, t.items, v, tot) }); }
     var shown = v.map(String); shown[i] = '?';
     return N('합계가 ' + tot + '명일 때 ' + jo(t.items[i], '을', '를') + ' 좋아하는 학생은?', v[i], { svg: tableSvg(t.head, t.items, shown, tot) });
   } },
@@ -749,7 +751,7 @@ var G2 = [
       return N(jo(t.head, '을', '를') + ' 조사한 학생은 모두 몇 명?', v.reduce(function(s, x){ return s + x; }, 0), { svg: svg }); }
     var j = (i + ri(r, 1, 3)) % 4; if (v[i] === v[j]) v[i] = v[i] === 7 ? 6 : v[i] + 1; svg = oGraphSvg(t.items, v);
     var big = v[i] > v[j] ? i : j, sm = big === i ? j : i;
-    return N(t.items[big] + '은 ' + t.items[sm] + '보다 몇 명 더 많을까요?', v[big] - v[sm], { svg: svg });
+    return N(jo(t.items[big], '은', '는') + ' ' + t.items[sm] + '보다 몇 명 더 많을까요?', v[big] - v[sm], { svg: svg });
   } },
 
 { id:'g2-pattern', code:'[2수02-01]', area:'rel', title:'규칙 찾기 (덧셈표 · 곱셈표)', desc:'수의 배열에서 규칙을 찾아요.',
@@ -879,7 +881,7 @@ var G3 = [
     if (L === 1) return many(r, [function(){ var m = ri(r, 1, 6); return N(m + '분 = ___ 초', m * 60); }, function(){ var m = ri(r, 1, 3), s = ri(r, 1, 11) * 5; return N(m + '분 ' + s + '초 = ___ 초', m * 60 + s); }]);
     if (L === 2) return many(r, [function(){ var t = ri(r, 61, 299); return N(t + '초 = ' + Math.floor(t / 60) + '분 ___ 초', t % 60); }, function(){ var m = ri(r, 1, 5), s = ri(r, 1, 59); return N(m + '분 ' + s + '초 = ___ 초', m * 60 + s); }]);
     var h = ri(r, 1, 12), m2 = ri(r, 0, 59), s2 = ri(r, 1, 11) * 5;
-    return N(jo(pk(r, NAMES), '이', '가') + ' ' + pk(r, ACTS) + ' 시각은 몇 시 몇 분 몇 초?', h + ':' + (m2 < 10 ? '0' : '') + m2 + ':' + (s2 < 10 ? '0' : '') + s2, { svg: clockSvg(h, m2, s2), hint: '점선이 초바늘이에요. 3:20:15 처럼 써요' });
+    return N(jo(pk(r, NAMES), '이', '가') + ' ' + actAt(r, h) + ' 시각은 몇 시 몇 분 몇 초?', h + ':' + (m2 < 10 ? '0' : '') + m2 + ':' + (s2 < 10 ? '0' : '') + s2, { svg: clockSvg(h, m2, s2), hint: '점선이 초바늘이에요. 3:20:15 처럼 써요' });
   } },
 
 { id:'g3-timecalc', code:'[4수03-14]', area:'geo', title:'시간의 덧셈과 뺄셈', desc:'몇 분 뒤, 몇 분 전, 걸린 시간을 구해요.',
@@ -899,7 +901,7 @@ var G3 = [
   gen:function(L, r){
     var d = L === 1 ? ri(r, 2, 6) : ri(r, 3, 10), n = ri(r, 1, d - 1), c = pk(r, FCTX);
     if (L === 1) return r() < .6 ? N(c + '에서 색칠한 부분은 전체의 얼마?', n + '/' + d, { svg: fracBarSvg(n, d), hint: '분모 = 전체 칸 수, 분자 = 색칠한 칸 수' })
-      : N('전체를 똑같이 ' + d + '으로 나눈 것 중의 ' + n + '은?', n + '/' + d);
+      : N('전체를 똑같이 ' + ro(d) + ' 나눈 것 중의 ' + jo(n, '은', '는') + '?', n + '/' + d);
     if (L === 2) return many(r, [function(){ return N(c + '에서 색칠하지 않은 부분은 전체의 얼마?', (d - n) + '/' + d, { svg: pieSvg(n, d) }); },
       function(){ return N('1/' + d + '이 ' + n + '개이면?', n + '/' + d); }, function(){ return N(n + '/' + d + '은 1/' + d + '이 몇 개?', n); }]);
     var dd = ri(r, 2, 6), k = ri(r, 2, 6), nn = ri(r, 1, dd - 1), whole = dd * k;
@@ -1071,15 +1073,15 @@ var G4 = [
     return many(r, [function(){ return CH(r, '1억은 1000만이 몇 개인 수일까요?', '10', ['10', '100', '1000']); },
       function(){ var a = ri(r, 2, 9), b = ri(r, 1, 9); return N(a + '억 ' + b + '천만은 만이 몇 개인 수?', a * 10000 + b * 1000); },
       function(){ var a = ri(r, 2, 9); return N(a + '조는 1000억이 몇 개인 수일까요?', a * 10); },
-      function(){ var a = ri(r, 12, 98); return N(a + '00만은 몇 억 몇천만? (억 부분만)', Math.floor(a / 10), { hint: '100만이 100개 = 1억' }); }]);
+      function(){ var a = ri(r, 12, 98); return N(a + '000만 = □억' + (a % 10 ? ' ' + a % 10 + '000만' : '') + '일 때 □는?', Math.floor(a / 10), { hint: '10000만 = 1억' }); }]);
   } },
 
 { id:'g4-bigcmp', code:'[4수01-02]', area:'num', title:'큰 수의 뛰어 세기와 크기 비교', desc:'자릿수부터 비교해요.',
   gen:function(L, r){
     if (L === 1){ var d = pk(r, [10000, 100000, 1000000]), st = ri(r, 1, 50) * 1000 + ri(r, 1, 9) * d; return N(d + '씩 뛰어 세기: ' + cm3(st) + ', ' + cm3(st + d) + ', □', st + 2 * d, { hint: '쉼표 없이 숫자만 써요' }); }
-    if (L === 2){ var a = ri(r, 100000, 9999999), b = r() < .5 ? a + pk(r, [-1, 1]) * ri(r, 1, 9) * Math.pow(10, ri(r, 2, 5)) : ri(r, 100000, 9999999); return CMP(r, cm3(a) + ' ○ ' + cm3(b), a, b, { hint: '자릿수가 같으면 높은 자리부터' }); }
+    if (L === 2){ var a = ri(r, 100000, 9999999), b = r() < .5 ? a + pk(r, [-1, 1]) * ri(r, 1, 9) * Math.pow(10, ri(r, 2, 5)) : ri(r, 100000, 9999999); if (b < 10000) b = a + 1000; return CMP(r, cm3(a) + ' ○ ' + cm3(b), a, b, { hint: '자릿수가 같으면 높은 자리부터' }); }
     return many(r, [function(){ var m = ri(r, 12, 99), k = pk(r, [10, 100]); return N(m + '만의 ' + k + '배는 몇 만?', m * k); },
-      function(){ var m = ri(r, 2, 9) * 1000 + ri(r, 1, 9) * 100; return N(m + '만을 10배 하면 몇 억?', m / 1000, { hint: '1000만 = 0.1억이 아니라… 1억 = 10000만' }); },
+      function(){ var m = ri(r, 2, 9) * 1000; return N(m + '만을 10배 하면 몇 억?', m / 1000, { hint: '10000만 = 1억' }); },
       function(){ var d = pk(r, [100000000, 10000000]), st = ri(r, 3, 9) * d; return N(d === 1e8 ? '1억씩 거꾸로: ' + st / 1e8 + '억, ' + (st / 1e8 - 1) + '억, □억' : '1000만씩 거꾸로: ' + st / 1e7 + '000만, ' + (st / 1e7 - 1) + '000만, □000만', d === 1e8 ? st / 1e8 - 2 : st / 1e7 - 2); }]);
   } },
 
@@ -1108,7 +1110,7 @@ var G4 = [
 { id:'g4-inner', code:'[4수03-25]', area:'geo', title:'삼각형 · 사각형의 각의 합', desc:'삼각형은 180°, 사각형은 360°예요.',
   gen:function(L, r){
     if (L === 1){ var a = ri(r, 20, 100), b = ri(r, 20, 160 - a); return N('삼각형의 두 각이 ' + a + '°, ' + b + '°이면 나머지 한 각은?', 180 - a - b); }
-    if (L === 2){ var x = ri(r, 50, 130), y = ri(r, 50, 130), z = ri(r, 40, Math.min(150, 340 - x - y)); return N('사각형의 세 각이 ' + x + '°, ' + y + '°, ' + z + '°이면 나머지 한 각은?', 360 - x - y - z); }
+    if (L === 2){ var x = ri(r, 50, 130), y = ri(r, 50, 130), z = ri(r, Math.max(40, 190 - x - y), Math.min(150, 340 - x - y)); return N('사각형의 세 각이 ' + x + '°, ' + y + '°, ' + z + '°이면 나머지 한 각은?', 360 - x - y - z); }
     return many(r, [function(){ var t = ri(r, 10, 40) * 2; return N('이등변삼각형의 꼭지각이 ' + t + '°이면 한 밑각은?', (180 - t) / 2); },
       function(){ var n = ri(r, 5, 8); return N(n + '각형의 모든 각의 크기의 합은?', (n - 2) * 180, { hint: '삼각형 몇 개로 나눌 수 있나요?' }); },
       function(){ var a = ri(r, 20, 70); return N('직각삼각형의 한 각이 ' + a + '°이면 직각이 아닌 다른 한 각은?', 90 - a); }]);
@@ -1138,9 +1140,9 @@ var G4 = [
   gen:function(L, r){
     if (L === 1){ var a = ri(r, 2, 7) * 100 + pk(r, [-ri(r, 1, 15), ri(r, 1, 15)]), b = ri(r, 1, 2) * 100 + pk(r, [-ri(r, 1, 15), ri(r, 1, 15)]), plus = r() < .6;
       var e = Math.round(a / 100) * 100 + (plus ? 1 : -1) * Math.round(b / 100) * 100;
-      return CH(r, a + (plus ? ' + ' : ' - ') + b + '는 약 얼마일까요?', '약 ' + e, ['약 ' + (e + 100), '약 ' + (e - 100), '약 ' + (e + 1000)].filter(function(x){ return x !== '약 0'; }), { hint: '몇백으로 어림해요' }); }
+      return CH(r, a + (plus ? ' + ' : ' - ') + jo(b, '은', '는') + ' 약 얼마일까요?', '약 ' + e, ['약 ' + (e + 100), '약 ' + (e - 100), '약 ' + (e + 1000)].filter(function(x){ return x !== '약 0'; }), { hint: '몇백으로 어림해요' }); }
     if (L === 2){ var x = ri(r, 2, 9) * 10 + pk(r, [-1, 1, -2, 2]), y = ri(r, 2, 9) * 10 + pk(r, [-1, 1]), ex = Math.round(x / 10) * 10 * Math.round(y / 10) * 10;
-      return CH(r, x + ' × ' + y + '는 약 얼마일까요?', '약 ' + ex, ['약 ' + ex * 10, '약 ' + ex / 10, '약 ' + (ex + 1000)], { hint: '몇십 × 몇십으로 어림해요' }); }
+      return CH(r, x + ' × ' + jo(y, '은', '는') + ' 약 얼마일까요?', '약 ' + ex, ['약 ' + ex * 10, '약 ' + ex / 10, '약 ' + (ex + 1000)], { hint: '몇십 × 몇십으로 어림해요' }); }
     var price = ri(r, 2, 9) * 1000 - pk(r, [20, 50, 100, 150]), n = ri(r, 2, 5), money = Math.round(price * n / 1000) * 1000 + pk(r, [-1000, 0, 1000]), item = pk(r, ['공책', '필통', '물감', '공', '책', '양말']);
     return CH(r, price + '원짜리 ' + item + ' ' + n + '개, ' + money + '원으로 살 수 있을까요?', price * n <= money ? '살 수 있어요' : '살 수 없어요', ['살 수 있어요', '살 수 없어요'], { hint: price + '원은 약 ' + Math.round(price / 1000) * 1000 + '원' }, true);
   } },
@@ -1185,7 +1187,7 @@ var G4 = [
     if (L < 3) return N(jo(t.items[i], '을', '를') + ' 좋아하는 학생은 몇 명?', v[i], { svg: svg, hint: '눈금 한 칸은 ' + step + '명' });
     var j = (i + ri(r, 1, 3)) % 4; if (v[i] === v[j]){ v[i] = v[i] === 50 ? 45 : v[i] + 5; svg = barSvg(t.items, v, step, '명'); }
     var a = v[i] > v[j] ? i : j, c = a === i ? j : i;
-    return r() < .5 ? N(t.items[a] + '은 ' + t.items[c] + '보다 몇 명 더 많을까요?', v[a] - v[c], { svg: svg, hint: '눈금 한 칸은 5명' })
+    return r() < .5 ? N(jo(t.items[a], '은', '는') + ' ' + t.items[c] + '보다 몇 명 더 많을까요?', v[a] - v[c], { svg: svg, hint: '눈금 한 칸은 5명' })
       : N('조사한 학생은 모두 몇 명일까요?' + ' (' + t.head + ')', v.reduce(function(s, x){ return s + x; }, 0), { svg: svg, hint: '눈금 한 칸은 5명' });
   } },
 
@@ -1301,7 +1303,7 @@ var G4 = [
       return N('직선 ' + jo(g, '과', '와') + ' 직선 ' + h + '는 평행해요. 평행선 사이의 거리는 몇 cm?', dist, { svg: SV(220, 96, b), hint: '수선의 길이가 거리예요' }); }
     if (L === 2){ var p = ri(r, 2, 9), q = ri(r, 2, 9); return r() < .5 ? N('평행한 직선 가, 나, 다가 차례로 있어요. 가와 나 사이 ' + p + ' cm, 나와 다 사이 ' + q + ' cm이면 가와 다 사이는?', p + q)
       : N('평행한 직선 가, 나, 다가 차례로 있어요. 가와 다 사이 ' + (p + q) + ' cm, 가와 나 사이 ' + p + ' cm이면 나와 다 사이는?', q); }
-    return many(r, [function(){ var a = ri(r, 15, 75); return N('직선 가에 수선을 그었어요. 수선과 다른 직선이 이루는 한 각이 ' + a + '°이면 나머지 각은?', 90 - a); },
+    return many(r, [function(){ var a = ri(r, 15, 75); return N('직선 가와 수선이 만나서 생긴 직각을 다른 직선이 둘로 나눴어요. 한 각이 ' + a + '°이면 다른 한 각은?', 90 - a); },
       function(){ var f = pk(r, F); return N(f[0], f[1]); },
       function(){ var s = ri(r, 2, 6), n = ri(r, 3, 5); return N('간격이 ' + s + ' cm인 평행선 ' + n + '개가 있어요. 맨 바깥 두 선 사이의 거리는?', s * (n - 1)); }]);
   } },
@@ -1380,7 +1382,7 @@ var G5 = [
       function(){ b = ri(r, 2, 9); c = ri(r, 2, 9); a = b * c; d = ri(r, 1, c - 1); return N(a + ' ÷ ' + b + ' - ' + d + ' =', c - d); },
       function(){ a = ri(r, 2, 9); b = ri(r, 8, 20); c = ri(r, 1, b - 1); return N(a + ' × (' + b + ' - ' + c + ') =', a * (b - c)); }]);
     return many(r, [function(){ b = ri(r, 2, 6); c = ri(r, 2, 9); var m = ri(r, 2, 5); a = b * c * m + ri(r, 10, 30); d = ri(r, 1, 9); var div = b * c; return N(a + ' - ' + div + ' ÷ ' + b + ' × ' + m + ' + ' + d + ' =', a - c * m + d); },
-      function(){ b = ri(r, 2, 9); a = b * ri(r, 2, 6) - ri(r, 1, 9); c = b * ri(r, 2, 6) - a; if (c <= 0) c += b * 3; d = ri(r, 2, 9); return N('(' + a + ' + ' + c + ') ÷ ' + b + ' × ' + d + ' =', (a + c) / b * d); },
+      function(){ b = ri(r, 2, 9); var s = b * ri(r, 2, 6); a = ri(r, 1, s - 1); c = s - a; d = ri(r, 2, 9); return N('(' + a + ' + ' + c + ') ÷ ' + b + ' × ' + d + ' =', (a + c) / b * d); },
       function(){ a = ri(r, 3, 9); b = ri(r, 2, 9); c = ri(r, 2, 5); d = ri(r, 1, Math.min(9, Math.floor(a * b / c))); return N(a + ' × ' + b + ' - ' + c + ' × ' + d + ' + ' + (c + d) + ' =', a * b - c * d + c + d); }]);
   } },
 
@@ -1406,15 +1408,16 @@ var G5 = [
 
 { id:'g5-corr', code:'[6수02-01]', area:'rel', title:'규칙과 대응', desc:'두 양 사이의 대응 관계를 식으로 나타내요.',
   gen:function(L, r){
-    var TT = [['의자', '다리', 4], ['세발자전거', '바퀴', 3], ['문어', '다리', 8], ['자동차', '바퀴', 4], ['오리', '다리', 2], ['꽃 한 송이', '꽃잎', 5], ['거미', '다리', 8], ['한 모둠', '학생', 6]];
-    if (L === 1){ var t = pk(r, TT), x = ri(r, 5, 15); return N(t[0] + ' 1개에 ' + t[1] + ' ' + t[2] + '개. ' + t[0] + ' ' + x + '개면 ' + t[1] + '는?', t[2] * x); }
+    // 물건, 세는 말, 딸린 것, 세는 말, 하나에 몇
+    var TT = [['의자', '개', '다리', '개', 4], ['세발자전거', '대', '바퀴', '개', 3], ['문어', '마리', '다리', '개', 8], ['자동차', '대', '바퀴', '개', 4], ['오리', '마리', '다리', '개', 2], ['꽃', '송이', '꽃잎', '장', 5], ['거미', '마리', '다리', '개', 8], ['모둠', '개', '학생', '명', 6]];
+    if (L === 1){ var t = pk(r, TT), x = ri(r, 5, 15); return N(t[0] + ' 1' + t[1] + '에 ' + t[2] + ' ' + t[4] + t[3] + '. ' + t[0] + ' ' + x + t[1] + '면 ' + jo(t[2], '은', '는') + ' 몇 ' + t[3] + '?', t[4] * x); }
     var k = ri(r, 2, 9), c = L === 2 ? 0 : ri(r, -5, 9), sym = r() < .5;
     function f(v){ return sym ? v * k + c : v + k * 3 + c; }
+    if (f(1) < 0) c = 0;   // 표에 음수가 나오지 않게 (표를 그리기 전에)
     var b = '', xs = [1, 2, 3, 4];
     b += R(2, 2, 40, 22, LF, 1) + T(22, 17, '□', 12) + R(2, 24, 40, 22, LF, 1) + T(22, 39, '△', 12);
     xs.forEach(function(v, i){ b += R(42 + i * 36, 2, 36, 22, 'none', 1) + T(60 + i * 36, 17, v, 11) + R(42 + i * 36, 24, 36, 22, 'none', 1) + T(60 + i * 36, 39, f(v), 11); });
     var svg = SV(190, 50, b);
-    if (f(1) < 0) { c = 0; return N('표를 보고: □가 10이면 △는?', sym ? 10 * k : 10 + 3 * k, { svg: SV(190, 50, b.replace(/./g, function(ch){ return ch; })) }); }
     if (L === 2 || r() < .5){ var X = ri(r, 7, 20); return N('표를 보고: □가 ' + X + '이면 △는?', f(X), { svg: svg }); }
     var right = sym ? '△ = □ × ' + k + (c ? (c > 0 ? ' + ' + c : ' - ' + (-c)) : '') : '△ = □ + ' + (k * 3 + c);
     var wrong = sym ? ['△ = □ + ' + (k + c), '△ = □ × ' + (k + 1), '□ = △ × ' + k] : ['△ = □ × ' + (k * 3 + c), '△ = □ - ' + (k * 3 + c), '□ = △ + ' + (k * 3 + c)];
@@ -1426,7 +1429,7 @@ var G5 = [
     if (L === 1){ var p, q; do { p = ri(r, 1, 8); q = ri(r, 2, 9); } while (p >= q || gcd(p, q) !== 1); var k = ri(r, 2, 6); return N(p * k + '/' + jo(q * k, '을', '를') + ' 기약분수로 나타내면?', p + '/' + q, { hint: '분모와 분자를 최대공약수로 나눠요' }); }
     if (L === 2){ var a, b; do { a = ri(r, 1, 8); b = ri(r, 2, 9); } while (a >= b); var m = ri(r, 2, 6); return r() < .5 ? N(a + '/' + b + ' = □/' + b * m, a * m) : N(a + '/' + b + ' = ' + a * m + '/□', b * m); }
     var x = ri(r, 2, 12), y; do { y = ri(r, 2, 15); } while (y === x);
-    var n1 = ri(r, 1, x - 1), n2 = ri(r, 1, y - 1), L2 = lcm(x, y);
+    var n1, n2, L2 = lcm(x, y); do { n1 = ri(r, 1, x - 1); } while (gcd(n1, x) !== 1); do { n2 = ri(r, 1, y - 1); } while (gcd(n2, y) !== 1);   // 기약분수끼리만
     return r() < .5 ? N(n1 + '/' + x + '과 ' + n2 + '/' + jo(y, '을', '를') + ' 통분할 때 가장 작은 공통분모는?', L2) : N(n1 + '/' + jo(x, '을', '를') + ' 분모가 ' + L2 * 2 + '인 분수로: 분자는?', n1 * L2 * 2 / x);
   } },
 
@@ -1504,7 +1507,7 @@ var G5 = [
   gen:function(L, r){
     var a = ri(r, 10, 50), b = a + ri(r, 3, 12), n = ri(r, a - 2, b + 2);
     var K2 = [['이상', function(x){ return x >= a; }], ['이하', function(x){ return x <= a; }], ['초과', function(x){ return x > a; }], ['미만', function(x){ return x < a; }]];
-    if (L === 1){ var k = pk(r, K2), m = pk(r, [a - 1, a, a + 1, a + ri(r, 2, 5)]); return CH(r, m + '은 ' + a + ' ' + k[0] + '인 수에 들어갈까요?', k[1](m) ? '예' : '아니요', ['예', '아니요'], null, true); }
+    if (L === 1){ var k = pk(r, K2), m = pk(r, [a - 1, a, a + 1, a + ri(r, 2, 5)]); return CH(r, jo(m, '은', '는') + ' ' + a + ' ' + k[0] + '인 수에 들어갈까요?', k[1](m) ? '예' : '아니요', ['예', '아니요'], null, true); }
     var lo = pk(r, ['이상', '초과']), hi = pk(r, ['이하', '미만']);
     var cnt = (hi === '이하' ? b : b - 1) - (lo === '이상' ? a : a + 1) + 1;
     if (L === 2) return N(a + ' ' + lo + ' ' + b + ' ' + hi + '인 자연수는 몇 개?', cnt);
@@ -1520,7 +1523,7 @@ var G5 = [
     function rd(x, u, how){ return how === '올림' ? Math.ceil(x / u) * u : (how === '버림' ? Math.floor(x / u) * u : Math.round(x / u) * u); }
     if (L === 1){ var p = P[ri(r, 0, 1)]; return N(jo(n, '을', '를') + ' 반올림하여 ' + p[0] + '의 자리까지 나타내면?', rd(n, p[1], '반올림'), { hint: '바로 아래 자리가 5 이상이면 올려요' }); }
     if (L === 2){ var how = pk(r, ['올림', '버림']), q = pk(r, P); if (n % q[1] === 0) n++; return N(jo(n, '을', '를') + ' ' + how + '하여 ' + q[0] + '의 자리까지 나타내면?', rd(n, q[1], how)); }
-    return many(r, [function(){ var x = ri(r, 1001, 9999) / 1000; return N(jo(nf(x), '을', '를') + ' 반올림하여 소수 첫째 자리까지 나타내면?', nf(Math.round(x * 10) / 10)); },
+    return many(r, [function(){ var x = ri(r, 1001, 9999) / 1000; return N(jo(nf(x), '을', '를') + ' 반올림하여 소수 첫째 자리까지 나타내면?', (Math.round(x * 10) / 10).toFixed(1)); },
       function(){ var tot = ri(r, 120, 990), per = pk(r, [10, 100]); if (tot % per === 0) tot++; return N('귤 ' + tot + '개를 ' + per + '개씩 상자에 담아 팔아요. 팔 수 있는 상자는 최대 몇 개?', Math.floor(tot / per), { hint: '남는 것은 팔 수 없어요 (버림)' }); },
       function(){ var st = ri(r, 121, 389), per = pk(r, [10, 40]); if (st % per === 0) st++; return N('학생 ' + st + '명이 ' + per + '명씩 타는 버스를 타요. 버스는 적어도 몇 대?', Math.ceil(st / per), { hint: '남는 학생도 타야 해요 (올림)' }); }]);
   } },
@@ -1612,7 +1615,7 @@ var G5 = [
   gen:function(L, r){
     var opts = ['0', '1/2', '1'];
     var S1 = [['주사위를 던져 7이 나올 가능성', '0'], ['동전을 던져 그림 면이 나올 가능성', '1/2'], ['주사위를 던져 6 이하의 수가 나올 가능성', '1'], ['주사위를 던져 짝수가 나올 가능성', '1/2'],
-      ['주사위를 던져 홀수가 나올 가능성', '1/2'], ['월요일 다음 날이 화요일일 가능성', '1'], ['1월 다음 달이 3월일 가능성', '0'], ['주사위를 던져 0이 나올 가능성', '0'], ['주사위를 던져 4 이상의 수가 나올 가능성', '1/2'], ['동전 2개를 던져 둘 다 숫자 면도 그림 면도 아닐 가능성', '0']];
+      ['주사위를 던져 홀수가 나올 가능성', '1/2'], ['월요일 다음 날이 화요일일 가능성', '1'], ['1월 다음 달이 3월일 가능성', '0'], ['주사위를 던져 0이 나올 가능성', '0'], ['주사위를 던져 4 이상의 수가 나올 가능성', '1/2'], ['동전 2개를 던져 그림 면이 3개 나올 가능성', '0']];
     if (L === 1){ var s = pk(r, S1); return CH(r, s[0] + '은?', s[1], opts, null, true); }
     var n = pk(r, [2, 4, 6, 8, 10]), t = ri(r, 0, 2), k = t === 0 ? 0 : (t === 1 ? n / 2 : n), col = pk(r, ['빨간', '파란', '노란', '흰']);
     if (L === 2) return CH(r, '공 ' + n + '개 중 ' + col + ' 공이 ' + k + '개. ' + col + ' 공을 꺼낼 가능성은?', t === 0 ? '0' : (t === 1 ? '1/2' : '1'), opts, null, true);
@@ -1674,8 +1677,8 @@ var G6 = [
   gen:function(L, r){
     var n = ri(r, 3, 10), parts = [['면', function(n){ return n + 2; }, function(n){ return n + 1; }], ['모서리', function(n){ return 3 * n; }, function(n){ return 2 * n; }], ['꼭짓점', function(n){ return 2 * n; }, function(n){ return n + 1; }]];
     var p = pk(r, parts);
-    if (L === 1) return N(PNK[n] + '기둥의 ' + p[0] + '은 몇 개일까요?', p[1](n), { hint: '밑면은 2개, 옆면은 ' + PNK[n] + '형의 변 수만큼' });
-    if (L === 2) return N(PNK[n] + '뿔의 ' + p[0] + '은 몇 개일까요?', p[2](n));
+    if (L === 1) return N(PNK[n] + '기둥의 ' + jo(p[0], '은', '는') + ' 몇 개일까요?', p[1](n), { hint: '밑면은 2개, 옆면은 ' + PNK[n] + '형의 변 수만큼' });
+    if (L === 2) return N(PNK[n] + '뿔의 ' + jo(p[0], '은', '는') + ' 몇 개일까요?', p[2](n));
     return many(r, [function(){ var names = [PNK[n] + '기둥', PNK[Math.max(3, n - 1)] + '기둥', PNK[Math.min(10, n + 1)] + '기둥', PNK[n] + '뿔'];
         return CH(r, '모서리가 ' + 3 * n + '개인 각기둥의 이름은?', names[0], names.slice(1)); },
       function(){ return N('꼭짓점이 ' + (n + 1) + '개인 각뿔의 면은 몇 개?', n + 1); },
@@ -1857,6 +1860,12 @@ var G6 = [
       function(){ return N('밑면 반지름 ' + rr + ' cm, 높이 ' + h + ' cm 원기둥 전개도의 옆면 넓이는? (원주율 3)', 6 * rr * h); }]);
   } }
 ];
+
+/* 분수는 '6분의 3'처럼 위 숫자를 마지막에 읽으니, 뒤에 오는 조사(은 · 는 · 이 · 가 · 을 · 를 · 과 · 와)도 위 숫자에 맞춰요 */
+var FP = ['은는', '이가', '을를', '과와'];
+function fracJo(t){ return typeof t !== 'string' ? t : t.replace(/(\d+)\/(\d+)(은|는|이|가|을|를|과|와)(?=[\s,?]|$)/g, function(m, n, d, j){
+  var pair = FP.filter(function(p){ return p.indexOf(j) >= 0; })[0]; return n + '/' + d + pair['013678'.indexOf(n.slice(-1)) >= 0 ? 0 : 1]; }); }
+[G1, G2, G3, G4, G5, G6].forEach(function(G){ G.forEach(function(s){ var g = s.gen; s.gen = function(L, r){ var p = g(L, r); if (p){ p.q = fracJo(p.q); if (p.hint) p.hint = fracJo(p.hint); } return p; }; }); });
 
 window.SUHAK = {
   areas: { num: '수와 연산', rel: '변화와 관계', geo: '도형과 측정', data: '자료와 가능성' },
