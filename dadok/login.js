@@ -4,16 +4,41 @@
    - 숫자 = dadok_stat/{로그인 번호} { created, lastDay, plat, kinds, days, n } 관리자는 이것만 세요 (n = 읽은 글 수)
    - 이름 붙은 파이어베이스 앱 "dadok" (moontr.site 관리자 로그인과 섞이지 않게) */
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-import { getAuth, onAuthStateChanged, signInWithPopup, GoogleAuthProvider, OAuthProvider, signOut, deleteUser } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import { getAuth, onAuthStateChanged, signInWithPopup, signInWithCredential, signInWithCustomToken, GoogleAuthProvider, OAuthProvider, signOut, deleteUser } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { initializeFirestore, doc, getDoc, setDoc, runTransaction, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 const app = initializeApp({ apiKey:"AIzaSyA3CxawUPIfGeBWyffsNbCSM3ymjKHLH6o", authDomain:"moon-d528d.firebaseapp.com", projectId:"moon-d528d", storageBucket:"moon-d528d.firebasestorage.app", messagingSenderId:"126636401536", appId:"1:126636401536:web:25b8a8296ec42b86f99765" }, "dadok");
 const auth = getAuth(app), db = initializeFirestore(app, { experimentalAutoDetectLongPolling:true });
 const KAKAO = "oidc.kakao", KIND = { "google.com":"구글", "apple.com":"Apple", [KAKAO]:"카카오" };
 const DD = window.DD, S = DD.S;
+/* 아이폰 앱: 휴대폰 로그인 창에서 받은 열쇠를 넘겨요 (미리봄, 수학한장과 같은 방식. 카카오는 로그인 다리 auth/server) */
+const APP = !!window.Capacitor?.isNativePlatform?.(), FA = () => APP ? window.Capacitor.Plugins.FirebaseAuthentication : null, AUTH_BRIDGE = "https://moontr-auth.bellachord.workers.dev";
+const no = m => Object.assign(new Error(m), { say:m });
+async function appIn(kind){
+  const P = FA(); if (!P) throw no("앱을 최신 버전으로 업데이트해 주세요");
+  if (kind === "apple"){
+    const r = await P.signInWithApple({ skipNativeAuth:true }), c = r && r.credential;
+    if (!c || !c.idToken) throw no("Apple 로그인을 하지 못했어요. 다시 눌러 주세요");
+    return signInWithCredential(auth, new OAuthProvider("apple.com").credential({ idToken:c.idToken, rawNonce:c.nonce }));
+  }
+  if (kind === "google"){
+    const r = await P.signInWithGoogle(), c = r && r.credential;
+    if (!c || !c.idToken) throw no("구글 로그인을 하지 못했어요. 다시 눌러 주세요");
+    return signInWithCredential(auth, GoogleAuthProvider.credential(c.idToken, c.accessToken || null));
+  }
+  await P.signInWithOpenIdConnect({ providerId:KAKAO, skipNativeAuth:false });
+  const t = await P.getIdToken({ forceRefresh:false }), idToken = t && t.token;
+  try { await P.signOut(); } catch (e) {}
+  if (!idToken) throw no("카카오 로그인을 하지 못했어요. 다시 눌러 주세요");
+  let j = {};
+  try { const r = await fetch(AUTH_BRIDGE + "/kakao", { method:"POST", headers:{ "Content-Type":"application/json" }, body:JSON.stringify({ idToken }) }); j = await r.json().catch(() => ({})); }
+  catch (e) { throw no("로그인 서버에 연결하지 못했어요. 인터넷을 확인해 주세요"); }
+  if (!j.token) throw no(j.error || "카카오 로그인을 하지 못했어요");
+  return signInWithCustomToken(auth, j.token);
+}
 let user = null, ready = false, timer = null, busy = false, pulling = "";
 const ref = u => doc(db, "dadok_users", u.uid), sref = u => doc(db, "dadok_stat", u.uid);
 const day = () => { const t = new Date(); return `${t.getFullYear()}-${String(t.getMonth()+1).padStart(2,"0")}-${String(t.getDate()).padStart(2,"0")}`; };
-const stat = u => ({ lastDay:day(), plat:"web", kinds:(u.providerData || []).map(p => p.providerId).slice(0, 4), days:{ [day()]:true }, n:S.read.length });
+const stat = u => ({ lastDay:day(), plat:APP ? "ios" : "web", kinds:(u.providerData || []).map(p => p.providerId).slice(0, 4), days:{ [day()]:true }, n:S.read.length });
 const note = t => { if (window.DDuser) window.DDuser.note = t; };
 const setReady = v => { ready = v; if (window.DDuser) window.DDuser.ready = v; };
 const FAIL = "지금은 서버에 저장하지 못했어요. 기록은 이 기기에 그대로 있어요.";
@@ -102,20 +127,22 @@ const INAPP = /KAKAOTALK|NAVER\(inapp|Instagram|FBAN|FBAV|FB_IAB|\bLine\/|DaumAp
 const err = t => { const e = document.getElementById("gErr"); if (e) e.textContent = t; };
 async function signIn(kind){
   if (busy) return; err("");
-  if (INAPP){
+  if (!APP && INAPP){
     if (/KAKAOTALK/i.test(navigator.userAgent)){ location.href = "kakaotalk://web/openExternal?url=" + encodeURIComponent(location.href); return; }
     return err("이 앱 안의 브라우저에서는 로그인이 막혀요. 사파리나 크롬으로 열어 주세요");
   }
   busy = true; const B = document.querySelectorAll(".gb"); B.forEach(b => b.disabled = true);
   try {
     let p;
+    if (APP){ await appIn(kind); DD.shut(); DD.toast("로그인했어요"); return; }
     if (kind === "google"){ p = new GoogleAuthProvider(); p.setCustomParameters({ prompt:"select_account" }); }
     else if (kind === "apple"){ p = new OAuthProvider("apple.com"); p.addScope("email"); p.setCustomParameters({ locale:"ko" }); }
     else p = new OAuthProvider(KAKAO);
     await signInWithPopup(auth, p); DD.shut(); DD.toast("로그인했어요");
   } catch (e) {
-    const m = String((e && e.code) || "");
-    err(/cancel|popup-closed/.test(m) ? "" : /popup-blocked/.test(m) ? "로그인 창이 막혔어요. 브라우저에서 팝업을 허용해 주세요" : /account-exists/.test(m) ? "이미 다른 방법으로 가입한 이메일이에요. 처음 가입한 방법으로 로그인해 주세요" : /network/.test(m) ? "인터넷 연결을 확인해 주세요" : "로그인하지 못했어요. 다시 눌러 주세요");
+    const m = String((e && (e.code || e.message)) || "");
+    if (e && e.say) return err(e.say);
+    err(/cancel|popup-closed|1001|취소/i.test(m) ? "" : /popup-blocked/.test(m) ? "로그인 창이 막혔어요. 브라우저에서 팝업을 허용해 주세요" : /account-exists/.test(m) ? "이미 다른 방법으로 가입한 이메일이에요. 처음 가입한 방법으로 로그인해 주세요" : /network/.test(m) ? "인터넷 연결을 확인해 주세요" : "로그인하지 못했어요. 다시 눌러 주세요");
   } finally { busy = false; B.forEach(b => b.disabled = false); }
 }
 async function logout(){
