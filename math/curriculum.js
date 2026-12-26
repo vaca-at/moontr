@@ -473,7 +473,8 @@ var EST = [['연필의 길이', 15, 'cm'], ['교실 문의 높이', 2, 'm'], ['�
   ['2층 건물의 높이', 7, 'm'], ['공책 긴 쪽의 길이', 25, 'cm'], ['클립의 길이', 3, 'cm'], ['소파의 길이', 2, 'm'], ['기린의 키', 5, 'm'], ['줄넘기 줄의 길이', 2, 'm'], ['칠판 긴 쪽의 길이', 4, 'm']];
 var THEMES = [['과일', ['사과', '포도', '귤', '딸기', '배']], ['계절', ['봄', '여름', '가을', '겨울']], ['동물', ['토끼', '강아지', '고양이', '사자', '판다']],
   ['운동', ['축구', '줄넘기', '수영', '야구', '피구']], ['색깔', ['빨강', '노랑', '파랑', '초록', '보라']], ['간식', ['떡', '빵', '과자', '우유', '젤리']]];
-function theme(r, n){ var t = pk(r, THEMES); return { head: t[0], items: sh(r, t[1]).slice(0, n) }; }
+// 계절처럼 순서가 있는 것은 섞지 않아요 (2026-12-26: 막대그래프가 봄 · 여름 · 겨울 · 가을로 나왔어요). 섞기는 그대로 불러서 다른 문제의 숫자는 바뀌지 않아요
+function theme(r, n){ var t = pk(r, THEMES), it = sh(r, t[1]).slice(0, n); if (t[0] === '계절') it.sort(function(a, b){ return t[1].indexOf(a) - t[1].indexOf(b); }); return { head: t[0], items: it }; }
 
 function placeAsk(r, n, digits){ // n 의 어떤 자리 숫자가 나타내는 값
   // 같은 숫자가 두 번 나오면(220의 2) 답이 둘이 되니, 한 번만 나오는 숫자만 물어요
@@ -1036,7 +1037,7 @@ var G3 = [
 
 { id:'g3-picto', code:'[4수04-01]', area:'data', title:'그림그래프', desc:'큰 그림과 작은 그림이 나타내는 수를 세어요.',
   gen:function(L, r){
-    var vil = sh(r, ['가', '나', '다', '라']).slice(0, 4).map(function(x){ return x + ' 마을'; }), th = pk(r, [['사과', '상자'], ['감자', '상자'], ['우유', '병'], ['쌀', '포대'], ['귤', '상자']]);
+    var vil = sh(r, ['가', '나', '다', '라']).slice(0, 4).sort().map(function(x){ return x + ' 마을'; }), th = pk(r, [['사과', '상자'], ['감자', '상자'], ['우유', '병'], ['쌀', '포대'], ['귤', '상자']]);
     var big = L === 1 ? 10 : 100, small = L === 1 ? 1 : 10, v = vil.map(function(){ return (ri(r, 1, 4) * 10 + ri(r, 0, 5)) * small; }), i = ri(r, 0, 3);
     var svg = pictoSvg(vil, v, big, small, th[1]);
     if (L < 3) return N(vil[i] + '의 ' + jo(th[0], '은', '는') + ' 몇 ' + th[1] + '일까요?', v[i], { svg: svg });
