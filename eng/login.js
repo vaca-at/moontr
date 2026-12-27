@@ -95,6 +95,12 @@ async function erased(u){
 }
 window.ENpush = () => { if (!user) return; clearTimeout(timer); timer = setTimeout(() => ready ? push() : pull(), 2500); };
 
+/* 부모 화면 [실시간]: 서버 기록만 읽어 합쳐요 (올릴 것이 남아 있으면 그쪽이 먼저) */
+window.ENpull = async () => {
+  const u = user, o0 = own; if (!u || !ready || timer || pulling || document.hidden) return;
+  try { const s = await getDoc(ref()); if (user !== u || own !== o0 || !s.exists()) return; const b = EN.raw(); EN.merge(JSON.parse(s.data().d)); if (EN.raw() !== b) EN.refresh(); } catch (e) {}
+};
+
 /* 받기: 기록의 주인을 먼저 정하고 나서 서버에 물어봐요 (연결이 안 돼도 남의 기록과 섞이지 않게) */
 async function pull(){
   const u = user;
