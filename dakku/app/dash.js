@@ -85,14 +85,14 @@ export function open(state, hooks) {
   el.classList.remove('hide'); document.body.style.overflow = 'hidden'; document.body.classList.add('dashing'); const rf = document.getElementById('moontr-refresh'); if (rf) rf.style.visibility = 'hidden';
   boxOpen = false; pickOpen = false; wallOpen = false;
   draw();
-  clearInterval(tick); tick = setInterval(() => { const m = new Date().getMinutes() + ':' + innerWidth + 'x' + innerHeight; if (m !== lastMin) draw(); else live(); }, 500);
+  clearInterval(tick); tick = setInterval(() => { const m = new Date().getMinutes() + ':' + innerWidth + 'x' + innerHeight; if (m !== lastMin && !writing()) draw(); else live(); }, 500);
 }
 function close(go) {
   if (DESK) return;          // 바탕화면은 닫지 않아요
   el.classList.add('hide'); el.innerHTML = ''; document.body.style.overflow = ''; document.body.classList.remove('dashing'); const rf = document.getElementById('moontr-refresh'); if (rf) rf.style.visibility = ''; clearInterval(tick);
   if (go) H.go?.(go);
 }
-addEventListener('resize', () => { if (el && !el.classList.contains('hide')) draw(); });
+addEventListener('resize', () => { if (el && !writing() && !el.classList.contains('hide')) draw(); });
 
 // ── 그리기
 function draw() {
@@ -116,9 +116,11 @@ function draw() {
   }
   const back = `background:${L.back};` + (L.pattern ? `background-image:${patternUrl(L.pattern, L.patternColor)};background-size:${patternSize(L.pattern, W, L.pattern >= 10 ? L.tile : null)}` : '');
   const typing = el.querySelector('.cki'), typed = typing ? typing.value : null;     // 체크리스트에 쓰던 글은 다시 그려도 그대로
+  drawing = true;      // 다시 그리느라 칸이 빠질 때를 '다 썼다'로 알지 않게
   el.innerHTML = `<style>${CSS}</style><div class="dback" style="${back}" data-close="1"></div>${body}
     ${DESK ? deskBits(I, u) : `<button class="dbtn dx" data-a="close" aria-label="다이어리로">${'\u2715'}</button><button class="dbtn dl" data-a="looks">모양</button>`}<button class="dbtn dr" data-a="reload" aria-label="새로고침" title="새로고침 (고친 내용 바로 보기)">\u21BB</button>
     ${boxOpen ? restBox(u, L) : ''}${pickOpen ? picker() : ''}${wallOpen ? wallBox() : ''}`;
+  drawing = false;
   if (typed != null) { const i = el.querySelector('.cki'); if (i) { i.value = typed; i.focus(); } }
   live();
 }
@@ -290,7 +292,8 @@ async function loadSky(force = false) {
 }
 
 // ── 늘 보이는 체크리스트 (2026-12-23 문쌤, 앱 Rest.swift checks 와 같이): 날짜 없이 meta.checks. ＋ 넣기 · 누르면 체크 · ✕ 지우기
-let addingCheck = false;
+let addingCheck = false, drawing = false;
+const writing = () => el?.contains(document.activeElement) && document.activeElement.classList.contains('cki');      // 쓰는 중에는 시계나 자판 때문에 다시 그리지 않아요
 function checks(u, L, narrow = false) {
   const l = S.meta.checks || [], show = l.filter(t => !t.done).concat(l.filter(t => t.done)), done = l.filter(t => t.done).length;
   const box = (on) => on ? `<svg viewBox="0 0 20 20" style="width:${16 * u}px;height:${16 * u}px;flex:none"><rect x="1" y="1" width="18" height="18" rx="4" fill="${WATER}"/><path d="M5.5 10.5l3 3 6-7" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`
@@ -325,7 +328,7 @@ document.addEventListener('keydown', e => {
   if (e.key === 'Escape') { addingCheck = false; draw(); }
 });
 document.addEventListener('change', e => { if (e.target.dataset?.a === 'city' && el?.contains(e.target)) { localStorage.setItem(CITY_KEY, e.target.value); loadSky(true); draw(); } });
-document.addEventListener('focusout', e => { if (e.target.classList?.contains('cki') && addingCheck) { const v = e.target.value; addingCheck = false; if (v.trim()) addCheck(v); else draw(); } });
+document.addEventListener('focusout', e => { if (e.target.classList?.contains('cki') && addingCheck && !drawing) { const v = e.target.value; addingCheck = false; if (v.trim()) addCheck(v); else draw(); } });
 
 // 칸에 들어가는 만큼만 보이게 (그리고 나서 줄 수를 맞춰요)
 function fitEvents() {
@@ -530,7 +533,9 @@ document.addEventListener('click', async e => {
   const ck = e.target.closest('[data-check]'), ckd = e.target.closest('[data-checkdel]');
   if (ckd) { const id = ckd.dataset.checkdel; H.metaEdit(m => { const n = (m.checks || []).length; m.checks = (m.checks || []).filter(t => t.id !== id); if (m.checks.length === n) return false; }).then(() => draw()); draw(); return; }
   if (ck) { const id = ck.dataset.check; H.metaEdit(m => { const t = (m.checks || []).find(x => x.id === id); if (!t) return false; t.done = !t.done; }).then(() => draw()); draw(); return; }
-  if (e.target.closest('[data-a="checkadd"]')) { addingCheck = true; draw(); el.querySelector('.cki')?.focus(); return; }
+  // 체크리스트 칸은 ＋ 를 조금 빗나가도 다이어리로 가지 않고 넣기 줄이 떠요 (2026-12-28 문쌤, 앱 Rest.swift 와 같이)
+  if (e.target.closest('.cki')) return;
+  if (e.target.closest('[data-a="checkadd"]') || e.target.closest('.card')?.querySelector('.ckl')) { addingCheck = true; draw(); el.querySelector('.cki')?.focus(); return; }
   const todo = e.target.closest('[data-todo]');
   if (todo) { const ok = await H.toggleTodo(todo.dataset.day, todo.dataset.todo); if (ok) draw(); return; }
   const go = e.target.closest('[data-go]');
@@ -573,7 +578,7 @@ if (DESK) addEventListener('mousemove', () => {
   const c = el && el.querySelector('.dskc'); if (!c) return;
   c.classList.add('on'); clearTimeout(ctlT); ctlT = setTimeout(() => { ctlT = null; c.classList.remove('on'); }, 2600);
 }, { passive: true });
-document.addEventListener('keydown', e => { if (e.key === 'Escape' && el && !el.classList.contains('hide')) { if (pickOpen || boxOpen || wallOpen) { pickOpen = boxOpen = wallOpen = false; draw(); } else close(); } });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && el && !el.classList.contains('hide') && !e.target.classList?.contains('cki')) { if (pickOpen || boxOpen || wallOpen) { pickOpen = boxOpen = wallOpen = false; draw(); } else close(); } });
 
 const CSS = `
 #dash{position:fixed;inset:0;z-index:80;display:flex;align-items:center;justify-content:center;color:${INK};font-family:'OngleipUnz',sans-serif;user-select:none;-webkit-user-select:none}

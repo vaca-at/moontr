@@ -24,7 +24,8 @@
     trip:   { n:'여행한편', ios:'6845864228', guide:'/trip/guide/', bg:'#2A9D8F', fg:'#FFFFFF' },
     dice:   { n:'똑똑한판', ios:'6840938826', guide:'/dice/guide/', bg:'#3D6BE0', fg:'#FFFFFF' },
     dakku:  { n:'DAKKU', ios:'6849829081', guide:'/dakku/guide/', bg:'#1E686E', fg:'#FFFFFF' },
-    miribom:{ n:'미리봄', ios:'6851901109', guide:'/miribom/guide/', bg:'#BFE8F3', fg:'#1E1E1E' }   // 2026-12-27 출시
+    miribom:{ n:'미리봄', ios:'6851901109', guide:'/miribom/guide/', bg:'#BFE8F3', fg:'#1E1E1E' },   // 2026-12-27 출시
+    dadok:  { n:'다독다독', ios:'6852293296', guide:'/dadok/guide/', bg:'#86C5E2', fg:'#1E1E1E' }   // 2026-12-27 출시
   };
   var me = document.currentScript || {}, ds = me.dataset || {}, A = APPS[ds.app];
   if (!A) return;
