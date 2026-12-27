@@ -93,6 +93,11 @@ async function erased(u){
   DD.keep(); setReady(true); DD.refresh();
   return push();
 }
+/* 부모 화면 [실시간]: 서버 기록만 읽어 합쳐요 (올릴 것이 남아 있으면 그쪽이 먼저) */
+window.DDpull = async () => {
+  const u = user; if (!u || !ready || timer || pulling || document.hidden) return;
+  try { const s = await getDoc(ref()); if (user !== u || !s.exists()) return; const b = DD.raw(); DD.merge(JSON.parse(s.data().d)); if (DD.raw() !== b) DD.refresh(); } catch (e) {}
+};
 window.DDpush = () => { if (!user) return; clearTimeout(timer); timer = setTimeout(() => ready ? push() : pull(), 2500); };
 
 /* 받기: 기록의 주인을 먼저 정하고 나서 서버에 물어봐요 (연결이 안 돼도 남의 기록과 섞이지 않게) */
@@ -153,11 +158,11 @@ async function signIn(kind){
   busy = true; const B = document.querySelectorAll(".gb"); B.forEach(b => b.disabled = true);
   try {
     let p;
-    if (APP){ await appIn(kind); DD.shut(); DD.toast("로그인했어요"); return; }
+    if (APP){ await appIn(kind); DD.inn(); DD.toast("로그인했어요"); return; }
     if (kind === "google"){ p = new GoogleAuthProvider(); p.setCustomParameters({ prompt:"select_account" }); }
     else if (kind === "apple"){ p = new OAuthProvider("apple.com"); p.addScope("email"); p.setCustomParameters({ locale:"ko" }); }
     else p = new OAuthProvider(KAKAO);
-    await signInWithPopup(auth, p); DD.shut(); DD.toast("로그인했어요");
+    await signInWithPopup(auth, p); DD.inn(); DD.toast("로그인했어요");
   } catch (e) {
     const m = String((e && (e.code || e.message)) || "");
     if (e && e.say) return err(e.say);
