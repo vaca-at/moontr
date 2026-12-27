@@ -120,7 +120,7 @@ export default {
   async fetch(req, env) {
     if (req.method === "OPTIONS") return new Response(null, { headers: cors(req) });
     const url = new URL(req.url);
-    if (req.method !== "POST" || !["/kakao", "/merge", "/maum", "/maum/stats", "/maum/tstat", "/dakku/stats", "/hub/counts", "/hub/days", "/ai2027", "/note10", "/math/kid"].includes(url.pathname)) return json(req, { error: "없는 주소예요" }, 404);
+    if (req.method !== "POST" || !["/kakao", "/merge", "/maum", "/maum/stats", "/maum/tstat", "/dakku/stats", "/hub/counts", "/hub/days", "/ai2027", "/note10", "/math/kid", "/kid"].includes(url.pathname)) return json(req, { error: "없는 주소예요" }, 404);
     // 📝 2027ai 연수 AI 총평: 닉네임만 쓰는 연수라 로그인 표 없이, ai2027.js 가 IP 마다 하루 횟수로 막아요
     if (url.pathname === "/ai2027") return ai2027(req, env, json);
     // 📒 우리반 생기부노트: 선생님 PC 마다 키를 넣지 않게 이 서버 키로 Claude (note10.js 가 로그인 표 · 관리자 확인)
@@ -209,6 +209,19 @@ export default {
     let sa; try { sa = JSON.parse(env.FB_SA || ""); } catch (e) { return json(req, { error: "서버 설정(FB_SA)이 없어요" }, 500); }
     const body = await req.json().catch(() => ({}));
 
+    /* 👧 POST /kid { app, token } — 다독다독 · 미리봄 '아이 기기 연결' (2026-12-27, /famlink.js 가 불러요)
+       수학한장(/math/kid)과 같은 방식. 링크 문서({앱}_kidlinks/{머리말_…})가 살아 있을 때만 그 번호의 커스텀 토큰을 돌려줘요 */
+    if (url.pathname === "/kid") {
+      const PRE = { dadok: "dk", miribom: "mb" }, app = String(body.app || ""), t = String(body.token || ""), pre = Object.hasOwn(PRE, app) ? PRE[app] : "";
+      if (!pre || !/^[A-Za-z0-9]{24}$/.test(t)) return json(req, { error: "링크가 올바르지 않아요" }, 400);
+      try {
+        const id = `${pre}_${t}`;
+        const r = await fetch(`https://firestore.googleapis.com/v1/projects/${sa.project_id}/databases/(default)/documents/${app}_kidlinks/${id}`, { headers: { Authorization: "Bearer " + (await adminToken(sa)) } });
+        if (r.status === 404) return json(req, { error: "끊긴 링크예요", gone: true }, 404);
+        if (!r.ok) throw new Error("링크 확인 " + r.status);
+        return json(req, { token: await customToken(sa, id) });
+      } catch (e) { return json(req, { error: "지금은 연결하지 못했어요. 잠시 뒤에 다시 열어 주세요" }, 500); }
+    }
     /* ✏️ POST /math/kid { token } — 수학한장 '아이 폰 연결' (2026-12-20)
        엄마아빠가 문자로 보낸 링크(moontr.site/math/?kid=…)를 아이 폰에서 열면, 그 링크가 아직 살아 있는지(Firestore math_kidlinks/mk_…) 보고
        'mk_…' 번호의 커스텀 토큰을 돌려줘요. 아이 폰은 그 번호로 들어가고, 보안 규칙이 그 가족 기록만 읽고 쓰게 해요. 엄마아빠가 끊으면(문서 지움) 바로 막혀요 */
