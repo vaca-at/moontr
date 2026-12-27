@@ -1,0 +1,44 @@
+/* 영어한장 기록 (2026-12-27). 다독다독과 같은 방식: 아이마다 기록을 따로 두고, 로그인하면 login.js 가 한 묶음으로 서버에 올려요
+   - 지금 쓰는 아이의 기록 S = eng-v1, 다른 아이 = eng-k-번호, 아이들 이름표 = eng-kids
+   - done = { '학년.주제.갈래': [처음 한 날, 한 횟수] }. 사과 한 개 = done 한 줄 */
+window.ST=(()=>{
+const LS={get:k=>{try{return JSON.parse(localStorage.getItem(k)||'null')}catch(e){return null}},put:(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){return false}},del:k=>{try{localStorage.removeItem(k)}catch(e){}}};
+const DEF={g:'34',th:1,t:'otter',auto:1,ko:1,slow:1,snd:1,ok:0,done:{},star:[],un:{}},SET=['g','th','t','auto','ko','slow','snd','ok'];
+const fresh=o=>Object.assign(JSON.parse(JSON.stringify(DEF)),o||{}),rid=()=>Math.random().toString(36).slice(2,10)+Date.now().toString(36);
+const isO=x=>x&&typeof x==='object'&&!Array.isArray(x);
+const tidy=T=>{if(!isO(T.done))T.done={};if(!Array.isArray(T.star))T.star=[];if(!isO(T.un))T.un={};if(!['12','34','56'].includes(T.g))T.g='34';if(T.th!==2)T.th=1;if(!ART.N[T.t])T.t='otter';return T};
+const S=tidy(fresh(LS.get('eng-v1')));
+const KF=['cat','dog','bird','frog','bee','duck','robot','star','pig','flower','boat','kite'],K0=()=>({L:[{i:'a',n:'',f:'cat',m:0}],del:[]});
+let KD=LS.get('eng-kids');if(!isO(KD)||!Array.isArray(KD.L)||!KD.L.length)KD=K0();if(!Array.isArray(KD.del))KD.del=[];
+const kidI=()=>S.kid||'a',kidO=i=>KD.L.find(k=>k.i===(i||kidI())),kkey=i=>'eng-k-'+i;
+const bare=o=>{const{uid,sv,kid,...r}=o||{};return r},recOf=i=>i===kidI()?S:LS.get(kkey(i))||{};
+let LW=null;try{LW=localStorage.getItem('eng-v1')}catch(e){}
+let full=0;
+/* 다른 탭에서 다른 아이를 고르고 있으면, 이 탭의 기록은 그 아이 자리에 따로 적어요 */
+const keep=force=>{const j=JSON.stringify(S);try{const o=force===true?null:LS.get('eng-v1');if(o&&(o.uid||'')===(S.uid||'')&&(o.kid||'a')!==kidI()){localStorage.setItem(kkey(kidI()),JSON.stringify(bare(S)));return true}localStorage.setItem('eng-v1',j);LW=j;full=0;return true}catch(e){if(!full){full=1;window.EN&&EN.toast('이 기기에 저장하지 못했어요. 저장 공간을 확인해 주세요')}return false}};
+const save=()=>{S.at=Date.now();window.ENpush&&window.ENpush();window.ENwid&&window.ENwid();return keep()};
+/* 합치기: 한 학습지는 모두 모으고(먼저 한 날, 많은 횟수), 별표는 나중에 누른 쪽, 설정은 나중에 고친 쪽 */
+const mix=(T,o)=>{tidy(T);if(!isO(o))return;Object.entries(isO(o.done)?o.done:{}).forEach(([k,v])=>{if(!Array.isArray(v))return;const m=T.done[k];T.done[k]=m?[m[0]<v[0]?m[0]:v[0],Math.max(m[1]||1,v[1]||1)]:v});
+ const u=isO(o.un)?o.un:{},all=new Set([...T.star,...(Array.isArray(o.star)?o.star:[])]);T.star=[...all].filter(w=>{const a=T.un[w]||0,b=u[w]||0;return b>a?(o.star||[]).includes(w):a>b?T.star.includes(w):true});Object.entries(u).forEach(([w,t])=>{if(t>(T.un[w]||0))T.un[w]=t});
+ if((o.at||0)>(T.at||0)){SET.forEach(k=>{if(k in o)T[k]=o[k]});T.at=o.at}tidy(T)};
+const load=o=>{Object.keys(S).forEach(k=>delete S[k]);Object.assign(S,fresh(o));tidy(S);return keep(true)};
+/* 가족 기록 한 묶음(서버에 올리는 모양): 맨 위는 첫 아이(a), 다른 아이는 K 에, 이름표는 kids 에 */
+const pack=()=>{const K={};KD.L.forEach(k=>K[k.i]=bare(recOf(k.i)));const a=K.a||{};delete K.a;return JSON.stringify({...a,kids:{L:KD.L,del:KD.del},K})};
+const some=o=>!!(o&&(Object.keys(o.done||{}).length||(o.star||[]).length)),keepK=()=>LS.put('eng-kids',KD);
+const mergeAll=o=>{if(!isO(o))return false;const b=pack(),{kids,K,...top}=o,R=kids&&Array.isArray(kids.L)?kids:K0(),del=[...new Set([...(R.del||[]),...KD.del])].slice(-50),M=new Map();
+ [...R.L,...KD.L].forEach(k=>{if(!k||!k.i||del.includes(k.i))return;const x=M.get(k.i);if(!x||(k.m||0)>(x.m||0))M.set(k.i,k)});const cur=kidI(),gone=KD.L.filter(k=>del.includes(k.i)).map(k=>k.i);if(!M.size)M.set('a',K0().L[0]);
+ KD={L:[...M.values()],del};keepK();gone.forEach(i=>i!==cur&&LS.del(kkey(i)));if(!M.has(cur)){const n=KD.L[0].i,{uid,sv}=S;load({...recOf(n),uid,sv,kid:n});LS.del(kkey(cur))}
+ KD.L.forEach(k=>{const x=k.i==='a'?top:(K||{})[k.i];if(!x)return;if(k.i===kidI()){mix(S,x);keep()}else{const T=fresh(LS.get(kkey(k.i)));mix(T,x);LS.put(kkey(k.i),T)}});return pack()!==JSON.stringify(o)||pack()!==b};
+/* 이 기기에서 쓰던 첫 아이(a)를 새 아이로 옮겨요: 아이가 여럿인 가족 기록과 합칠 때 남의 기록에 섞이지 않게 */
+const apart=(o,n)=>{const R=o&&o.kids&&Array.isArray(o.kids.L)?o.kids.L:K0().L,me=KD.L.find(k=>k.i==='a');if(!me||!R.length)return;const mine=recOf('a'),same=me.n&&R.find(k=>k.n===me.n),i=same?same.i:R.length>1||me.n&&R[0].n?rid():'a';if(i==='a')return;if(!some(mine)&&!me.n){if(kidI()==='a'){const{uid,sv,th}=S;load({th,uid,sv,ok:1})}return}
+ const X=bare(mine);if(kidI()==='a'){S.kid=i;keep(true)}else{LS.put(kkey(i),X);LS.del(kkey('a'))}KD.L=KD.L.map(k=>k.i==='a'?{...k,i,n:k.n||n||'',m:Date.now()}:k);keepK()};
+const blankAll=()=>{KD.L.forEach(k=>LS.del(kkey(k.i)));KD=K0();keepK();return load({th:S.th,g:S.g,ok:S.ok})};
+const toKid=i=>{if(i===kidI()||!KD.L.some(k=>k.i===i))return true;const o=kidI(),{uid,sv}=S,x=LS.get(kkey(i))||{};if(KD.L.some(k=>k.i===o)&&!LS.put(kkey(o),bare(S))){EN.toast('저장 공간이 모자라 바꾸지 못했어요');return false}load({th:S.th,t:S.t,auto:S.auto,ko:S.ko,slow:S.slow,snd:S.snd,ok:1,...x,uid,sv,...(i==='a'?{}:{kid:i})});LS.del(kkey(i));return true};
+const saveKid=k=>{const t=Date.now();if(k.i){KD.L=KD.L.map(x=>x.i===k.i?{i:x.i,n:k.n,f:k.f,m:t}:x);if(k.i===kidI())S.g=k.g;else LS.put(kkey(k.i),{...fresh(recOf(k.i)),g:k.g,at:t})}else{k.i=rid();KD.L.push({i:k.i,n:k.n,f:k.f,m:t});LS.put(kkey(k.i),fresh({g:k.g,th:S.th,t:S.t,ok:1,at:t}))}const r=keepK();save();return r&&k.i};
+const delKid=i=>{if(KD.L.length<2)return;if(i===kidI())toKid(KD.L.find(k=>k.i!==i).i);KD.L=KD.L.filter(k=>k.i!==i);KD.del.push(i);KD.del=KD.del.slice(-50);LS.del(kkey(i));keepK();save()};
+const sync=()=>{let j,o;try{j=localStorage.getItem('eng-v1');o=JSON.parse(j)}catch(e){return}if(!o||j===LW)return;const kd=LS.get('eng-kids');if(kd&&Array.isArray(kd.L)&&kd.L.length)KD=kd;if((o.uid||'')===(S.uid||'')&&(o.kid||'a')===kidI()){if(o.sv)S.sv=1;mix(S,o);keep()}else load(o);EN.refresh()};
+addEventListener('storage',e=>{if(e.key==='eng-v1'||e.key==='eng-kids')sync()});
+const api={S,LS,KF,kidI,kidO,recOf,save,saveKid,delKid,toKid,get kids(){return KD.L}};
+/* login.js 가 쓰는 이음매. 화면 쪽(toast, shut …)은 app.js 가 채워요 */
+window.EN={S,merge:mergeAll,keep,load:o=>blankAll()&&(mergeAll(o),!0),sync,raw:pack,mixIn:o=>{if(!o)return;const{kids,K,...x}=o;mix(S,x);keep()},has:()=>KD.L.some(k=>k.n||some(recOf(k.i))),blank:blankAll,apart,toKid,nread:()=>KD.L.reduce((n,k)=>n+Object.keys(recOf(k.i).done||{}).length,0),kids:()=>KD.L,toast(){},shut(){},refresh(){}};
+return api})();

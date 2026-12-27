@@ -209,10 +209,10 @@ export default {
     let sa; try { sa = JSON.parse(env.FB_SA || ""); } catch (e) { return json(req, { error: "서버 설정(FB_SA)이 없어요" }, 500); }
     const body = await req.json().catch(() => ({}));
 
-    /* 👧 POST /kid { app, token } — 다독다독 · 미리봄 '아이 기기 연결' (2026-12-27, /famlink.js 가 불러요)
+    /* 👧 POST /kid { app, token } — 다독다독 · 미리봄 · 영어한장 '아이 기기 연결' (2026-12-27, /famlink.js 가 불러요)
        수학한장(/math/kid)과 같은 방식. 링크 문서({앱}_kidlinks/{머리말_…})가 살아 있을 때만 그 번호의 커스텀 토큰을 돌려줘요 */
     if (url.pathname === "/kid") {
-      const PRE = { dadok: "dk", miribom: "mb" }, app = String(body.app || ""), t = String(body.token || ""), pre = Object.hasOwn(PRE, app) ? PRE[app] : "";
+      const PRE = { dadok: "dk", miribom: "mb", eng: "en" }, app = String(body.app || ""), t = String(body.token || ""), pre = Object.hasOwn(PRE, app) ? PRE[app] : "";
       if (!pre || !/^[A-Za-z0-9]{24}$/.test(t)) return json(req, { error: "링크가 올바르지 않아요" }, 400);
       try {
         const id = `${pre}_${t}`;
