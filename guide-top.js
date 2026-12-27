@@ -21,7 +21,8 @@
     cat:    { c:'#2E7F96', id:'6846738340', g:'생산성' },
     wifi:   { c:'#1C7896', id:'6847946077', g:'유틸리티' },
     math:   { c:'#3E8E7A', id:'6849831361', g:'교육' },
-    dakku:  { c:'#2E8FA8', id:'6849829081', g:'라이프스타일' }      // 2026-12-22 출시 (soon:1 을 붙이면 '심사 중', 앱스토어에 나오면 저절로 '받기')
+    dakku:  { c:'#2E8FA8', id:'6849829081', g:'라이프스타일' },
+    miribom:{ c:'#2F7D32', id:'6851901109', g:'교육' }      // 2026-12-27 출시 (soon:1 을 붙이면 '심사 중', 앱스토어에 나오면 저절로 '받기')
   };
   var app = (window.MOONTR_APPS || []).filter(function (a) { return a.k === k; })[0], more = MORE[k];
   if (!app || !more || document.getElementById('gTop')) return;
