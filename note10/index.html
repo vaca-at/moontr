@@ -6953,13 +6953,19 @@ function nwState(st, k) { const t = st.final[k], b = nbytes(t), a = nwA(k); retu
 /* 📌 공통 문구 날짜별 결석 체크 (2026-12-28): 공통 문구를 '(2026.03.12.)' 날짜마다 조각으로 나눠,
    그날 결석한 친구는 그 조각을 빼고 넣어요. 저장: st.abs = { '2026.03.12': 1 } */
 function cmParts(k) {
+  // 문장마다 나눠요 ('함.' 뒤 띄어쓰기 · 줄바꿈). 날짜 안의 점은 뒤가 띄어쓰기가 아니라 안 잘려요. 문장 속 첫 날짜(기간이면 첫날~끝날)가 그 문장의 날짜
   const c = commonOf(k); if (!c) return [];
-  const P = [], re = /[^]*?\((\d{4})\s*\.\s*(\d{1,2})\s*\.\s*(\d{1,2})\s*\.?\)\s*\.?/g; let m, last = 0;
-  while ((m = re.exec(c))) { const t = m[0].trim(), d = `${m[1]}.${m[2].padStart(2, '0')}.${m[3].padStart(2, '0')}`; P.push({ t, d, md: `${+m[2]}.${+m[3]}`, label: (t.match(/^(.{2,24}?교육)/) || [, t.slice(0, 12)])[1] }); last = re.lastIndex; }
-  const rest = c.slice(last).trim(); if (rest) P.push({ t: rest, d: '', md: '', label: rest.slice(0, 12) });
+  const bits = c.split(/(?<=[.!?])(\s+)/), P = [];
+  for (let i = 0; i < bits.length; i += 2) {
+    const t = bits[i].trim(), sep = bits[i + 1] || ''; if (!t) continue;
+    const m = t.match(/\((\d{4})\s*\.\s*(\d{1,2})\s*\.\s*(\d{1,2})\s*\.?(?:\s*[-~～]\s*(?:(\d{4})\s*\.\s*)?(\d{1,2})\s*\.\s*(\d{1,2})\s*\.?)?\s*\)/);
+    if (!m) { P.push({ t, sep, d: '', md: '', label: t.slice(0, 12) }); continue; }
+    const p2 = x => String(x).padStart(2, '0'), d0 = `${m[1]}.${p2(m[2])}.${p2(m[3])}`, rng = m[6] ? `~${p2(m[5])}.${p2(m[6])}` : '';
+    P.push({ t, sep, d: d0 + rng, md: `${+m[2]}.${+m[3]}${m[6] ? `~${+m[5]}.${+m[6]}` : ''}`, label: t.slice(0, m.index).trim().slice(-22) || t.slice(0, 12) });
+  }
   return P;
 }
-function cmFor(st, k) { const P = cmParts(k); return P.filter(p => !p.d || !st.abs?.[p.d]).map(p => p.t).join(' '); }
+function cmFor(st, k) { return cmParts(k).filter(p => !p.d || !st.abs?.[p.d]).map(p => p.t + (/\n/.test(p.sep) ? '\n' : ' ')).join('').trim(); }
 function nwAbsAll() { const L = D.students.filter(s => s.abs && Object.keys(s.abs).length); if (!confirm(`결석 표시를 모두 지우고 ${nwList().length}명 모두 출석으로 할까요?`)) return; L.forEach(s => { s.abs = {}; saveStudent(s); }); render(); toast('모두 출석으로 표시했어요'); }
 function nwAbs(id, d) { const st = D.students.find(x => x.id === id); if (!st) return; const a = { ...(st.abs || {}) }; a[d] ? delete a[d] : (a[d] = 1); st.abs = a; saveStudent(st); render(); }
 const nwHasMat = st => !!((st.self && Object.keys(st.self.a || {}).length) || (st.reads || []).length);
@@ -7056,7 +7062,7 @@ function nwRMat(st, k) {
   const S = [];
   S.push(`<div class="nw-rsum">${sum.map(([t, y]) => `<span class="${y ? 'y' : ''}">${t}</span>`).join('')}</div>`);
   { const P = cmParts(k); if (P.length) { const c = cmFor(st, k), inn = c && (st.final[k] || '').includes(c.slice(0, 30)), off = P.filter(p => p.d && st.abs?.[p.d]).length;
-    S.push(sec('학년 공통 문구', `${nbytes(c)}B${off ? ` · 결석한 날 ${off}개 빠짐` : ''}`, `<div class="nw-qa"><div class="a" style="line-height:1.75">${P.map(p => p.d && st.abs?.[p.d] ? `<s style="color:#b9aaa5" title="결석한 날이라 빠져요">${esc(p.t)}</s>` : esc(p.t)).join(' ')}</div>
+    S.push(sec('학년 공통 문구', `${nbytes(c)}B${off ? ` · 결석한 날 ${off}개 빠짐` : ''}`, `<div class="nw-qa"><div class="a" style="line-height:1.75">${P.map(p => (p.d && st.abs?.[p.d] ? `<s style="color:#b9aaa5" title="결석한 날이라 빠져요">${esc(p.t)}</s>` : esc(p.t)) + (/\n/.test(p.sep) ? '<br>' : ' ')).join('')}</div>
       <div style="padding:0 11px 10px;display:flex;gap:6px;align-items:center;flex-wrap:wrap">${inn ? '<span class="nw-chip nw-c-ok">왼쪽 칸에 들어 있음</span>' : '<span class="nw-chip nw-c-no">아직 안 넣음</span>'}<span class="nw-mini">날짜별 출결은 왼쪽 글 칸 아래에서 바꿔요 · 문구 고치기는 [관리 › 학년 공통 문구]</span><span style="margin-left:auto;display:flex;gap:6px">${inn ? '' : `<button class="nw-b sm" onclick="nwCommon('${k}')">왼쪽에 넣기</button>`}<button class="nw-b g sm" onclick="copyText(cmFor(nwCur('${k}'),'${k}'))">복사</button></span></div></div>`)); } }
   CCV = []; { const has = D.students.some(x => Object.values(x.cdocs || {}).some(d => ccArea(d) === k)); if (k === '진로' || has) S.push(sec(CT[0], CT[1], ccCards(st, k) + ccBox(!has, k))); else S.push(`<div class="nw-rsec" style="margin-top:-4px">${ccBox(false, k)}</div>`); }
   if (nice) S.push(sec('나이스에 이미 있는 글', nbytes(nice) + 'B', `<div class="nw-doc"><div class="x" style="padding-top:10px">${esc(nice)}</div><div style="padding:0 11px 10px"><button class="nw-b g sm" onclick="nwNiceIn('${k}')">왼쪽 칸으로 가져오기</button></div></div>`));
