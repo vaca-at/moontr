@@ -2895,44 +2895,47 @@ function ccParse(aoa, file) {
   if (!rows.length) throw new Error('우리 반 학번(5자리)이나 학년 · 반 · 번호 칸이 있는 줄을 찾지 못했어요');
   const title = aoa.slice(0, Math.max(hi, 0)).map(r => r.map(T).filter(Boolean)).filter(r => r.length === 1).map(r => r[0]).join(' ').replace(/^\d{4}\s*학년도\s*/, '');
   const all = rows.map(r => r.f.map(x => x.v).join(' ')).join(' ');
-  const src = title || (h.some(x => /희망/.test(x)) ? '진로 수업 정리' : /전공\s*탐색|현장\s*방문|직업인|인터뷰/.test(all) ? '현장방문 진로탐색' : String(file || '').replace(/\.[a-z]+$/i, '') || '진로 자료');
+  const src = title || (/아침\s*자습|자율\s*학습|더러닝랩|데이브레이크/.test(all) ? '교내 아침자습' : h.some(x => /희망/.test(x)) ? '진로 수업 정리' : /전공\s*탐색|현장\s*방문|직업인|인터뷰/.test(all) ? '현장방문 진로탐색' : String(file || '').replace(/\.[a-z]+$/i, '') || '진로 자료');
   return { src: src.slice(0, 40), rows, file, skip, miss: rows.filter(r => !byNum(r.no)).map(r => r.no) };
 }
-async function ccFile(input) { const f = input.files[0]; input.value = ''; if (!f) return; try { CCP = ccParse(await fileRows(f), f.name); render(); } catch (e) { toast('🧭 ' + e.message); } }
-function ccPaste() { const t = $('#ccTsv')?.value || ''; if (!t.trim()) return toast('진로 선생님 표를 복사해 붙여 넣어 주세요'); try { CCP = ccParse(tsvRows(t), '붙여 넣기'); render(); } catch (e) { toast('🧭 ' + e.message); } }
-function ccSrcs() { const m = new Map(); D.students.forEach(st => Object.keys(st.cdocs || {}).forEach(k => m.set(k, (m.get(k) || 0) + 1))); return [...m]; }
+const CC_T = { 자율: ['학교 자료', '아침자습 · 학교 행사 · 학급 활동 표', '교내 아침자습 · 학교 행사 · 학급 활동 기록'], 진로: ['진로 선생님 자료', '진로 수업 · 특강 · 현장방문', '진로 수업 정리 · 진로특강 안내 · 현장방문 진로탐색'], 행특: ['학교 자료', '행발에 쓸 표', '상담 · 생활 기록'] };
+const ccArea = d => d.area || '진로';
+async function ccFile(input, k = '진로') { const f = input.files[0]; input.value = ''; if (!f) return; try { CCP = { ...ccParse(await fileRows(f), f.name), area: k }; render(); } catch (e) { toast('🧭 ' + e.message); } }
+function ccPaste(k = '진로') { const t = $('#ccTsv')?.value || ''; if (!t.trim()) return toast('표를 복사해 붙여 넣어 주세요'); try { CCP = { ...ccParse(tsvRows(t), '붙여 넣기'), area: k }; render(); } catch (e) { toast('🧭 ' + e.message); } }
+function ccSrcs(a) { const m = new Map(); D.students.forEach(st => Object.entries(st.cdocs || {}).forEach(([k, d]) => { if (!a || ccArea(d) === a) m.set(k, (m.get(k) || 0) + 1); })); return [...m]; }
 function ccSave() {
   const p = CCP; if (!p) return; const src = ($('#ccSrc')?.value || p.src).trim().slice(0, 40) || '진로 자료'; let n = 0;
-  p.rows.forEach(r => { const st = byNum(r.no); if (!st) return; st.cdocs = { ...(st.cdocs || {}), [src]: { f: r.f, at: Date.now(), file: p.file } }; saveStudent(st); n++; });
+  p.rows.forEach(r => { const st = byNum(r.no); if (!st) return; st.cdocs = { ...(st.cdocs || {}), [src]: { f: r.f, at: Date.now(), file: p.file, area: p.area || '진로' } }; saveStudent(st); n++; });
   CCP = null; render(); toast(`🧭 '${src}' ${n}명을 넣었어요`);
 }
-function ccDel(i) {
-  const src = ccSrcs()[i]?.[0]; if (!src || !confirm(`'${src}' 자료를 반 전체에서 지울까요?`)) return;
+function ccDel(i, a) {
+  const src = ccSrcs(a)[i]?.[0]; if (!src || !confirm(`'${src}' 자료를 반 전체에서 지울까요?`)) return;
   D.students.forEach(st => { if (st.cdocs?.[src]) { const o = { ...st.cdocs }; delete o[src]; st.cdocs = o; saveStudent(st); } });
   render(); toast('지웠어요');
 }
-function ccBox(open) {
-  const p = CCP, L = ccSrcs();
-  return `<details class="nw-rmore" ${open || p ? 'open' : ''}><summary>▸ 진로 선생님 자료 넣기 <span class="nw-mini">${L.length ? L.map(([k, n]) => esc(k) + ' ' + n + '명').join(' · ') : '아직 없음'}</span></summary>
-    <div class="nw-mini" style="margin-bottom:6px">진로 수업 정리 · 진로특강 안내 · 현장방문 진로탐색 같은 표를 하나씩 넣어요. 엑셀에서 <b>학번(또는 학년 · 반 · 번호)부터 내용 칸까지</b> 복사해 붙여 넣거나 파일을 올려요. 머리글은 없어도 돼요. 🔒 이름은 저장하지 않아요.</div>
+function ccBox(open, k = '진로') {
+  const p = CCP && (CCP.area || '진로') === k ? CCP : null, L = ccSrcs(k), T = CC_T[k] || CC_T.진로;
+  return `<details class="nw-rmore" ${open || p ? 'open' : ''}><summary>▸ ${T[0]} 넣기 <span class="nw-mini">${L.length ? L.map(([k, n]) => esc(k) + ' ' + n + '명').join(' · ') : '아직 없음'}</span></summary>
+    <div class="nw-mini" style="margin-bottom:6px">${T[2]} 같은 표를 하나씩 넣어요. 이 탭(${esc(nwA(k)[4])})에서 넣은 표는 이 탭 오른쪽에 보여요. 엑셀에서 <b>학번(또는 학년 · 반 · 번호)부터 내용 칸까지</b> 복사해 붙여 넣거나 파일을 올려요. 머리글은 없어도 돼요. 🔒 이름은 저장하지 않아요.</div>
     <textarea id="ccTsv" style="width:100%;min-height:70px;font-size:12.5px;border:1px solid var(--ln);border-radius:6px;padding:6px 8px" placeholder="여기에 붙여 넣기"></textarea>
-    <div style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap"><button class="nw-b g sm" onclick="ccPaste()">미리 보기</button><label class="nw-b g sm" style="cursor:pointer">엑셀 올리기<input type="file" accept=".xlsx,.xls,.csv" hidden onchange="ccFile(this)"></label></div>
+    <div style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap"><button class="nw-b g sm" onclick="ccPaste('${k}')">미리 보기</button><label class="nw-b g sm" style="cursor:pointer">엑셀 올리기<input type="file" accept=".xlsx,.xls,.csv" hidden onchange="ccFile(this,'${k}')"></label></div>
     ${p ? `<div style="margin-top:8px;background:#fffaf7;border:1px solid var(--ln);border-radius:6px;padding:8px 10px"><b style="font-size:13px">미리 보기 · ${esc(p.file)}</b>
       <div style="display:flex;gap:6px;align-items:center;margin:6px 0"><span class="nw-mini">자료 이름</span><input id="ccSrc" value="${esc(p.src)}" style="flex:1;font-size:13px;border:1px solid var(--ln);border-radius:6px;padding:4px 8px"></div>
       <div class="nw-mini" style="margin:3px 0 6px">우리 반 ${p.rows.length}명 · 칸: ${esc([...new Set(p.rows.flatMap(r => r.f.map(x => x.h)))].join(', '))}${p.miss.length ? ` (친구 목록에 없는 번호 ${p.miss.join(', ')} 는 건너뛰어요)` : ''}${p.skip ? ` · 건너뛴 줄 ${p.skip}개` : ''}</div>
       <div style="max-height:180px;overflow:auto">${p.rows.map(r => `<div style="font-size:12.5px;padding:3px 0;border-bottom:1px dashed var(--ln)"><b>${r.no}번</b> ${esc(r.f[0].v.slice(0, 50))}${r.f[0].v.length > 50 ? '…' : ''} <span class="nw-mini">칸 ${r.f.length}개</span></div>`).join('')}</div>
       <div class="nw-mini" style="margin-top:6px">같은 자료 이름이 이미 있으면 새것으로 바뀌어요.</div>
       <div style="display:flex;gap:6px;margin-top:6px"><button class="nw-b sm" onclick="ccSave()">${p.rows.length - p.miss.length}명 넣기</button><button class="nw-b g sm" onclick="CCP=null;render()">그만</button></div></div>` : ''}
-    ${L.length ? `<div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap">${L.map(([k, n], i) => `<button class="nw-b g sm" onclick="ccDel(${i})">🗑 ${esc(k)} (${n}명)</button>`).join('')}</div>` : ''}
+    ${L.length ? `<div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap">${L.map(([nm, n], i) => `<button class="nw-b g sm" onclick="ccDel(${i},'${k}')">🗑 ${esc(nm)} (${n}명)</button>`).join('')}</div>` : ''}
   </details>`;
 }
-function ccCards(st) {
-  const C = Object.entries(st.cdocs || {});
-  if (!C.length) return '<div class="nw-mc" style="border-style:dashed"><span class="nw-chip nw-c-no">아직 없음</span> <span class="nw-mini">아래 칸에 진로 선생님 표를 붙여 넣으면 친구마다 들어와요</span></div>';
+function ccIn(k, n) { const st = nwCur(k), t = CCV[n]; if (!st || !t) return; if ((st.final[k] || '').includes(t.slice(0, 30))) return toast('이미 들어 있어요'); st.final[k] = st.final[k] ? st.final[k].trim() + ' ' + t : t; saveStudent(st); render(); toast('왼쪽 칸 끝에 붙였어요'); }
+function ccCards(st, k = '진로') {
+  const C = Object.entries(st.cdocs || {}).filter(([, d]) => ccArea(d) === k);
+  if (!C.length) return '<div class="nw-mc" style="border-style:dashed"><span class="nw-chip nw-c-no">아직 없음</span> <span class="nw-mini">아래 칸에 표를 붙여 넣으면 친구마다 들어와요</span></div>';
   return C.map(([src, d]) => {
     const F = d.f.slice().sort((x, y) => /최종/.test(y.h) - /최종/.test(x.h));
     return `<div class="nw-qa"><div class="q"><b>${esc(src)}</b><span class="nw-mini" style="margin-left:auto">${[d.file, nwDay(d.at)].filter(Boolean).map(esc).join(' · ')}</span></div>${F.map(x => { const n = CCV.push(x.v) - 1, fin = /최종/.test(x.h);
-      return `<div style="padding:7px 11px;border-top:1px dashed var(--ln);${fin ? 'background:#fff6d6' : ''}"><div style="display:flex;gap:6px;align-items:center;margin-bottom:3px"><span class="nw-chip ${fin ? 'nw-c-ok' : ''}">${esc(x.h)}</span><span class="nw-mini">${nbytes(x.v)}B</span><button class="nw-b g sm" style="margin-left:auto" onclick="copyText(CCV[${n}])">복사</button></div><div style="white-space:pre-wrap;font-size:13px;line-height:1.6">${esc(x.v)}</div></div>`; }).join('')}</div>`;
+      return `<div style="padding:7px 11px;border-top:1px dashed var(--ln);${fin ? 'background:#fff6d6' : ''}"><div style="display:flex;gap:6px;align-items:center;margin-bottom:3px"><span class="nw-chip ${fin ? 'nw-c-ok' : ''}">${esc(x.h)}</span><span class="nw-mini">${nbytes(x.v)}B</span><button class="nw-b g sm" style="margin-left:auto" onclick="copyText(CCV[${n}])">복사</button><button class="nw-b g sm" onclick="ccIn('${k}',${n})">왼쪽에 넣기</button></div><div style="white-space:pre-wrap;font-size:13px;line-height:1.6">${esc(x.v)}</div></div>`; }).join('')}</div>`;
   }).join('');
 }
 
@@ -7046,19 +7049,20 @@ function nwRMat(st, k) {
   const R = st.reads || [], ev = nwEvents(st), ep = (st.episodes || []).slice().reverse(), nice = nwNice(st, k), sf = st.self && Object.keys(st.self.a || {}).length;
   const sum = [[sf ? `자기평가서 ${Object.keys(st.self.a).length}문항` : '자기평가서 안 냄', sf], [`독후감 · 보고서 ${R.length}`, R.length], [`행사 ${ev.length}`, ev.length], [`일화 ${ep.length}`, ep.length]];
   const cn = Object.keys(st.cdocs || {}).length;
-  if (k === '진로') sum.unshift([cn ? `진로 선생님 자료 ${cn}` : '진로 선생님 자료 없음', cn]);
+  const cn2 = Object.values(st.cdocs || {}).filter(d => ccArea(d) === k).length, CT = CC_T[k] || CC_T.진로;
+  if (k === '진로' || cn2) sum.unshift([cn2 ? `${CT[0]} ${cn2}` : `${CT[0]} 없음`, cn2]);
   const sec = (t, sub, body) => `<div class="nw-rsec"><h5>${t}${sub ? `<span class="nw-mini">${sub}</span>` : ''}</h5>${body}</div>`;
   const doc = (chip, title, sub, text, open) => `<details class="nw-doc" ${open ? 'open' : ''}><summary>${chip}<b>${title}</b><span class="nw-mini">${sub}</span></summary><div class="x">${esc(text || '(글이 없어요)')}</div></details>`;
   const S = [];
   S.push(`<div class="nw-rsum">${sum.map(([t, y]) => `<span class="${y ? 'y' : ''}">${t}</span>`).join('')}</div>`);
-  if (k === '진로') { CCV = []; S.push(sec('진로 선생님 자료', '진로 수업 · 특강 · 현장방문', ccCards(st) + ccBox(!D.students.some(x => x.cdocs && Object.keys(x.cdocs).length)))); }
+  CCV = []; { const has = D.students.some(x => Object.values(x.cdocs || {}).some(d => ccArea(d) === k)); if (k === '진로' || has) S.push(sec(CT[0], CT[1], ccCards(st, k) + ccBox(!has, k))); else S.tail = `<div class="nw-rsec">${ccBox(false, k)}</div>`; }
   if (nice) S.push(sec('나이스에 이미 있는 글', nbytes(nice) + 'B', `<div class="nw-doc"><div class="x" style="padding-top:10px">${esc(nice)}</div><div style="padding:0 11px 10px"><button class="nw-b g sm" onclick="nwNiceIn('${k}')">왼쪽 칸으로 가져오기</button></div></div>`));
   S.push(sec('자기평가서', st.self ? [st.self.file, st.self.at ? nwDay(st.self.at) : ''].filter(Boolean).map(esc).join(' · ') : '', nwSelfQA(st, k)));
   if (R.length) S.push(sec('독후감 · 탐구 보고서', `${R.length}개`, R.map((r, i) => doc(`<span class="nw-chip nw-c-ok">${esc(r.kind || '독후감')}</span>`, esc(r.title ? '『' + r.title + '』' : r.file || '제목 없음'), [r.title && r.file ? esc(r.file) : '', nwDay(r.at || r.date)].filter(Boolean).join(' · '), r.text, i === 0 && R.length === 1)).join('')));
   if (ev.length) S.push(sec('공통 행사', `${ev.length}개 참여`, ev.map(x => { const i = x.indexOf(': '); return `<div class="nw-qa"><div class="q"><b>${esc(x.slice(0, i))}</b></div><div class="a">${esc(x.slice(i + 2))}</div></div>`; }).join('')));
   if (ep.length) S.push(sec('담임 일화 · 메모', `${ep.length}개 · 최근 ${esc(ep[0].date || '')}`, ep.slice(0, 15).map(e => `<div class="nw-qa"><div class="q"><span class="id" style="font-size:13px">${esc(e.date || '')}</span></div><div class="a">${esc(e.text)}</div></div>`).join('')));
   if (k === '진로' && (careers(st).length || st.test)) S.push(sec('진로', st.test?.top ? '검사 상위 ' + esc(st.test.top.slice(0, 3).join(' · ')) : '', `<div class="nw-qa"><div class="q"><b>희망 ${esc(careers(st).join(', ') || '미정')}</b></div><div class="a">${esc([st.careerDetail, st.test?.ai].filter(Boolean).join('\n\n') || '(더 적힌 내용 없음)')}</div></div>`));
-  return S.join('');
+  return S.join('') + (S.tail || '');
 }
 function nwWrite(k) {
   const a = nwA(k), L = nwList(), st = nwCur(k);
