@@ -408,6 +408,7 @@
   #view-dash .dsub #dashSub{ display:flex; flex-direction:column; gap:calc(var(--u)*1.2); }
   #view-dash .sbi{ display:grid; grid-template-columns:auto minmax(0,1fr); gap:calc(var(--u)*.8) calc(var(--u)*1.4); align-items:center; min-width:0; }
   #view-dash .sbi .chips{ grid-column:1 / -1; align-items:center; }
+  #view-dash .sbi:last-child .chips{ padding-right:calc(var(--u)*2.6); }  /* 오른쪽 아래 스티커가 번호를 가리지 않게 */
   #view-dash .sbi.noqr{ grid-template-columns:minmax(0,1fr); }
   #view-dash .sbi .chips .sm{ font-size:calc(var(--u)*1.2); color:var(--sub); margin-right:calc(var(--u)*.4); }
   #view-dash .sbi + .sbi{ border-top:2px dashed var(--chip); padding-top:calc(var(--u)*1.2); }
@@ -416,6 +417,7 @@
   #view-dash .sbi .sbt{ min-width:0; flex:1; display:flex; flex-direction:column; gap:calc(var(--u)*.5); }
   #view-dash .sbi .sbt .dh{ font-size:calc(var(--u)*2); }
   #view-dash .sbi .sbt .sm{ font-size:calc(var(--u)*1.35); color:var(--sub); }
+  .late{ font-style:normal; color:#B4503B; }   /* 제출할 것: 마감 지남 */
   #view-dash .sbi .chips{ display:flex; flex-wrap:wrap; gap:calc(var(--u)*.4); }
   #view-dash .sbi .chips b{ font-weight:400; font-size:calc(var(--u)*1.35); min-width:calc(var(--u)*2.4); text-align:center; background:#FFE8E2; color:#B4503B; border-radius:99px; padding:0 calc(var(--u)*.6); }
   #view-dash .sbi .chips.ok b{ background:#DDF5E8; color:#1E7A5A; }
@@ -1196,6 +1198,9 @@ function renderMeal(){
 // ================================================================
 // 화면 고르기
 // ================================================================
+// 📂 제출할 것 (홈 · 대시보드): 마감 전이면 보이고, 마감이 지나도 안 낸 번호가 남아 있으면 계속 보여요 (2026-12-28, 자기평가서가 마감 다음 날 사라졌던 문제)
+const subOn = (x, today)=> !!(x && x.title && (!x.until || x.until >= today || (x.left || []).length));
+const subDue = (x, today)=>{ if(!x.until) return ''; const d = new Date(x.until + 'T00:00:00'); return `${d.getMonth()+1}/${d.getDate()}(${WD[d.getDay()]})${x.until < today ? ' 마감 지남' : '까지'}`; };
 let PAGE = new URLSearchParams(location.search).get('page') || 'home';
 if(PAGE === 'write') PAGE = 'admin';   // 예전 '메모 올리기' 주소는 관리자 화면으로
 if(!$('view-' + PAGE)) PAGE = 'home';
@@ -1263,18 +1268,17 @@ if(PAGE === 'home'){
   })();
 
   renderMeal();
-  $('todayLabel').textContent = new Date().toLocaleDateString('ko-KR', { year:'numeric', month:'long', day:'numeric', weekday:'long' });
 
   // ----- 📂 제출할 것 (자습왕 자리, 2026-12-23): c110_config/main.submitSum 을 계속 들어요 (번호만, 이름 없음) -----
   try{
     onSnapshot(doc(db, COL.config, 'main'), (sn)=>{
       const today = todayStr();
-      const items = ((sn.exists() && sn.data().submitSum) || []).filter(x=> x && x.title && (!x.until || x.until >= today));
+      const items = ((sn.exists() && sn.data().submitSum) || []).filter(x=> subOn(x, today));
       $('subList').innerHTML = items.length ? items.map(x=>{
         const left = x.left || [];
-        const due = x.until ? (()=>{ const d = new Date(x.until + 'T00:00:00'); return `${d.getMonth()+1}/${d.getDate()}(${WD[d.getDay()]})까지`; })() : '';
+        const due = subDue(x, today);
         const cnt = x.mode === 'pick' ? `아직 ${left.length}명` : `${x.done || 0}/${x.total || 0}명 냈어요`;
-        return `<div class="sub-item"><div class="st"><b>${x.url ? '📮' : '🗂️'} ${esc(x.title)}</b><span>${esc(cnt)}${due ? ' · ' + esc(due) : ''}</span></div>
+        return `<div class="sub-item"><div class="st"><b>${x.url ? '📮' : '🗂️'} ${esc(x.title)}</b><span>${esc(cnt)}${due ? ' · ' + (x.until < today ? `<em class="late">${esc(due)}</em>` : esc(due)) : ''}</span></div>
           ${left.length ? `<div class="chips">${left.map(n=> `<i>${esc(String(n))}</i>`).join('')}</div>` : '<div class="sub-empty">모두 냈어요 🎉</div>'}
           ${x.url && /^https:\/\//.test(x.url) ? `<a class="go" href="${esc(x.url)}" target="_blank" rel="noopener">✍️ 제출하러 가기</a>` : ''}</div>`;
       }).join('') : '<div class="sub-empty">지금 낼 것이 없어요.</div>';
@@ -2223,19 +2227,19 @@ if(PAGE === 'dash'){
   }
   loadInfo(); setInterval(loadInfo, 600000);
 
-  // 📂 제출할 것: 관리자 '제출 체크'의 요약(번호만). 마감이 지난 것은 빼요
+  // 📂 제출할 것: 관리자 '제출 체크'의 요약(번호만). 마감이 지나도 안 낸 번호가 있으면 다 낼 때까지 보여요
   let subKey = '';
   async function paintSub(list){
     const today = todayStr();
-    const items = (Array.isArray(list) ? list : []).filter(x=> x && x.title && (!x.until || x.until >= today) && (x.left || []).length);
-    const key = JSON.stringify(items); if(key === subKey) return; subKey = key;
+    const items = (Array.isArray(list) ? list : []).filter(x=> subOn(x, today) && (x.left || []).length);
+    const key = today + JSON.stringify(items); if(key === subKey) return; subKey = key;
     $('dashSubCard').hidden = !items.length;
     if(!items.length){ fitAll(); return; }
     const html = await Promise.all(items.map(async x=>{
-      const due = x.until ? (()=>{ const d = new Date(x.until + 'T00:00:00'); return ` · ${d.getMonth()+1}/${d.getDate()}(${WD[d.getDay()]})까지`; })() : '';
-      const head = x.mode === 'pick' ? `아직 ${x.left.length}명${due}` : `${x.done || 0}/${x.total || 0}명 냈어요 · 아직 ${x.left.length}명${due}`;
+      const due = subDue(x, today), dueH = !due ? '' : x.until < today ? `<em class="late">${esc(due)}</em>` : esc(due);
+      const head = x.mode === 'pick' ? `아직 ${x.left.length}명` : `${x.done || 0}/${x.total || 0}명 냈어요 · 아직 ${x.left.length}명`;
       const qr = x.url ? await qrSvg(x.url) : '';
-      return `<div class="sbi${qr ? '' : ' noqr'}">${qr ? `<div class="qbox">${qr}</div>` : ''}<div class="sbt"><span class="dh">${x.url ? '📮' : '🗂️'} ${esc(x.title)}</span><div class="sm">${esc(head)}</div>${qr ? '<div class="sm">📱 휴대폰 카메라로 QR을 찍어요</div>' : ''}</div>
+      return `<div class="sbi${qr ? '' : ' noqr'}">${qr ? `<div class="qbox">${qr}</div>` : ''}<div class="sbt"><span class="dh">${x.url ? '📮' : '🗂️'} ${esc(x.title)}</span><div class="sm">${esc(head)}${dueH && !qr ? ' · ' + dueH : ''}</div>${dueH && qr ? `<div class="sm">${dueH}</div>` : ''}${qr ? '<div class="sm">📱 휴대폰 카메라로 QR을 찍어요</div>' : ''}</div>
         <div class="chips"><span class="sm">아직 안 낸 번호</span>${x.left.map(n=> `<b>${esc(String(n))}</b>`).join('')}</div></div>`;
     }));
     $('dashSub').innerHTML = html.join('');
