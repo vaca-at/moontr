@@ -6891,14 +6891,15 @@ function renderNew() {
   ['#inboxBtn', '#adminBtn', '#subjBtn', '#clubBtn'].forEach(s => { const b = $(s); if (b) b.textContent = b.textContent.replace(/^[^\s가-힣A-Za-z]+\s*/, ''); });
   const setBtn = [...document.querySelectorAll('header .right .pill')].find(b => /openSettings/.test(b.getAttribute('onclick') || '')); if (setBtn) { setBtn.classList.add('nw-keep'); setBtn.textContent = '설정'; }
   const L = nwList(), cnt = k => L.filter(s => s.final[k]).length;
-  const tabs = [['home', '홈', ''], ['자율', '자율 · 자치', cnt('자율') + '/' + L.length], ['진로', '진로', cnt('진로') + '/' + L.length], ['행특', '행발', cnt('행특') + '/' + L.length], ['ai', 'AI', nwWon(nwMonthWon())]];
+  const tabs = [['home', '홈', ''], ['page', '한 장에 보기', ''], ['자율', '자율 · 자치', cnt('자율') + '/' + L.length], ['진로', '진로', cnt('진로') + '/' + L.length], ['행특', '행발', cnt('행특') + '/' + L.length], ['ai', 'AI', nwWon(nwMonthWon())]];
   $('#nav').innerHTML = tabs.map(([k, t, s]) => `<button class="nwt ${NW.tab === k ? 'on' : ''}" onclick="nwGo('${k}')">${t}${s ? `<small>${s}</small>` : ''}</button>`).join('') + `<a class="nwt out" href="/note10/cs/" title="예전 상담 중심 화면">상담 노트</a>`;
   charts.forEach(c => c.destroy()); charts = [];
   const app = $('#app'), winY = window.scrollY, mTop = $('.nw-manu')?.scrollTop || 0;
   if (syncState !== 'cloud') app.innerHTML = viewGate();
-  else app.innerHTML = NW.tab === 'home' ? nwHome() : NW.tab === 'ai' ? nwAiView() : nwWrite(NW.tab);
+  else app.innerHTML = NW.tab === 'home' ? nwHome() : NW.tab === 'page' ? (typeof PG === 'undefined' ? '' : pgView()) : NW.tab === 'ai' ? nwAiView() : nwWrite(NW.tab);
   window.scrollTo(0, winY); const m = $('.nw-manu'); if (m) m.scrollTop = mTop;
-  document.title = ({ home: '홈', 자율: '자율 · 자치', 진로: '진로', 행특: '행발', ai: 'AI' }[NW.tab] || '') + ' · 우리반 생기부노트';
+  document.body.dataset.pg = NW.tab === 'page' && syncState === 'cloud' ? 1 : 0;
+  document.title = ({ home: '홈', page: '한 장에 보기', 자율: '자율 · 자치', 진로: '진로', 행특: '행발', ai: 'AI' }[NW.tab] || '') + ' · 우리반 생기부노트';
 }
 
 /* ---------- 홈 ---------- */
@@ -7308,6 +7309,174 @@ function nwVSetuk() {
     ${(st.aiSetuk?.data?.good || []).length ? `<div class="nw-warn">잘 된 점 · ${st.aiSetuk.data.good.map(esc).join(' / ')}</div>` : ''}${det || '<div class="nw-empty">이 친구 세특이 없어요</div>'}` : ''}`;
 }
 if (NWON) { document.body.classList.add('nw'); render(); }
+</script>
+
+<!-- =====================================================================
+  📄 한 장에 보기 (2026-12-29): 한 학생의 자료를 접지 않고 한 화면에 모두 펼쳐 놓고, 오른쪽에서 자율 · 진로 · 행발 세 칸을 함께 써요
+  - 자료 순서는 누구나 같은 자리예요: 첫째 줄 자기평가서 / 둘째 줄 독후감 · 보고서 · 과목 세특 / 셋째 줄 진로 · 학교 자료 · 행사 · 활동 · 일화 · 상담 · 상벌점 · 검사
+  - 글을 끌어서 고르면 [자율] [진로] [행발] [형광펜] 단추가 떠요. 넣기는 그 칸 맨 뒤에 붙여요
+  - 형광펜 저장: 학생 기록 st.pen = { 자료이름표: [칠한 글, …] }. 칠한 곳을 누르면 지워져요
+  - 상담 · 상벌점은 [상담 가리기]로 감출 수 있어요 (학생이 옆에 있을 때). 인쇄는 화면에 보이는 자료만
+  ===================================================================== -->
+<style>
+body.nw[data-pg="1"] main{max-width:none;padding-left:18px;padding-right:18px}
+.pg-top{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+.pg-top .who{font-family:var(--h);font-size:34px;line-height:1;color:var(--ink2);white-space:nowrap}
+.pg-top select{font-family:var(--g);font-size:14px;border:1px solid var(--ln);border-radius:5px;padding:5px 8px;background:#fff}
+.pg-top .memo{flex:1;min-width:200px;font-size:14px;padding:6px 10px;border:1px solid var(--ln);border-radius:5px;background:#fff}
+.pg-top .memo.on{border-color:#e7a3b3;background:#fff3f5}
+.pg-top .arr{font-family:var(--h);font-size:18px;border:1px solid var(--ln);border-radius:5px;padding:2px 12px;cursor:pointer;background:#fff;color:var(--ink2);white-space:nowrap}
+.pg-top .arr:disabled{opacity:.35;cursor:default}
+.pg-nums{display:flex;gap:4px;flex-wrap:wrap;margin-bottom:12px}
+.pg-nums button{width:32px;height:28px;border:1px solid var(--ln);background:#fff;border-radius:4px;font-family:var(--h);font-size:16px;cursor:pointer;color:var(--ink2);position:relative;padding:0}
+.pg-nums button.all{background:#e7f6ed;border-color:#bfe0cb}
+.pg-nums button.on{background:var(--ink2);border-color:var(--ink2);color:#fff}
+.pg-w{display:grid;grid-template-columns:minmax(0,1fr) clamp(340px,25vw,460px);gap:16px;align-items:start}
+.pg-sheet{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));background:#fff;border:1px solid var(--ln);border-radius:4px;font-size:var(--pf,13.5px)}
+.pg-col{padding:14px 16px 20px;min-width:0}
+.pg-col+.pg-col{border-left:1px solid var(--ln)}
+.pg-s{margin-bottom:20px}
+.pg-s>h3{font-family:var(--h);font-weight:400;font-size:21px;margin:0 0 8px;padding-bottom:4px;border-bottom:2px solid var(--ink2);color:var(--ink2);display:flex;align-items:baseline;gap:8px}
+.pg-s>h3 small{font-family:var(--g);font-size:12px;color:var(--sub);margin-left:auto}
+.pg-i{margin-bottom:11px}
+.pg-i>.h{font-size:.92em;font-weight:700;color:var(--main);line-height:1.5;margin-bottom:2px}
+.pg-i>.h em{font-style:normal;font-weight:400;color:var(--sub);margin-left:5px}
+.pg-i>.h em.only{margin-left:0}
+.pg-t{line-height:1.75;color:var(--ink2);white-space:pre-wrap;overflow-wrap:anywhere}
+.pg-t::selection,.pg-t *::selection{background:#ffd9a8}
+.pg-t mark{background:#fff09a;color:inherit;cursor:pointer;padding:1px 0}
+.pg-t u{text-decoration:underline;text-decoration-color:#7fc59a;text-decoration-thickness:2px;text-underline-offset:3px}
+.pg-no{color:#a8958f;font-size:12.5px;line-height:1.8}
+.pg-warn{font-size:11.5px;color:#b0700a}
+.pg-wr{position:sticky;top:10px;display:flex;flex-direction:column;gap:10px;height:calc(100vh - 20px);min-height:560px}
+.pg-a{flex:1 1 0;min-height:0;display:flex;flex-direction:column;background:#fff;border:1px solid var(--ln);border-radius:4px;padding:8px 12px 9px}
+.pg-a:focus-within{border-color:var(--ink2);flex-grow:1.7}
+.pg-a .t{display:flex;align-items:baseline;gap:8px;margin-bottom:3px}
+.pg-a .t b{font-family:var(--h);font-weight:400;font-size:21px;color:var(--ink2);white-space:nowrap}
+.pg-a .t .nw-bytes{margin-left:auto}
+.pg-a textarea{flex:1;min-height:50px;width:100%;border:0;outline:none;resize:none;font-family:var(--g);font-size:14.5px;line-height:1.8;color:var(--ink2);background:transparent;padding:0}
+.pg-a .b{display:flex;gap:5px;margin-top:6px;flex-wrap:wrap}
+.pg-a .dr{border-top:1px solid #ecd9ad;background:#fffbf2;padding:7px 8px;font-size:13px;line-height:1.7;overflow:auto;max-height:45%;white-space:pre-wrap}
+#pgBar{position:absolute;z-index:60;display:flex;background:var(--ink2,#2b2523);border-radius:5px;overflow:hidden}
+#pgBar[hidden]{display:none}
+#pgBar button{border:0;background:transparent;color:#fff;font:400 14px/1 'Malgun Gothic','Apple SD Gothic Neo',sans-serif;padding:10px 12px;cursor:pointer;white-space:nowrap}
+#pgBar button+button{border-left:1px solid #ffffff33}
+#pgBar button:hover{background:#ffffff22}
+#pgBar button.p{background:#fff09a;color:#2b2523}
+@media (max-width:1500px){.pg-sheet{grid-template-columns:repeat(2,minmax(0,1fr))}.pg-col:nth-child(3){grid-column:1/-1;border-left:0;border-top:1px solid var(--ln);columns:2;column-gap:32px}}
+@media (max-width:900px){.pg-w{grid-template-columns:minmax(0,1fr)}.pg-sheet{grid-template-columns:minmax(0,1fr)}.pg-col+.pg-col{border-left:0;border-top:1px solid var(--ln)}.pg-col:nth-child(3){columns:auto}.pg-wr{position:static;height:auto}.pg-a textarea{min-height:180px}}
+@media print{@page{size:A4 landscape;margin:8mm}.pg-top .memo:placeholder-shown{visibility:hidden}body.nw[data-pg="1"]{background:#fff}body.nw[data-pg="1"] :is(header,footer,.pg-nums,.pg-wr,.pg-top button,.pg-top select,.pg-top label,#pgBar,#toast){display:none!important}
+ body.nw[data-pg="1"] main{padding:0}.pg-w{display:block}.pg-sheet{display:block;columns:3;column-gap:6mm;border:0;font-size:8.6pt}.pg-col{display:contents}.pg-s>h3{font-size:13pt;break-after:avoid}.pg-t{line-height:1.5}.pg-i>.h{break-after:avoid}.pg-t mark,.pg-i>.h{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
+</style>
+<script>
+const PG = { sz: +nwLS('pg-sz', '1') || 0, hide: nwLS('pg-hide', '') === '1', items: {}, sel: null };
+const PG_SZ = [['작게', 12], ['보통', 13.5], ['크게', 16]];
+function pgSt() { const L = nwList(); let st = L.find(s => s.id === NW.pid); if (!st) { st = nwCur('자율'); if (st) NW.pid = st.id; } return st; }
+// 다른 탭(자율 · 진로 · 행발)도 같은 친구로 맞춰요. 위로 올라가서 새 친구를 처음부터 봐요
+function pgPick(id) { NW.pid = id; NW_AREAS.forEach(([k]) => { NW.wsid[k] = id; }); render(); window.scrollTo(0, 0); }
+function pgMove(d) { const L = nwList(), n = L[L.findIndex(s => s.id === pgSt()?.id) + d]; if (n) pgPick(n.id); }
+function pgSize(i) { PG.sz = i; nwSet('pg-sz', i); render(); }
+function pgHide(on) { PG.hide = on; nwSet('pg-hide', on ? '1' : ''); render(); }
+// 글에 형광펜(칠한 곳)과 초록 밑줄(이미 세 칸에 그대로 들어간 문장)을 입혀요
+function pgMark(st, key, text) {
+  const n = text.length, on = new Uint8Array(n), put = (a, b, v) => { for (let i = a; i < b; i++) on[i] |= v; };
+  (st.pen?.[key] || []).forEach(h => { const i = text.indexOf(h); if (i >= 0) put(i, i + h.length, 1); });
+  const F = NW_AREAS.map(([k]) => st.final[k] || '').join('\n');
+  if (F.trim()) { const re = /[^.!?\n]+[.!?]*/g; let m; while ((m = re.exec(text))) { const s = m[0].trim(); if (s.length >= 12 && F.includes(s)) { const i = m.index + m[0].indexOf(s); put(i, i + s.length, 2); } } }
+  let out = '', i = 0;
+  while (i < n) { let j = i; while (j < n && on[j] === on[i]) j++; const s = esc(text.slice(i, j)), v = on[i]; out += (v & 1 ? '<mark title="누르면 형광펜이 지워져요">' : '') + (v & 2 ? '<u title="세 칸에 들어간 문장">' : '') + s + (v & 2 ? '</u>' : '') + (v & 1 ? '</mark>' : ''); i = j; }
+  return out;
+}
+function pgSheet(st) {
+  PG.items = {};
+  const it = (key, head, text, sub, warn) => { text = String(text || '').trim(); if (!text) return ''; PG.items[key] = text;
+    return `<div class="pg-i">${head || sub ? `<div class="h">${esc(head)}${sub ? `<em${head ? '' : ' class="only"'}>${esc(sub)}</em>` : ''}</div>` : ''}<div class="pg-t" data-pk="${esc(key)}">${pgMark(st, key, text)}</div>${warn?.length ? `<div class="pg-warn">생기부에 쓸 수 없는 말: ${esc(warn.join(' · '))}</div>` : ''}</div>`; };
+  const none = [], sec = (t, sub, body, need) => { if (!body) { if (need !== 0) none.push(t); return ''; } return `<section class="pg-s"><h3>${t}${sub ? `<small>${esc(sub)}</small>` : ''}</h3>${body}</section>`; };
+  // 첫째 줄: 자기평가서 (문항 차례대로)
+  const a = st.self?.a || {}, lab = { 자율: '자율 · 자치', 진로: '진로', 행특: '행발' };
+  const A = ['자율', '진로', '행특'].map(k => sec('자기평가서 · ' + lab[k], '', SELF_Q.filter(q => q.area === k).map(q => it('s:' + q.id, `${q.id} ${q.t}`, a[q.id], q.ref ? '참고용' : '', selfWarn(a[q.id] || ''))).join(''), 0)).join('')
+    + sec('자기평가서 · 기타 답', '', (st.self?.etc || []).map((x, i) => it('se:' + i, x.q, x.a)).join(''), 0);
+  // 둘째 줄: 독후감 · 보고서 · 과목 세특 · 나이스에 있는 글
+  const R = (st.reads || []).slice().sort((x, y) => String(x.date).localeCompare(String(y.date)));
+  const rd = (L, p) => L.map(r => it('r:' + r.id, r.title ? `『${r.title}』` : r.file || '제목 없음', r.text || '(글이 없어요)', [p ? r.kind : '', r.author, r.date].filter(Boolean).join(' · '))).join('');
+  const bk = R.filter(isBook), dc = R.filter(r => !isBook(r)), sk = st.num ? setukDocs(nwYear()).map(d => ({ d, r: d.rows.find(x => x.no === st.num) })).filter(x => x.r?.text) : [];
+  const nice = NW_AREAS.map(([k, l]) => [k, l, nwNice(st, k)]).filter(x => x[2]);
+  const B = sec('독후감', bk.length ? bk.length + '편' : '', rd(bk)) + sec('탐구 보고서 · 기록장', dc.length ? dc.length + '개' : '', rd(dc, 1))
+    + sec('과목 세특', sk.length ? sk.length + '과목' : '', sk.map(({ d, r }) => it(`k:${d.subj}:${d.sem || ''}`, d.subj, r.text, d.sem ? String(d.sem) : '')).join(''))
+    + sec('나이스에 이미 있는 글', '', nice.map(([k, l, t]) => it('n:' + k, l, t, nbytes(t) + 'B')).join(''));
+  // 셋째 줄: 진로 · 학교 자료 · 활동 · 관찰
+  const cd = Object.entries(st.cdocs || {}).flatMap(([src, d]) => d.f.map((x, i) => it(`c:${src}:${i}`, x.h, x.v, src))).join('');
+  const ev = (CE.events || []).map(e => it('e:' + e.id, e.title, (st.ev || {})[e.id]?.text, e.date || '')).join('');
+  const ac = (st.acts || []).map(x => it('a:' + x.id, x.title || x.area || '활동', x.text, [x.area, x.date].filter(Boolean).join(' · '))).join('');
+  const ep = (st.episodes || []).slice().reverse().map(e => it('p:' + e.id, '', e.text, e.date)).join('');
+  const cs = PG.hide ? '' : (st.counsels || []).slice().sort((x, y) => String(y.date).localeCompare(String(x.date))).map(c => it('o:' + c.id, '', c.text, [c.date, c.type].filter(Boolean).join(' · '))).join('');
+  const mr = PG.hide ? '' : meritOf(st).map((x, i) => it(`m:${x.d}:${i}`, '', [x.item, x.note].filter(Boolean).join(' — '), `${x.d} · ${x.type} ${x.pt > 0 ? '+' : ''}${x.pt}`)).join('');
+  const vs = volSpecial(st), sum = [['출결', attInfo(st)?.text], ['봉사', volShort(st)], ['동아리', st.club], ['선택과목', subjText(st)]].filter(x => x[1]);
+  const C = sec('진로', '', it('j:hope', '희망', careers(st).join(', ')) + it('j:detail', '자세히', st.careerDetail) + it('j:top', '진로검사 상위', (st.test?.top || []).join(', ')) + it('j:test', '진로검사 소견', st.test?.ai))
+    + sec('선생님 · 학교 자료', '', cd) + sec('공통 행사', '', ev) + sec('활동 기록', '', ac, 0) + sec('담임 일화 · 메모', '', ep)
+    + sec('상담', '', cs, PG.hide ? 0 : 1) + sec('상벌점', '', mr, PG.hide ? 0 : 1) + sec('성격 검사', '', it('t:maum', '', st.maum?.text), 0)
+    + sec('특별 봉사', '', vs.map((x, i) => it(`v:${x.date}:${i}`, '', x.text, x.date)).join(''), 0)
+    + sec('출결 · 봉사 · 동아리', '', sum.map(([h, t]) => it('x:' + h, h, String(t).replace(/🌟/g, ''))).join(''), 0);
+  if (!A) none.unshift('자기평가서');
+  return `<div class="pg-sheet" style="--pf:${PG_SZ[PG.sz]?.[1] || 13.5}px"><div class="pg-col">${A || '<div class="pg-no">자기평가서를 아직 안 냈어요</div>'}</div><div class="pg-col">${B || '<div class="pg-no">독후감 · 보고서 · 세특이 아직 없어요</div>'}</div><div class="pg-col">${C}${none.length ? `<div class="pg-no">아직 없는 자료: ${none.join(' · ')}</div>` : ''}</div></div>`;
+}
+const pgBytes = (k, t) => { const a = nwA(k), b = nbytes(t); return `<b>${b.toLocaleString()}</b> / ${a[2].toLocaleString()}B${b > a[2] ? ` · ${(b - a[2]).toLocaleString()}B 넘음` : ''}`; };
+function pgArea(st, [k, l, max]) {
+  const t = st.final[k] || '', d = st.nwDraft?.[k];
+  return `<div class="pg-a"><div class="t"><b>${l}</b>${st.nice?.[k] ? '<span class="nw-mini">나이스에 넣음</span>' : ''}<span class="nw-bytes ${nbytes(t) > max ? 'nw-over' : ''}" id="pgB_${k}">${pgBytes(k, t)}</span></div>
+    <textarea id="pgT_${k}" oninput="pgType('${k}',this.value)" placeholder="왼쪽 자료를 보며 여기에 써요">${esc(t)}</textarea>
+    ${d ? `<div class="dr">${esc(d.t)}</div>` : ''}
+    <div class="b">${d ? `<button class="nw-b sm" onclick="nwDraftTake('${k}',true)">초안 받기</button><button class="nw-b g sm" onclick="nwDraftTake('${k}',false)">버리기</button>` : `<button class="nw-b g sm" onclick="nwWriteAI('${k}','draft',this)">AI 초안</button>${commonOf(k) ? `<button class="nw-b g sm" onclick="nwCommon('${k}')">공통 문구</button>` : ''}`}<button class="nw-b sm" style="margin-left:auto" onclick="nwCopy('${k}',false)">복사</button></div></div>`;
+}
+function pgType(k, v) {
+  const st = pgSt(); if (!st) return; st.final[k] = v; if (st.nice?.[k]) delete st.nice[k];
+  const el = $('#pgB_' + k); if (el) { el.innerHTML = pgBytes(k, v); el.classList.toggle('nw-over', nbytes(v) > nwA(k)[2]); }
+  clearTimeout(nwTimer[st.id]); nwTimer[st.id] = setTimeout(() => saveStudent(st), 700);
+}
+function pgView() {
+  const L = nwList(), st = pgSt(); if (!st) return '<div class="nw-empty">반 번호가 있는 친구가 없어요. 위쪽 [관리]에서 친구를 넣어 주세요.</div>';
+  NW_AREAS.forEach(([k]) => { NW.wsid[k] = st.id; });
+  const i = L.indexOf(st);
+  return `<div class="pg-top"><button class="arr" ${i > 0 ? '' : 'disabled'} onclick="pgMove(-1)">◀ 앞</button><span class="who">${esc(nwLabel(st))}</span><button class="arr" ${i < L.length - 1 ? '' : 'disabled'} onclick="pgMove(1)">다음 ▶</button>
+      <input class="memo ${st.wmemo ? 'on' : ''}" value="${esc(st.wmemo || '')}" onchange="nwMemo('${st.id}',this.value)" onkeydown="if(event.key==='Enter')this.blur()" placeholder="이 친구 메모 (예: 수학여행 불참)" aria-label="이 친구 메모">
+      <span class="nw-seg">${PG_SZ.map(([l], j) => `<button class="${PG.sz === j ? 'on' : ''}" onclick="pgSize(${j})">${l}</button>`).join('')}</span>
+      <label class="nw-ck"><input type="checkbox" ${PG.hide ? 'checked' : ''} onchange="pgHide(this.checked)"><span style="text-decoration:none;color:inherit">상담 가리기</span></label>
+      <button class="nw-b g sm" onclick="window.print()">자료 인쇄</button></div>
+    <div class="pg-nums">${L.map(s => `<button class="${s.id === st.id ? 'on' : ''} ${NW_AREAS.every(([k]) => s.final[k]) ? 'all' : ''}" onclick="pgPick('${s.id}')" title="${esc(nwLabel(s))}${NW_AREAS.map(([k, l]) => ` · ${l} ${s.final[k] ? nbytes(s.final[k]) + 'B' : '빈칸'}`).join('')}">${s.num || ''}</button>`).join('')}</div>
+    <div class="pg-w">${pgSheet(st)}<div class="pg-wr">${NW_AREAS.map(a => pgArea(st, a)).join('')}</div></div>`;
+}
+/* 글을 끌어서 고르면 뜨는 단추 */
+{ const b = document.createElement('div'); b.id = 'pgBar'; b.hidden = true; b.innerHTML = `${[['자율', '자율에'], ['진로', '진로에'], ['행특', '행발에']].map(([k, l]) => `<button data-k="${k}">${l} 넣기</button>`).join('')}<button class="p" data-k="pen">형광펜</button>`; document.body.appendChild(b);
+  b.addEventListener('mousedown', e => e.preventDefault());
+  b.addEventListener('click', e => { const k = e.target.dataset.k; if (k) pgUse(k); }); }
+function pgSelect() {
+  const b = $('#pgBar'), s = getSelection(); b.hidden = true; PG.sel = null;
+  if (NW.tab !== 'page' || !s.rangeCount || s.isCollapsed) return;
+  const r = s.getRangeAt(0), up = n => (n.nodeType === 1 ? n : n.parentElement)?.closest('.pg-t'), el = up(r.startContainer); if (!el) return;
+  const all = document.createRange(); all.selectNodeContents(el); const end = up(r.endContainer) === el ? r : all;   // 다음 글까지 넘어가게 끌었으면 이 글 끝까지만
+  const pre = document.createRange(); pre.selectNodeContents(el); pre.setEnd(r.startContainer, r.startOffset);
+  const a = pre.toString().length; pre.selectNodeContents(el); pre.setEnd(end.endContainer, end.endOffset);
+  const raw = PG.items[el.dataset.pk]?.slice(a, pre.toString().length) || '', t = raw.trim(); if (t.length < 2) return;
+  PG.sel = { key: el.dataset.pk, t }; const q = r.getClientRects(), z = q[0]; if (!z) return;
+  b.hidden = false; b.style.left = Math.max(8, Math.min(z.left + scrollX, scrollX + innerWidth - b.offsetWidth - 8)) + 'px';
+  b.style.top = (z.top < b.offsetHeight + 12 ? r.getBoundingClientRect().bottom + 6 : z.top - b.offsetHeight - 6) + scrollY + 'px';
+}
+document.addEventListener('mouseup', e => { if (!e.target.closest?.('#pgBar')) setTimeout(pgSelect, 0); });
+document.addEventListener('touchend', () => setTimeout(pgSelect, 50));
+document.addEventListener('keydown', e => { if (e.key === 'Escape') $('#pgBar').hidden = true; });
+function pgUse(k) {
+  const st = pgSt(), x = PG.sel; if (!st || !x) return;
+  if (k === 'pen') { const P = { ...(st.pen || {}) }; P[x.key] = [...(P[x.key] || []).filter(h => !x.t.includes(h)), x.t]; st.pen = P; }
+  else { const t = st.final[k] || ''; st.final[k] = t + (t && !/\s$/.test(t) ? ' ' : '') + x.t.replace(/\s*\n\s*/g, ' '); if (st.nice?.[k]) delete st.nice[k]; }
+  saveStudent(st); getSelection().removeAllRanges(); $('#pgBar').hidden = true; render();
+  if (k !== 'pen') { const el = $('#pgT_' + k); if (el) el.scrollTop = el.scrollHeight; toast(`${nwA(k)[1]} 칸 맨 뒤에 넣었어요`); }
+}
+document.addEventListener('click', e => {   // 칠한 곳을 누르면 지워요
+  const m = e.target.closest?.('.pg-t mark'); if (!m || !getSelection().isCollapsed) return;
+  const st = pgSt(), key = m.closest('.pg-t').dataset.pk, t = m.textContent, L = st.pen?.[key] || [], n = L.filter(h => !(h.includes(t) || t.includes(h)));
+  if (n.length === L.length) return; st.pen = { ...st.pen, [key]: n }; if (!n.length) delete st.pen[key]; saveStudent(st); render();
+});
+if (NWON && NW.tab === 'page') render();
 </script>
 
 <script type="module" src="/visit.js?app=note10"></script>
