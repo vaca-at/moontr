@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>오답로그 관리자</title>
+<link rel="icon" href="/odap/favicon.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&family=Nanum+Myeongjo:wght@400;700;800&family=STIX+Two+Text:ital,wght@0,400;0,600;1,400;1,600&display=swap">
+<link rel="stylesheet" href="/odap/style.css">
+<!-- 오답로그 관리자 화면 (2026-12-30)
+     문제 수: 단원, 유형마다 문제 틀이 몇 개인지. 틀 하나에서 숫자가 바뀐 문제가 계속 나와요
+     문제 보기: 유형을 골라 열 문제와 정답, 풀이, 힌트를 보고 PDF 저장이나 인쇄. 내용은 /odap/math.js 와 data.js (앱과 같은 파일)
+     이용 숫자: 방문 수(site_counts)만. 학생이 찍은 사진과 기록은 그 기기에만 있어서 여기서 볼 수 없어요 -->
+<style>
+*{box-sizing:border-box}[hidden]{display:none!important}
+html,body{margin:0;height:100%}#paper .sheet{border:1px solid #bbb;margin:0 0 18px}
+body{overflow:visible;overscroll-behavior:auto;background:#e4e3df;color:#1c1c1c;font:15px/1.5 "IBM Plex Sans KR","Apple SD Gothic Neo",sans-serif;word-break:keep-all}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-align:left}
+a{color:inherit}
+:focus-visible{outline:3px solid #1c63c4;outline-offset:2px}
+#login{max-width:420px;margin:0 auto;padding:110px 20px;text-align:center}
+#login h1,#side h1{font:400 34px/1.2 UNZ,sans-serif;margin:0}
+.big{border:1.5px solid #1c1c1c;background:#fff;padding:12px 18px;min-height:48px;font-weight:600}
+.big.go{background:#1c1c1c;color:#fff;width:100%;text-align:center}.big:disabled{opacity:.4}
+.err{color:#b3261a;min-height:1.5em}
+#app{position:static;user-select:text;-webkit-user-select:text;background:none;display:grid;grid-template-columns:330px minmax(0,1fr);height:100vh;height:100dvh}
+#side{background:#fff;border-right:1px solid #1c1c1c;display:flex;flex-direction:column;min-height:0}
+.top{padding:18px 20px 0}.nav{display:flex;gap:16px;margin-top:10px;border-bottom:1px solid #1c1c1c}
+.nav button{min-height:44px;color:#555}.nav [aria-pressed=true]{color:#1c1c1c;font-weight:700;box-shadow:inset 0 -3px #1c1c1c}
+.scr{overflow:auto;padding:14px 20px 20px;flex:1;min-height:0}
+.f{margin:0 0 14px}.f>b{display:block;font-size:14px;margin-bottom:4px}
+.f .o{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 14px}.f .o button{display:flex;justify-content:space-between;min-height:34px;align-items:center;border-bottom:1px solid #ddd;padding:0 2px}
+.f .o span{color:#666;font-size:14px}.f .o [aria-pressed=true]{background:#ffe86b;font-weight:600}.f .o [aria-pressed=true] span{color:#1c1c1c}.f .o button:disabled{opacity:.35;cursor:default}
+label{display:flex;align-items:center;gap:8px;min-height:32px;cursor:pointer}input[type=checkbox]{width:17px;height:17px;accent-color:#1c1c1c;flex:none}
+.two{display:grid;grid-template-columns:1fr 1fr}
+.li{display:block;min-height:0;padding:0;border-bottom:0;color:inherit;border-top:1px solid #1c1c1c}.li div{display:flex;align-items:center;gap:8px;border-bottom:1px solid #ddd}.li button{flex:1;min-height:40px;line-height:1.35;padding:4px 0}.li button small{display:block;color:#666;font-size:13px}
+.act2{padding:12px 20px 14px;border-top:1px solid #1c1c1c}.act2 p{margin:6px 0 0;color:#555;font-size:13.5px}
+.lk2{display:flex;gap:14px;flex-wrap:wrap;font-size:14px;margin-top:10px}
+#view{overflow:auto;padding:22px;min-width:0}
+#paper{width:794px;margin:0 auto;transform-origin:0 0}
+#num{max-width:820px;margin:0 auto;background:#fff;border:1px solid #1c1c1c;padding:24px 28px}#num h2{font-size:20px;margin:0 0 10px}#num h2+*{margin-bottom:28px}
+#num dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));margin:0 0 28px}#num dt{color:#555}#num dd{margin:0;font-size:30px;font-weight:700}
+#num table{width:100%;border-collapse:collapse}#num td,#num th{border-bottom:1px solid #ddd;padding:7px 4px;text-align:right}#num td:first-child,#num th:first-child{text-align:left}
+@media(max-width:820px){html,body{height:auto}#app{display:block;height:auto}#side{border-right:0;border-bottom:1px solid}.scr{max-height:none}#view{padding:14px 10px;overflow:hidden}.act2{position:sticky;bottom:0;background:#fff}}
+@page{size:A4;margin:0}
+@media print{html,body{overflow:visible;overscroll-behavior:auto;background:#fff;height:auto}#side,#login,#moontr-refresh,.moontr-visit{display:none!important}#app{display:block;height:auto}#view{overflow:visible;padding:0;height:auto!important}#num{border:0}#paper{transform:none!important;margin:0!important;width:auto}#paper .sheet{width:210mm;height:296.500mm;border:0;margin:0;break-after:page;break-inside:avoid}}
+html,body{overflow:auto}body{background:#e4e3df}#app{padding:0;grid-template-rows:none}#login h1,#side h1{font:400 32px/1.2 var(--u)}
+.pg0{max-width:820px;margin:0 auto;background:#fff;border:1px solid #1c1c1c;padding:24px 28px}.pg0 h2{font-size:20px;margin:0 0 4px}.pg0>p{color:#555;font-size:14px}
+.sum0{display:grid;grid-template-columns:repeat(4,1fr);margin:16px 0 18px;border:solid #1c1c1c;border-width:1.5px 0}.sum0 div{padding:10px 12px}.sum0 div+div{border-left:1px solid #ddd}.sum0 dt{font-size:14px;color:#555}.sum0 dd{margin:0;font-size:27px;font-weight:700;line-height:1.3}.sum0 small{font-size:13px;font-weight:400;color:#555;display:block}
+.cnt{width:100%;border-collapse:collapse}.cnt th,.cnt td{border-bottom:1px solid #ddd;padding:6px 8px;text-align:right;font-weight:400}.cnt thead th{border-bottom:1.5px solid #1c1c1c;font-weight:600;font-size:13.5px;vertical-align:bottom}.cnt th:first-child,.cnt td:first-child,.cnt .l{text-align:left}.cnt .u0>*{background:#f4f1e8;font-weight:700}.cnt td button{text-decoration:underline;text-underline-offset:3px;min-height:26px}.cnt tfoot td{border-top:1.5px solid #1c1c1c;font-weight:700}
+.pr0{columns:2;column-gap:34px;column-rule:1px solid #bbb;margin-top:16px}.pr0 article{break-inside:avoid;padding:0 0 20px}.pr0 .q{font-size:15px;padding:0}.pr0 .c{display:flex;flex-wrap:wrap;gap:2px 14px;font:400 14px/1.6 var(--my);padding-top:3px}.pr0 .s{font-size:13px;color:#444;background:#f4f1e8;padding:6px 9px;margin-top:6px;line-height:1.65}.pr0 .s b{color:#1c1c1c}.hn0{border-top:1.5px solid #1c1c1c;margin-top:8px;padding-top:10px}.hn0 li{padding:3px 0;font-size:14px}
+@media(max-width:820px){.pg0{padding:16px 14px}.sum0{grid-template-columns:1fr 1fr}.sum0 div:nth-child(3){border-left:0}.pr0{columns:1}.cnt th,.cnt td{padding:6px 4px;font-size:13.5px}}
+@media print{.pg0{border:0;max-width:none;padding:14mm}}
+</style>
+</head>
+<body>
+<section id="login" hidden>
+  <h1>오답로그 관리자</h1>
+  <p>관리자만 볼 수 있어요.</p>
+  <button type="button" class="big" id="glogin"><img src="/google-g.svg" alt="" width="18" height="18" style="display:inline;vertical-align:-4px;margin-right:9px">구글 계정으로 로그인</button>
+  <p class="err" id="err" role="alert"></p>
+</section>
+<div id="app" hidden>
+  <aside id="side">
+    <div class="top"><h1>오답로그 관리자</h1><div class="nav"><button data-v="cnt" aria-pressed="true">문제 수</button><button data-v="text" aria-pressed="false">문제 보기</button><button data-v="num" aria-pressed="false">이용 숫자</button></div></div>
+    <div class="scr" id="opt"></div>
+    <div class="act2"><button class="big go" id="print">PDF로 저장하거나 인쇄</button>
+      <div class="lk2"><a href="/odap/" target="_blank" rel="noopener">앱 열기</a><a href="/odap/privacy.html" target="_blank" rel="noopener">개인정보</a><button id="out">로그아웃</button></div></div>
+  </aside>
+  <main id="view"><div class="pg0" id="main"></div><div id="num" hidden></div></main>
+</div>
+<script src="/odap/math.js"></script>
+<script src="/odap/data.js"></script>
+<script>
+(function(){
+const $=s=>document.querySelector(s),{T,ten,G,esc}=MA,{U,N,H,F,types}=DB,O='①②③④⑤',S={v:'cnt',u:0,t:'poly',l:'',k:1,ans:1};
+const lv=t=>G[t].map(a=>a.length),sum=a=>a.reduce((x,y)=>x+y,0),L=MA.LV;
+const tot=ts=>ts.map(lv).reduce((a,b)=>a.map((x,i)=>x+b[i]),[0,0,0]);
+function opts(){$('#opt').innerHTML=S.v==='cnt'?`<div class="f"><b>세는 법</b><p>문제 틀 하나가 문제 하나의 짜임이에요. 같은 틀에서 숫자를 바꾼 문제가 계속 새로 나와요.</p></div><div class="f"><b>난이도</b><p>기본은 공식을 바로 쓰는 문제, 응용은 상황을 바꾼 문제, 심화는 두 가지를 이어 생각하는 문제예요.</p></div><div class="f"><b>앱에 나오는 열 문제</b><p>유형마다 섞어서 열 문제(기본 4, 응용 3, 심화 3), 단계만 골라 열 문제씩 나와요. 다 풀면 다른 숫자로 또 나와요.</p></div><div class="f"><b>문제는 어디서 왔나요</b><p>모두 새로 쓴 문제예요. 기출문제를 옮기거나 숫자만 바꾼 문제는 없어요. 정답은 다른 방법으로 한 번 더 계산해 확인했어요.</p></div>`
+ :S.v==='text'?`<div class="f"><b>단원과 유형</b>${U.map(([u,t])=>`<div class="li"><div style="font-weight:600;background:#f4f1e8;padding:4px 6px">${u}</div>${t.map(x=>`<div><button data-t="${x}" aria-pressed="${S.t===x}" style="${S.t===x?'background:#ffe86b;font-weight:600':''}">${N[x]}<small>문제 틀 ${sum(lv(x))}개</small></button></div>`).join('')}</div>`).join('')}</div>`:''}
+function main(){const M=$('#main');
+ if(S.v==='cnt'){const A=tot(types);document.title='오답로그_문제수';M.innerHTML=`<h2>고1 공통수학, 단원과 유형마다 문제 수</h2><p>유형 이름을 누르면 실제 문제를 볼 수 있어요.</p><dl class="sum0"><div><dt>유형</dt><dd>${types.length}가지</dd><small>${U.length}개 단원</small></div><div><dt>문제 틀</dt><dd>${sum(A)}개</dd><small>숫자가 계속 바뀌어요</small></div><div><dt>단계별 문제</dt><dd>${types.length*30}개</dd><small>유형마다 단계별 열 개</small></div><div><dt>힌트와 공식</dt><dd>${sum(types.map(t=>H[t].length))}, ${sum(types.map(t=>F[t].length))}개</dd><small>힌트, 공식 차례</small></div></dl>
+ <table class="cnt"><thead><tr><th>단원과 유형</th>${L.map(x=>`<th>${x}</th>`).join('')}<th>문제 틀</th><th>단계별 열 문제</th><th>힌트</th><th>공식</th></tr></thead><tbody>${U.map(([u,t])=>{const a=tot(t);return`<tr class="u0"><td>${u}</td>${a.map(x=>`<td>${x}</td>`).join('')}<td>${sum(a)}</td><td>${t.length*30}</td><td>${sum(t.map(x=>H[x].length))}</td><td>${sum(t.map(x=>F[x].length))}</td></tr>`+t.map(x=>`<tr><td><button data-t="${x}">${N[x]}</button></td>${lv(x).map(n=>`<td>${n}</td>`).join('')}<td>${sum(lv(x))}</td><td>30</td><td>${H[x].length}</td><td>${F[x].length}</td></tr>`).join('')}).join('')}</tbody><tfoot><tr><td>모두</td>${A.map(x=>`<td>${x}</td>`).join('')}<td>${sum(A)}</td><td>${types.length*30}</td><td>${sum(types.map(t=>H[t].length))}</td><td>${sum(types.map(t=>F[t].length))}</td></tr></tfoot></table>`}
+ else{const sd='가'+(S.k>1?(S.k-1)*10:''),Q=S.l===''?ten(S.t,sd):ten(S.t,sd+'단'+S.l,+S.l),ln=S.l===''?'섞어서':L[S.l];document.title='오답로그_'+N[S.t]+'_'+ln+'_'+S.k;M.innerHTML=`<h2>${N[S.t]}, ${ln} 열 문제</h2><p class="lk2" style="margin:6px 0 0">${[['','섞어서'],...L.map((x,i)=>[i,x])].map(([l,x])=>`<button data-l="${l}" style="border:1px solid #1c1c1c;padding:3px 12px;${String(S.l)===String(l)?'background:#ffe86b;font-weight:600':''}">${x}</button>`).join('')}</p><p class="lk2" style="margin:6px 0 0;align-items:center"><span>${S.k}번째 열 문제</span>${S.k>1?'<button data-k="-1" style="text-decoration:underline">앞의 열 문제</button>':''}<button data-k="1" style="text-decoration:underline">숫자를 바꾼 다음 열 문제</button><label><input type="checkbox" id="ans" ${S.ans?'checked':''}>정답과 풀이</label></p>
+ <div class="pr0">${Q.map(q=>`<article><p class="q"><b class="m">${q.no}.</b> ${T(q.q)}</p><p class="c">${q.c.map((c,i)=>`<span>${O[i]} ${T('$'+c+'$')}</span>`).join('')}</p>${S.ans?`<p class="s"><b>정답 ${O[q.a-1]}</b><br>${q.s.map(x=>T(x)).join('<br>')}</p>`:''}</article>`).join('')}</div>
+ <div class="hn0"><b>힌트 세 단계</b><ol>${H[S.t].map((x,i)=>`<li>${i+1}. ${T(x)}</li>`).join('')}</ol></div>`}}
+function show(){document.querySelectorAll('.nav button').forEach(x=>x.setAttribute('aria-pressed',x.dataset.v===S.v));const n=S.v==='num';$('#main').hidden=n;$('#print').hidden=n;$('#num').hidden=!n;opts();if(n)window.loadNum&&window.loadNum();else main()}
+document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;if(d.v)S.v=d.v;else if(d.t){S.t=d.t;S.k=1;S.v='text'}else if(d.k)S.k+=+d.k;else if(d.l!=null){S.l=d.l;S.k=1}else if(b.id==='print')return window.print();else return;const y=$('#opt').scrollTop;show();$('#opt').scrollTop=y;$('#view').scrollTop=0});
+document.addEventListener('change',e=>{if(e.target.id==='ans'){S.ans=e.target.checked;main()}});
+window.startText=show;
+if(/^(localhost|127\.)/.test(location.hostname)&&location.search==='?look'){$('#app').hidden=false;show()}   /* 내 컴퓨터에서 모양만 볼 때 */
+})();
+</script>
+<script type="module">
+/* ===== 로그인(관리자 구글 계정)과 이용 숫자 ===== */
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import { getAuth, onAuthStateChanged, signOut, GoogleAuthProvider, signInWithPopup } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import { getFirestore, collection, getDocs, doc, getDoc } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+const app = initializeApp({ apiKey:"AIzaSyA3CxawUPIfGeBWyffsNbCSM3ymjKHLH6o", authDomain:"moon-d528d.firebaseapp.com", projectId:"moon-d528d", storageBucket:"moon-d528d.firebasestorage.app", messagingSenderId:"126636401536", appId:"1:126636401536:web:25b8a8296ec42b86f99765" });
+const auth = getAuth(app), db = getFirestore(app), $ = s => document.querySelector(s);
+const ADMIN_EMAILS = ['anstjsdud@sen.go.kr', 'bellachord@gmail.com'], isAdminEmail = e => ADMIN_EMAILS.includes(String(e || '').toLowerCase());
+let on = false;
+onAuthStateChanged(auth, async u => {
+  if (location.search === '?look' && /^(localhost|127\.)/.test(location.hostname)) return;
+  if (u && !isAdminEmail(u.email)){ $('#err').textContent = '관리자 계정이 아니에요'; await signOut(auth); return; }
+  $('#login').hidden = !!u; $('#app').hidden = !u;
+  if (u && !on){ on = true; window.startText(); }
+});
+$('#glogin').onclick = async () => { $('#err').textContent = ''; const p = new GoogleAuthProvider(); p.setCustomParameters({ prompt:'select_account' }); try { await signInWithPopup(auth, p); } catch (e) { if (!/cancel|popup-closed/.test(String(e.code))) $('#err').textContent = /popup-blocked/.test(String(e.code)) ? '로그인 창이 막혔어요. 팝업을 허용해 주세요' : '로그인하지 못했어요. 다시 눌러 주세요'; } };
+$('#out').onclick = () => { on = false; signOut(auth); };
+const ymd = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`, ago = n => { const d = new Date(); d.setDate(d.getDate() - n); return ymd(d); };
+window.loadNum = async () => {
+  const B = $('#num'); B.innerHTML = '<p>불러오는 중이에요</p>';
+  const days = Array.from({ length:14 }, (_, i) => ago(i)), n = async k => { const s = await getDoc(doc(db, 'site_counts', 'odap__' + k)); return s.exists() ? s.data().n || 0 : 0; };
+  let v = null; try { v = await Promise.all(['total', ...days.map(d => 'd' + d)].map(n)); } catch (e) {}
+  B.innerHTML = `<h2>방문</h2>${v ? `<dl><div><dt>오늘</dt><dd>${v[1]}</dd></div><div><dt>7일</dt><dd>${v.slice(1, 8).reduce((a, b) => a + b, 0)}</dd></div><div><dt>누적</dt><dd>${v[0]}</dd></div></dl><h2>날짜별</h2><table><thead><tr><th>날짜</th><th>방문</th></tr></thead><tbody>${days.map((d, i) => `<tr><td>${d}</td><td>${v[i + 1]}</td></tr>`).join('')}</tbody></table>` : '<p>방문 수를 읽지 못했어요.</p>'}
+  <p>로그인이 없는 앱이에요. 학생이 찍은 사진과 푼 기록은 그 기기에만 있어서 여기에 나오지 않아요.</p>`;
+};
+</script>
+<script src="/refresh.js" defer></script>
+</body>
+</html>
