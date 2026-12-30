@@ -2860,7 +2860,7 @@ function actBulkBox(sfx = '') {
 }
 
 /* --- 🧭 진로 선생님 자료 넣기 (2026-12-28): 진로 수업 정리 · 진로특강 안내 · 현장방문 진로탐색 같은 표 ---
-   학생 찾기: [학번] 또는 [학번 이름] 한 칸, 또는 [학년 · 반 · 번호] 칸. 머리글이 없어도 돼요 (첫 칸이 5자리 학번이면 학생 줄).
+   학생 찾기: [학번] 또는 [학번 이름] 한 칸, 또는 [학년 · 반 · 번호] 칸. 머리글이 없어도 돼요 (첫 칸이 5자리 학번이거나, 첫 두 칸이 반 · 번호 숫자면 학생 줄).
    나머지 칸은 머리글 이름 그대로 저장해요. 🔒 이름 칸은 버리고, 글 속 이름은 '○○'로 바꿔요.
    저장: st.cdocs = { [자료 이름]: { f: [{ h, v }], at, file } } — 같은 이름으로 다시 넣으면 새것으로 바뀌어요 */
 let CCP = null;   // 미리 보기 { src, rows: [{ no, f }], file, miss, skip }
@@ -2874,7 +2874,11 @@ function ccParse(aoa, file) {
   const by = new Map(); let skip = 0, unnamed = 0;
   aoa.slice(hi + 1).forEach(r => {
     let no = null, name = '';
-    if (ix.sid >= 0) {
+    const rc = hi < 0 && /^\d{1,2}$/.test(T(r[0])) && /^\d{1,2}$/.test(T(r[1]));   // 머리글 없는 [반 · 번호 · (이름) · 내용] 줄 (2026-12-30)
+    if (rc) {
+      if (+T(r[0]) !== me.c) { skip++; return; }
+      no = +T(r[1]); if (!no) return;
+    } else if (ix.sid >= 0) {
       const m = T(r[ix.sid]).match(/^(\d{5})\s*([가-힣]{2,5})?/);
       if (!m) { if (hi < 0 && r.some(c => T(c))) skip++; return; }
       if (!isMine(m[1])) { skip++; return; }
@@ -2884,8 +2888,9 @@ function ccParse(aoa, file) {
       no = rowNo(r, ix); if (!no) return;
     }
     if (ix.name >= 0) name = name || T(r[ix.name]);
-    const skipIx = new Set(meta);
-    if (hi < 0 && /^[가-힣]{2,4}$/.test(T(r[1]))) { name = name || T(r[1]); skipIx.add(1); }   // 머리글 없는 표: 둘째 칸이 이름이면 버려요
+    const skipIx = new Set(rc ? [0, 1] : meta);
+    const ni = rc ? 2 : 1;   // 머리글 없는 표: 학번(또는 반 · 번호) 다음 칸이 이름이면 버려요
+    if (hi < 0 && /^[가-힣]{2,4}$/.test(T(r[ni]))) { name = name || T(r[ni]); skipIx.add(ni); }
     const F = []; let k = 0;
     r.forEach((c, i) => { if (skipIx.has(i)) return; const v = scrubName(T(c), name).trim(); if (!v) return; k++; F.push({ h: h[i] || (hi >= 0 ? '메모' : k > 1 ? '내용 ' + k : '내용'), v }); });
     if (!F.length) return;   // 빈 줄(자료 없는 친구)은 건너뛰어요
@@ -2895,7 +2900,7 @@ function ccParse(aoa, file) {
   if (!rows.length) throw new Error('우리 반 학번(5자리)이나 학년 · 반 · 번호 칸이 있는 줄을 찾지 못했어요');
   const title = aoa.slice(0, Math.max(hi, 0)).map(r => r.map(T).filter(Boolean)).filter(r => r.length === 1).map(r => r[0]).join(' ').replace(/^\d{4}\s*학년도\s*/, '');
   const all = rows.map(r => r.f.map(x => x.v).join(' ')).join(' ');
-  const src = title || (/아침\s*자습|자율\s*학습|더러닝랩|데이브레이크/.test(all) ? '교내 아침자습' : h.some(x => /희망/.test(x)) ? '진로 수업 정리' : /전공\s*탐색|현장\s*방문|직업인|인터뷰/.test(all) ? '현장방문 진로탐색' : String(file || '').replace(/\.[a-z]+$/i, '') || '진로 자료');
+  const src = title || (/프런티어\s*리더스/.test(all) ? '프런티어 리더스' : /아침\s*자습|자율\s*학습|더러닝랩|데이브레이크/.test(all) ? '교내 아침자습' : h.some(x => /희망/.test(x)) ? '진로 수업 정리' : /전공\s*탐색|현장\s*방문|직업인|인터뷰/.test(all) ? '현장방문 진로탐색' : String(file || '').replace(/\.[a-z]+$/i, '') || '진로 자료');
   return { src: src.slice(0, 40), rows, file, skip, miss: rows.filter(r => !byNum(r.no)).map(r => r.no) };
 }
 const CC_T = { 자율: ['학교 자료', '아침자습 · 학교 행사 · 학급 활동 표', '교내 아침자습 · 학교 행사 · 학급 활동 기록'], 진로: ['진로 선생님 자료', '진로 수업 · 특강 · 현장방문', '진로 수업 정리 · 진로특강 안내 · 현장방문 진로탐색'], 행특: ['학교 자료', '행발에 쓸 표', '상담 · 생활 기록'] };
