@@ -42,7 +42,7 @@ const LINK = readLink("eng"), fam = makeFam({ db, app:"eng", pre:"en", site:"htt
 const kidDev = () => fam.isKid(user);
 const ref = () => doc(db, "eng_users", own), sref = u => doc(db, "eng_stat", u.uid);
 const day = () => { const t = new Date(); return `${t.getFullYear()}-${String(t.getMonth()+1).padStart(2,"0")}-${String(t.getDate()).padStart(2,"0")}`; };
-const stat = u => ({ lastDay:day(), plat:APP ? "ios" : "web", kinds:(u.providerData || []).map(p => p.providerId).slice(0, 4), days:{ [day()]:true }, n:EN.nread() });
+const stat = u => ({ lastDay:day(), plat:APP ? (window.Capacitor.getPlatform?.() === "android" ? "android" : "ios") : "web", kinds:(u.providerData || []).map(p => p.providerId).slice(0, 4), days:{ [day()]:true }, n:EN.nread() });
 const note = t => { if (window.ENuser) window.ENuser.note = t; };
 const setReady = v => { ready = v; if (window.ENuser) window.ENuser.ready = v; };
 const FAIL = "지금은 서버에 저장하지 못했어요. 기록은 이 기기에 그대로 있어요.";
