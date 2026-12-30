@@ -168,3 +168,8 @@
 - **소리와 말풍선**: 큰 글자 하나를 그대로 읽히면 아이폰이 'capital A' 라고 해서 `say()` 가 작은 글자로 바꿔 넘겨요. 답이 글자로 드러나는 문제(빈칸 · 철자 · 문장 만들기 · 숫자)는 맞힌 뒤에만 글자를 보여 줘요. 끄는 설정은 `cap`.
 - **따라 쓰기**: `app.js` 의 `TR`. 덮은 넓이가 아니라 획의 가운데 선을 토막마다 지나갔는지 봐요. 너그러움은 `TOL` · `ALONG` 과 빈 길이로 조절해요.
 - 서버: `eng_users` · `eng_stat` · `eng_codes` · `eng_kidlinks`(규칙은 `firestore.rules`), 아이 기기 링크는 `auth/server` 의 `/kid`, 문의하기는 `help/server` 의 `eng`.
+
+## 기출단어장 (`/gichul`, 2026-12-31)
+- 고등학생 영어 자습: 수능 유형 문제 → 지문 이야기 → 단어 → 단어 가족 → 내 단어장. 로그인 없음, 기록은 기기에만(localStorage `hieng1`).
+- **원본은 맥의 문서 폴더 `고등영어_원본/web`** 이에요. 거기서 고친 뒤 `gichul/` 로 복사해요. 아이폰 앱은 `~/Documents/gichul-ios` (Capacitor, `moontr.site/gichul/?app=1` 을 열어요).
+- 지문과 문제는 새로 쓴 것, 평가원 기출 지문은 싣지 않아요.
