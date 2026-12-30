@@ -2,7 +2,7 @@
 const{T,ten,esc}=MA,{U,N,SN,H,WHY,F,X,Z,unit,types}=DB,$=(s,e=document)=>e.querySelector(s),$$=(s,e=document)=>[...e.querySelectorAll(s)],O='①②③④⑤';
 /* ── 저장: 글은 localStorage, 사진은 IndexedDB. 이 기기에만 있다 */
 const KEY='odap1',S=Object.assign({home:1,items:[],sim:{},dy:{}},(()=>{try{return JSON.parse(localStorage[KEY]||'{}')}catch(e){return{}}})());
-let wt;const rl=()=>S.items.filter(i=>!i.g);const wid=()=>{clearTimeout(wt);if(NAT)wt=setTimeout(()=>NAT.setWidget({json:JSON.stringify({L:rl().sort((a,b)=>due(a)-due(b)).slice(0,60).map(i=>({n:N[i.t],d:due(i),y:i.y==null?'':WHY[i.y]})),left:rl().length,grad:S.items.length-rl().length,s:last(),ic:S.ic||'log'})}).catch(()=>{}),400)};
+const rl=()=>S.items.filter(i=>!i.g);const wid=()=>{if(NAT)odapWidget.send(NAT,()=>({L:rl().map(i=>[i.t,due(i)]).sort((a,b)=>a[1]-b[1]||(a[0]<b[0]?-1:1)),s:last(),d:day()}))};
 const save=()=>{wid();try{localStorage[KEY]=JSON.stringify(S)}catch(e){toast('저장할 자리가 모자라요. 설정에서 기록을 옮겨 두세요.')}};
 let dbp;const mem={},urls={};
 const idb=()=>dbp||=new Promise((ok,no)=>{const r=indexedDB.open('odap',1);r.onupgradeneeded=()=>r.result.createObjectStore('p');r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});
@@ -397,13 +397,13 @@ $('#imp').onchange=async e=>{try{const j=JSON.parse(await e.target.files[0].text
 let sx,sy,sw;document.addEventListener('pointerdown',e=>{sw=e.target.closest('.pd,.cr,input,textarea')?null:e.target.closest('[data-sw]');sx=e.clientX;sy=e.clientY});
 document.addEventListener('pointercancel',()=>0);addEventListener('touchend',e=>{if(!sw)return;const t=e.changedTouches[0],dx=t.clientX-sx,dy=t.clientY-sy,k=sw.dataset.sw;sw=null;if(Math.abs(dx)<50||Math.abs(dx)<Math.abs(dy)*1.6)return;const n=dx<0?1:-1;if(k==='hi')A.hn(n);else if(k==='no')A.no(((V.al.no-1+n+10)%10)+1);else A[k](n)},{passive:true});
 let rw=innerWidth,rh=innerHeight,rz;addEventListener('resize',()=>{clearTimeout(rz);rz=setTimeout(()=>{if(innerWidth===rw&&Math.abs(innerHeight-rh)<4)return;const kb=/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName);rw=innerWidth;rh=innerHeight;if(!kb){V.ex.n=6;draw()}},150)});
-let d0=day();document.addEventListener('visibilitychange',()=>{if(!document.hidden&&day()!==d0){d0=day();draw()}});
+let d0=day();document.addEventListener('visibilitychange',()=>{if(!document.hidden&&day()!==d0){d0=day();draw();wid()}});
 let fz;document.fonts?.addEventListener('loadingdone',()=>{clearTimeout(fz);fz=setTimeout(()=>{if(!/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName))keepScroll()},80)});
 window.__o={S,V,A,draw};icon();draw();{const r=rest();if(r>2)setTimeout(()=>toast(r+'일 쉬었어요. 한 문제만 풀면 로고 색이 돌아와요.'),$('#ld')&&!/[?&]nold/.test(location.search)?3300:600)}
 /* ── 켜는 화면은 3초, 이번에 이미 봤으면 건너뛴다 */
 {const ld=$('#ld');if(ld){let seen=0;try{seen=sessionStorage.getItem('odap-ld');sessionStorage.setItem('odap-ld','1')}catch(e){}const q=matchMedia('(prefers-reduced-motion:reduce)').matches;if(!/[?&]ld=/.test(location.search)&&(seen||/[?&]nold/.test(location.search)))ld.remove();else setTimeout(()=>{ld.classList.add('out');setTimeout(()=>ld.remove(),q?0:260)},q?900:3000)}}
 /* ── 아이폰 앱: 위젯에서 누른 곳 열기 */
-const open=g=>{if(g==='shot')tab('shot');else if(g==='home'||g==='due'){V.ht='';tab('home')}};
+const open=g=>{if(g==='shot')tab('shot');else if(g==='due'){V.nf='due';V.np=0;tab('note')}else if(g?.startsWith('type/')&&N[g.slice(5)])A.sim(g.slice(5));else if(g==='home'){V.ht='';tab('home')}};
 if(NAT){wid();NAT.getLaunch().then(r=>open(r.go)).catch(()=>{});NAT.addListener('launch',r=>open(r.go))}
 navigator.storage?.persist?.().catch(()=>{});
 if('serviceWorker'in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').then(()=>navigator.serviceWorker.ready).then(r=>{const f=performance.getEntriesByType('resource').map(e=>e.name).filter(u=>/^https:\/\/fonts\.(googleapis|gstatic)\.com/.test(u));if(f.length)r.active?.postMessage({fonts:f},[new MessageChannel().port2])}).catch(()=>{});
