@@ -3,7 +3,7 @@
    - done = { '학년.주제.갈래': [처음 한 날, 한 횟수] }. 사과 한 개 = done 한 줄 */
 window.ST=(()=>{
 const LS={get:k=>{try{return JSON.parse(localStorage.getItem(k)||'null')}catch(e){return null}},put:(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){return false}},del:k=>{try{localStorage.removeItem(k)}catch(e){}}};
-const DEF={g:'34',th:1,t:'otter',auto:1,ko:1,slow:1,snd:1,cap:1,ok:0,done:{},star:[],un:{}},SET=['g','th','t','auto','ko','slow','snd','cap','ok'];
+const DEF={g:'34',th:1,t:'otter',auto:1,ko:1,slow:1,snd:1,cap:1,fx:1,ok:0,done:{},star:[],un:{}},SET=['g','th','t','auto','ko','slow','snd','cap','fx','ok'];
 const fresh=o=>Object.assign(JSON.parse(JSON.stringify(DEF)),o||{}),rid=()=>Math.random().toString(36).slice(2,10)+Date.now().toString(36);
 const isO=x=>x&&typeof x==='object'&&!Array.isArray(x);
 const tidy=T=>{if(!isO(T.done))T.done={};if(!Array.isArray(T.star))T.star=[];if(!isO(T.un))T.un={};if(!['12','34','56'].includes(T.g))T.g='34';if(T.th!==2)T.th=1;if(!ART.N[T.t])T.t='otter';['nw','nt'].forEach(k=>{if(k in T&&!isO(T[k]))delete T[k]});return T};
@@ -35,7 +35,7 @@ const mergeAll=o=>{if(!isO(o))return false;const b=pack(),{kids,K,...top}=o,R=ki
 const apart=(o,n)=>{const R=o&&o.kids&&Array.isArray(o.kids.L)?o.kids.L:K0().L,me=KD.L.find(k=>k.i==='a');if(!me||!R.length)return;const mine=recOf('a'),same=me.n&&R.find(k=>k.n===me.n),i=same?same.i:R.length>1||me.n&&R[0].n?rid():'a';if(i==='a')return;if(!some(mine)&&!me.n){if(kidI()==='a'){const{uid,sv,th}=S;load({th,uid,sv,ok:1})}return}
  const X=bare(mine);if(kidI()==='a'){S.kid=i;keep(true)}else{LS.put(kkey(i),X);LS.del(kkey('a'))}KD.L=KD.L.map(k=>k.i==='a'?{...k,i,n:k.n||n||'',m:Date.now()}:k);keepK()};
 const blankAll=()=>{KD.L.forEach(k=>LS.del(kkey(k.i)));KD=K0();keepK();return load({th:S.th,g:S.g,ok:S.ok})};
-const toKid=i=>{if(i===kidI()||!KD.L.some(k=>k.i===i))return true;const o=kidI(),{uid,sv}=S,x=LS.get(kkey(i))||{};if(KD.L.some(k=>k.i===o)&&!LS.put(kkey(o),bare(S))){EN.toast('저장 공간이 모자라 바꾸지 못했어요');return false}load({th:S.th,t:S.t,auto:S.auto,ko:S.ko,slow:S.slow,snd:S.snd,cap:S.cap,ok:1,...x,uid,sv,...(i==='a'?{}:{kid:i})});LS.del(kkey(i));return true};
+const toKid=i=>{if(i===kidI()||!KD.L.some(k=>k.i===i))return true;const o=kidI(),{uid,sv}=S,x=LS.get(kkey(i))||{};if(KD.L.some(k=>k.i===o)&&!LS.put(kkey(o),bare(S))){EN.toast('저장 공간이 모자라 바꾸지 못했어요');return false}load({th:S.th,t:S.t,auto:S.auto,ko:S.ko,slow:S.slow,snd:S.snd,cap:S.cap,fx:S.fx,ok:1,...x,uid,sv,...(i==='a'?{}:{kid:i})});LS.del(kkey(i));return true};
 const saveKid=k=>{const t=Date.now();if(k.i){KD.L=KD.L.map(x=>x.i===k.i?{i:x.i,n:k.n,f:k.f,m:t}:x);if(k.i===kidI())S.g=k.g;else LS.put(kkey(k.i),{...fresh(recOf(k.i)),g:k.g,at:t})}else{k.i=rid();KD.L.push({i:k.i,n:k.n,f:k.f,m:t});LS.put(kkey(k.i),fresh({g:k.g,th:S.th,t:S.t,ok:1,at:t}))}const r=keepK();save();return r&&k.i};
 const delKid=i=>{if(KD.L.length<2)return;if(i===kidI())toKid(KD.L.find(k=>k.i!==i).i);KD.L=KD.L.filter(k=>k.i!==i);KD.del.push(i);KD.del=KD.del.slice(-50);LS.del(kkey(i));keepK();save()};
 const sync=()=>{let j,o;try{j=localStorage.getItem('eng-v1');o=JSON.parse(j)}catch(e){return}if(!o||j===LW)return;const kd=LS.get('eng-kids');if(kd&&Array.isArray(kd.L)&&kd.L.length)KD=kd;if((o.uid||'')===(S.uid||'')&&(o.kid||'a')===kidI()){if(o.sv)S.sv=1;mix(S,o);keep()}else load(o);EN.refresh()};
