@@ -8158,6 +8158,7 @@ if (NATIVE){
   }); } catch (e) {}
 }
 function closeDesk(){
+  try { mainSub?.(); } catch (e) {} mainSub = null; mainNew = null;
   deskId = null; me = null; cfg = null; chatUnsub?.(); chatUnsub = null; $("chatDot").hidden = true; $("guideBar").hidden = true; $("bEdit").classList.remove("pulse");
   window.DESK.applyConfig(DEMO_CFG); window.DESK.setTodos([]); window.DESK.setDayTT({}); window.DESK.setHrDayTT({}); window.DESK.setAvatar(0); window.DESK.setFriends([]); renderSched({});
   $("setDot").hidden = true; $("whoName").textContent = "선생님의 하루"; setBrand("");
@@ -8186,6 +8187,7 @@ async function openDesk(){
   setBrand(me.tag || (me.name ? tagOf(me.name) : ""));
   try { const m = await getDoc(doc(db, "desk_users", deskId, "data", "main")); cfg = m.exists() ? m.data() : null; } catch (e) { cfg = null; }
   // 아직 시간표를 저장하지 않은 선생님: 예시(김쌤) 대신 빈 시간표 + '등록된 시간표가 없어요' 안내 (종 시간만 고등학교 예시로 하루가 흘러가요)
+  watchMain();   // 🔄 다른 기기에서 적은 일정을 바로 받아요
   loadLive();   // 🏝 다이나믹 아일랜드 시간 (기다리지 않아요)
   if (cfg) useConfig(); else { window.DESK.applyConfig({ empty:true, name:"", level:"high", grades:3, classes:10, hr:"", bell:bellOf("high"), week:{} }); window.DESK.setDayTT({}); window.DESK.setHrDayTT({}); renderSched({}); $("whoName").textContent = "아직 등록된 시간표가 없어요"; }
   guide();
@@ -8364,6 +8366,23 @@ function watchDay(k){
     if (JSON.stringify(d.todos) === JSON.stringify(dayData.todos) && d.memo === (dayData.memo || "")) return;
     dayData = d; renderTodo();
   }, () => {});
+}
+/* 🔄 학교 일정 · D-day 도 실시간으로 맞춰요 (2027-01-01): 휴대폰에서 적은 일정이 켜 둔 PC 화면에는 새로고침해야 보이던 문제.
+   설정 · 시간표 창이 열려 있거나 달력에서 글을 적는 중이면 기다렸다가 받아요 (적던 것을 지우지 않게) */
+let mainSub = null, mainNew = null, mainT = 0;
+function watchMain(){
+  if (mainSub){ try { mainSub(); } catch (e) {} mainSub = null; } mainNew = null;
+  if (demo || !deskId) return;
+  const id = deskId, r = doc(db, "desk_users", id, "data", "main");
+  if (r.__local) return;
+  mainSub = onSnapshot(r, s => { if (id !== deskId || demo || !cfg || !s.exists() || s.metadata.hasPendingWrites) return; const d = s.data(); mainNew = { events:d.events || [], dday:d.dday || null }; takeMain(); }, () => {});
+}
+function takeMain(){
+  clearTimeout(mainT); if (!mainNew || !cfg) return;
+  if (JSON.stringify([mainNew.events, mainNew.dday]) === JSON.stringify([cfg.events || [], cfg.dday || null])){ mainNew = null; return; }
+  const cal = !$("shCal").hidden;
+  if (!$("shSet").hidden || !$("shEdit").hidden || (cal && (calEdit !== null || ($("calIn")?.value || "").trim()))){ mainT = setTimeout(takeMain, 2000); return; }
+  Object.assign(cfg, mainNew); mainNew = null; renderSched(); if (cal) renderCal();
 }
 function renderTodo(){
   $("todo").innerHTML = dayData.todos.length
