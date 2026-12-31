@@ -33,7 +33,34 @@ let toastT;
 export function toast(t) { const el = $('#toast'); el.textContent = t; el.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('on'), 2600); }
 const clock = d => d.toLocaleTimeString('ko-KR', { hour: 'numeric', minute: '2-digit' });
 function status(t) { $('#status').textContent = t; }
-export const pageById = id => S.pages.find(p => p.id === id);
+export const pageById = id => (id === 'cover' ? COVER : S.pages.find(p => p.id === id));
+// ── 표지도 쪽처럼 고쳐요 (2027-01-01 문쌤). 붙인 것은 다이어리 설정 meta.cover.items 안에 있어요 (앱 Cover.items 와 같은 자리)
+export const COVER0 = () => ({ color: 0, pattern: 0, label: 0, font: M.UNZ, sticker: '' });
+const coverOf = m => (m.cover = Object.assign(COVER0(), m.cover || {}));
+export const COVER = {
+  id: 'cover', kind: 'cover', paper: 0,
+  get items() { const c = S.meta.cover || coverOf(S.meta); return (c.items ||= []); },
+  set items(v) { (S.meta.cover || coverOf(S.meta)).items = v; },
+};
+let coverWas = '[]';                       // 서버와 마지막으로 맞춘 표지 스티커 · 글
+const coverSynced = () => { coverWas = JSON.stringify(S.meta.cover?.items || []); };
+const mergeItems = (was, mine, theirs) => merge({ items: JSON.parse(was) }, { items: mine }, { items: theirs }).items;
+/** 서버에서 새로 받은 설정으로 바꿀 때: 그 사이 내가 더 고친 표지는 잃지 않고, 안 바뀐 것은 같은 물건 그대로(끄는 중 · 쓰는 중이어도 안 끊기게) */
+function adoptMeta(m, was = coverWas) {
+  const live = COVER.items, before = JSON.stringify(live), theirs = m.cover?.items || [];
+  const out = mergeItems(was, live, theirs).map(it => live.find(x => x.id === it.id && JSON.stringify(x) === JSON.stringify(it)) || it);
+  S.meta = m; coverWas = JSON.stringify(theirs); COVER.items = out;
+  if (JSON.stringify(out) !== before && !S.editing) drawCover();
+}
+async function saveCover() {
+  const mine = JSON.parse(JSON.stringify(COVER.items)), was = coverWas, sent = JSON.stringify(mine);
+  const bad = M.checkPage({ id: 'COVER', kind: 'cover', paper: 0, items: mine });
+  if (bad.length) { console.error('앱이 못 읽는 모양', bad); toast('표지를 저장하지 못했어요 (모양 확인 필요)'); S.dirty.delete('cover'); return; }
+  const fix = m => { if (m === S.meta) return; coverOf(m).items = mergeItems(was, mine, m.cover?.items || []); };
+  fix.sent = sent;
+  if (!await metaEdit(fix)) throw new Error('표지 저장 실패');
+  if (fix.clean) S.dirty.delete('cover');
+}
 const ctx = () => ({ pages: S.pages, meta: S.meta });
 const SVG = {
   text: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 6V4h14v2M12 4v16M9 20h6"/></svg>',
@@ -63,7 +90,7 @@ export function saveLocal() { if (S.demo) return; localStorage.setItem(LOCAL, JS
 function useLocal() {
   const d = loadLocal();
   S.mode = 'local'; S.meta = d.meta; S.pages = orderPages(d.meta, d.pages); S.ink = new Set(); S.base = {}; S.dirty.clear();
-  S.pageT = {}; S.photoT = null; S.mine = []; S.mineDoc = {};
+  S.pageT = {}; S.photoT = null; S.mine = []; S.mineDoc = {}; coverSynced();
   if (S.demo) addDemo();
   status('이 브라우저에만 저장돼요');
 }
@@ -98,7 +125,7 @@ async function useCloud(uid) {
     renderAll(); return;
   }
   const [remote, ink, photos] = await Promise.all([Sync.listPages(uid, S.book), Sync.pagesWithInk(uid, S.book), Sync.listPhotos(uid)]);
-  S.mode = 'cloud'; S.uid = uid; S.meta = meta.meta; S.metaUpdate = meta.updateTime;
+  S.mode = 'cloud'; S.uid = uid; S.meta = meta.meta; S.metaUpdate = meta.updateTime; coverSynced();
   S.base = {}; S.dirty.clear(); S.pageT = {};
   for (const [id, r] of Object.entries(remote)) { S.base[id] = { raw: r.raw, updateTime: r.updateTime }; S.pageT[id] = r.t; }
   readPhotos(photos);
@@ -126,7 +153,7 @@ async function repull(force = false) {
     if (!changed && !picsChanged) return false;
     if (photos) readPhotos(photos);
     if (changed) {
-      S.meta = meta.meta; S.metaUpdate = meta.updateTime;
+      S.meta = meta.meta; S.metaUpdate = meta.updateTime; coverSynced();
       S.base = {}; S.pageT = {}; for (const [id, r] of Object.entries(remote)) { S.base[id] = { raw: r.raw, updateTime: r.updateTime }; S.pageT[id] = r.t; }
       S.pages = (meta.meta.order || []).filter(id => remote[id]).map(id => remote[id].page);
       const ink = await Sync.pagesWithInk(S.uid, S.book); if (ink) { S.ink = ink; S.inkUnknown = false; }
@@ -185,6 +212,7 @@ async function save() {
   S.saving = true;
   try {
     for (const id of [...S.dirty]) {
+      if (id === 'cover') { await saveCover(); continue; }
       const p = pageById(id); if (!p) { S.dirty.delete(id); continue; }
       const bad = M.checkPage(p); if (bad.length) { console.error('앱이 못 읽는 모양', bad); toast('저장하지 못했어요 (모양 확인 필요)'); S.dirty.delete(id); continue; }
       let r = await Sync.putPage(S.uid, p, S.base[id]?.updateTime, S.book);
@@ -245,14 +273,17 @@ export function renderAll() {
   if (S.desk) { import('./dash.js').then(m => m.redraw()); return; }      // 바탕화면은 대시보드만
   const main = $('#main'); main.innerHTML = '';
   $('#title').innerHTML = esc(S.meta.title || '나의 다이어리') + (S.meta.subtitle ? `<small>${esc(S.meta.subtitle)}</small>` : '');
-  const cv = document.createElement('section'); cv.className = 'sheet cover'; cv.dataset.id = 'cover';
-  cv.innerHTML = `<div class="paper">${coverBase(S.meta)}<div class="items"></div></div>`;
-  main.appendChild(cv); drawItems(cv, { id: 'cover', items: S.meta.cover?.items || [] }, true);
+  const cv = document.createElement('section'); cv.className = 'sheet cover'; cv.dataset.id = 'cover'; main.appendChild(cv); drawCover();
   S.pages.forEach((p, i) => { const s = document.createElement('section'); s.dataset.id = p.id; main.appendChild(s); drawPage(s, p, i); });
   if (!S.pages.length) banner('아직 속지가 없어요. 위 메뉴의 속지 넣기로 넣어요.');
   if (!M.MAPS && S.pages.some(p => M.isMap(p.kind))) M.loadMaps().then(() => S.pages.filter(p => M.isMap(p.kind)).forEach(p => rerender(p.id)));
   paintTools();
   import('./side.js').then(m => m.drawSide());      // 넓은 화면: 왼쪽 쪽 목록 · 오른쪽 목차 띠
+}
+function drawCover() {
+  const cv = document.querySelector('#main > section[data-id="cover"]'); if (!cv) return;
+  cv.innerHTML = `<div class="paper">${coverBase(S.meta)}<div class="items"></div></div><div class="cap"><span>표지</span><span class="capr"><button class="sbtn" data-coveredit type="button">제목 · 색 · 무늬</button></span></div>`;
+  drawItems(cv, COVER, false, false);
 }
 function drawPage(s, p, i = S.pages.indexOf(p)) {
   const wide = isWide(p);
@@ -269,7 +300,7 @@ function drawPage(s, p, i = S.pages.indexOf(p)) {
 }
 import { patternUrl, patternSize } from './render.js';
 const patUrl = k => patternUrl(k, 'rgba(74,59,54,.08)');      // 앱과 같은 진하기 (2026-12-23)
-export function rerender(id) { const s = document.querySelector(`section[data-id="${id}"]`); if (!s) return; if (id === 'cover') return renderAll(); drawPage(s, pageById(id)); }
+export function rerender(id) { const s = document.querySelector(`section[data-id="${id}"]`); if (!s) return; if (id === 'cover') return drawCover(); drawPage(s, pageById(id)); }
 function drawItems(s, p, locked, wide) {
   const lay = s.querySelector('.items'); lay.innerHTML = '';
   for (const it of p.items || []) lay.appendChild(itemEl(it, locked, wide));
@@ -305,7 +336,7 @@ function addHandles(el) {
   el.insertAdjacentHTML('beforeend', `<div class="h del" data-h="del" title="지우기">${SVG.x}</div><div class="h rot" data-h="rot" title="돌리기 · 크기">${SVG.rot}</div>`);
 }
 function findItem(id) {
-  for (const p of S.pages) { const it = (p.items || []).find(i => i.id === id); if (it) return [p, it]; }
+  for (const p of [COVER, ...S.pages]) { const it = (p.items || []).find(i => i.id === id); if (it) return [p, it]; }
   return [null, null];
 }
 function redrawItem(id) {
@@ -385,9 +416,10 @@ document.addEventListener('click', e => {
   if (Date.now() - justEnded < 400) { if (!e.target.closest('#tools, #drawer')) select(null); return; }   // 글 쓰기를 마친 누름
   if (e.target.closest('#tools, #drawer, header, #loginBox, #dash, footer, .banner, .shb')) return;
   const pm = e.target.closest('[data-pmenu]'); if (pm) { import('./more.js').then(m => m.pageMenu(pageById(pm.dataset.pmenu))); return; }
+  if (e.target.closest('[data-coveredit]')) { import('./more.js').then(m => m.coverSheet()); return; }
   const itemNode = e.target.closest('.item');
   if (itemNode) {
-    if (itemNode.dataset.locked) { toast('표지에 붙인 것은 앱에서 고쳐요'); return; }
+    if (itemNode.dataset.locked) return;
     if (S.editing === itemNode.dataset.id) return;
     const [, it] = findItem(itemNode.dataset.id);
     if (S.sel === itemNode.dataset.id && it?.kind === 'text') startEdit(it.id); else select(itemNode.dataset.id);
@@ -397,7 +429,8 @@ document.addEventListener('click', e => {
   const paper = e.target.closest('.paper'), sec = paper && paper.closest('section');
   if (S.editing) { document.activeElement?.blur?.(); return; }
   if (S.sel) { select(null); return; }
-  if (!paper || !sec || sec.dataset.id === 'cover') { if (sec?.dataset.id === 'cover') toast('표지는 앱에서 꾸며요'); return; }
+  if (!paper || !sec) return;
+  if (sec.dataset.id === 'cover') { S.cur = 'cover'; import('./more.js').then(m => m.coverSheet()); return; }      // 빈 자리 · 제목을 누르면 제목 · 색 · 무늬
   const p = pageById(sec.dataset.id); if (!p) return;
   const r = paper.getBoundingClientRect(), x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height;
   S.cur = p.id;
@@ -430,7 +463,6 @@ export function targetPage() {
   }
   let best = null, bd = 1e9;
   for (const s of document.querySelectorAll('section[data-id]')) {
-    if (s.dataset.id === 'cover') continue;
     const r = s.getBoundingClientRect(), d = Math.abs((r.top + r.bottom) / 2 - innerHeight / 2);
     if (d < bd) { bd = d; best = s.dataset.id; }
   }
@@ -474,7 +506,7 @@ $('#tools').addEventListener('click', e => {
   if (a === 'text') { const p = targetPage(); if (p) { addText(p, 0.5, 0.4); document.querySelector(`section[data-id="${p.id}"]`)?.scrollIntoView({ block: 'nearest' }); } return; }
   if (a === 'stickers') { if (S.editing) document.activeElement?.blur?.(); return openDrawer(); }
   if (a === 'photo') return import('./more.js').then(m => m.addPhoto());
-  if (a === 'page') { const p = targetPage(); if (p) import('./more.js').then(m => m.pageMenu(p)); return; }
+  if (a === 'page') { const p = targetPage(); if (p) import('./more.js').then(m => (p === COVER ? m.coverSheet() : m.pageMenu(p))); return; }
   const [p, it] = findItem(S.sel); if (!it) return;
   if (a === 'edit') startEdit(it.id);
   else if (a === 'del') delSel();
@@ -579,7 +611,7 @@ export function metaEdit(fn, opt = {}) {
   metaPending++; status('저장하는 중…');
   const run = metaQ.then(async () => {
     let ok = true;
-    try { const r = await Sync.editMeta(S.uid, fn, S.book); S.metaUpdate = r.updateTime; S.lastSync = Date.now(); if (metaPending === 1) S.meta = r.meta; ok = r.meta !== undefined; }
+    try { const r = await Sync.editMeta(S.uid, fn, S.book); S.metaUpdate = r.updateTime; S.lastSync = Date.now(); fn.clean = JSON.stringify(COVER.items) === fn.sent; if (metaPending === 1) adoptMeta(r.meta, fn.sent); ok = r.meta !== undefined; }
     catch (e) { console.error(e); ok = false; toast('저장하지 못했어요 · 인터넷을 확인해 주세요'); }
     finally { metaPending--; if (!metaPending) status('이어 쓰기 켜짐 · ' + clock(new Date()) + '에 저장했어요'); }
     return ok;

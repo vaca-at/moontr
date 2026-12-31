@@ -3,11 +3,38 @@
 
 export const UNZ = 'font_OngleipUnz.ttf';
 export const RES = './res/';
-export const img = n => RES + n + '.webp';
+export const img = n => RES + n + '.webp' + (LIVE.pics[n] ? '?v=' + LIVE.pics[n] : '');
 
 // 앱 Res/catalog.json (tools/web_assets.py 가 복사)
 export let CAT = { stickers: [], pages: [], fonts: [], papers: [] };
-export async function loadCatalog() { CAT = await (await fetch('./catalog.json')).json(); return CAT; }
+export async function loadCatalog() {
+  const [cat, live] = await Promise.all([fetch('./catalog.json').then(r => r.json()), fetch('../live.json', { cache: 'no-cache' }).then(r => (r.ok ? r.json() : null)).catch(() => null)]);
+  CAT = cat; useLive(live); return CAT;
+}
+// 앱과 웹이 함께 읽는 목록 dakku/live.json (앱 Live.swift · 만들기 tools/live.py): 새 판 · 새 속지 · 이름 · 순서 · 숨기기. 못 읽으면 원래대로
+export const LIVE = { packs: [], sheets: [], pages: [], decos: [], order: [], hide: [], names: {}, prices: {}, texts: {}, pics: {} };
+export function useLive(d) {
+  if (!d || d.format !== 1) return;
+  for (const k of Object.keys(LIVE)) if (d[k] && Array.isArray(d[k]) === Array.isArray(LIVE[k])) LIVE[k] = d[k];
+  const list = v => v.filter(p => p && p.key && p.name && Array.isArray(p.files) && p.files.length);
+  LIVE.packs = list(LIVE.packs); LIVE.sheets = list(LIVE.sheets);
+  LIVE.pages = LIVE.pages.filter(p => p && /^w_/.test(p.key) && p.name && p.group);
+  CAT.pages = CAT.pages.concat(LIVE.pages.filter(p => !CAT.pages.some(q => q.key === p.key)));
+  LIVE.decos = LIVE.decos.filter(p => p && p.kind && p.name && Array.isArray(p.items));
+}
+export const pageGroups = () => [...new Set(PAGE_GROUPS.concat(LIVE.pages.map(p => p.group)))];
+const byOrder = (a, id) => (LIVE.order.length ? a.map((x, i) => [x, (LIVE.order.indexOf(id(x)) + 1) || 1e6, i]).sort((x, y) => x[1] - y[1] || x[2] - y[2]).map(x => x[0]) : a);
+/** 모든 상점 판 (숨긴 것도 — 이미 산 사람은 그대로 써요). 상점에는 packGoods() */
+export const allPacks = () => byOrder(PACKS.map(([k, n]) => ({ id: 'pack_' + k, name: LIVE.names['pack_' + k] || n, price: LIVE.prices['pack_' + k] ?? 200, cover: 'shopsheet_' + k, key: k, files: shopFiles(k) }))
+  .concat(LIVE.packs.filter(p => !PACKS.some(q => q[0] === p.key)).map(p => ({ id: 'pack_' + p.key, name: p.name, price: p.price ?? 200, cover: p.cover || p.files[0], key: p.key, files: p.files, live: true }))), g => g.id);
+export const packGoods = () => allPacks().filter(g => !LIVE.hide.includes(g.id));
+export const liveText = (k, base) => LIVE.texts[k] ?? base;
+/** 꾸며 둔 속지 → 내 다이어리에 넣을 쪽 */
+export function decoPage(d) {
+  const num = (v, a, b, z) => Math.min(b, Math.max(a, Number.isFinite(v) ? v : z));
+  return { id: uuid(), kind: d.kind, paper: num(d.paper, 0, CAT.papers.length - 1, 1) | 0, items: d.items.filter(i => i && (i.asset || i.text)).map(i => newItem(i.asset ? 'sticker' : 'text', {
+    asset: i.asset || '', text: i.asset ? '' : i.text, font: i.font || UNZ, color: i.color || '#4a3b36', bold: !!i.bold, x: num(i.x, 0, 1, .5), y: num(i.y, 0, 1, .5), scale: num(i.scale, .1, 8, 1), rot: +i.rot || 0, ...(i.style != null && !i.asset ? { style: i.style } : {}) })) };
+}
 export const paperColor = i => (CAT.papers[i] || CAT.papers[1] || ['', '#fcf8ee'])[1];
 export const kindName = k => (CAT.pages.find(p => p.key === k) || {}).name || k;
 
@@ -178,6 +205,7 @@ export function slotsOf(kind) {
   return (slotCache[kind] = makeSlots(kind));
 }
 function makeSlots(kind) {
+  if (kind.startsWith('w_')) { const p = LIVE.pages.find(q => q.key === kind); return p && p.slots && p.slots.length ? p.slots.map(s => ({ x0: s.x0, x1: s.x1, y: s.y, group: s.group || '', label: s.label || '', size: s.size || 30, ...(Array.isArray(s.check) && s.check.length === 4 ? { check: { x: s.check[0], y: s.check[1], w: s.check[2], h: s.check[3] } } : {}) })) : null; }
   const S_ = (x0, x1, y, group = '', label = '', o = {}) => Object.assign({ x0, x1, y, group, label, size: 30 }, o);
   switch (kind) {
     case 'daily': return rows(stride(250, 1300, 60), M, PW - M, '오늘');
@@ -275,8 +303,9 @@ export function stickerGroups(meta) {
     { key: 'word', name: '영단어', files: words },
   ];
   const owned = (meta && meta.wallet && meta.wallet.owned) || {};
-  for (const [k, n] of PACKS) if (owned['pack_' + k] != null) out.push({ key: 'pack_' + k, name: n, files: shopFiles(k), shop: true });
-  return out;
+  for (const g of LIVE.sheets) out.push({ key: g.key, name: g.name, files: g.files });
+  const base = byOrder(out.filter(g => !LIVE.hide.includes(g.key)).map(g => ({ ...g, name: LIVE.names[g.key] || g.name })), g => g.key);
+  return base.concat(allPacks().filter(g => owned[g.id] != null).map(g => ({ key: g.id, name: g.name, files: g.files, shop: true })));
 }
 /** 연필 수 = 번 것 - 쓴 것 */
 export function balance(meta) {

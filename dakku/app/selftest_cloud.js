@@ -54,6 +54,20 @@ export async function run(out) {
     Sync.__testUser({ uid: 'U1', getIdToken: async () => 'test' });
     await useCloud('U1');
     ok('받기: 쪽 둘 · 펜 그림 있는 쪽 알아봄', S.mode === 'cloud' && S.pages.length === 2 && S.ink.has(P1));
+    // 0) 표지: 붙이기 · 앱과 겹침 · 저장 중에 더 고침 · 지우기
+    {
+      const { COVER } = await import('./app.js'), PU = 'dakku_users/U1', names = () => (m().cover.items || []).map(i => i.asset);
+      const a1 = M.newItem('sticker', { asset: 'st_heart_gloss_red' }); COVER.items.push(a1); changed('cover'); await flushNow(); await metaIdle();
+      ok('표지: 스티커가 서버에 · 지갑과 모르는 칸 그대로', names().join() === 'st_heart_gloss_red' && m().wallet.owned.pack_vivid === 200 && m().futureMeta.keep === 1 && !S.dirty.size && M.checkPage({ id: 'A', kind: 'x', paper: 0, items: m().cover.items }).length === 0);
+      const app = m(); app.cover.items.push(M.newItem('sticker', { asset: 'st_face_wink_pink' })); app.cover.color = 3; app.title = '앱에서 바꾼 제목'; put(PU, { m: { stringValue: JSON.stringify(app) }, t: { doubleValue: 2 } });
+      a1.x = 0.2; changed('cover'); const w = flushNow(); COVER.items.push(M.newItem('sticker', { asset: 'st_heart_pale_mint' })); changed('cover'); await w; await flushNow(); await metaIdle();
+      ok('표지: 앱이 붙인 것과 합쳐짐 · 저장 중에 붙인 것도 남음', names().sort().join() === 'st_face_wink_pink,st_heart_gloss_red,st_heart_pale_mint' && m().cover.items.find(i => i.id === a1.id).x === 0.2);
+      ok('표지: 앱이 바꾼 색 · 제목 그대로, 내 화면도 같게', m().cover.color === 3 && m().title === '앱에서 바꾼 제목' && S.meta.cover.color === 3 && COVER.items.length === 3);
+      COVER.items = COVER.items.filter(i => i.id !== a1.id); changed('cover'); await metaEdit(x => { x.fixedPaper = 2; }); await flushNow(); await metaIdle();
+      ok('표지: 지운 것만 사라짐 (다른 설정을 같이 고쳐도)', names().sort().join() === 'st_face_wink_pink,st_heart_pale_mint' && COVER.items.length === 2 && m().fixedPaper === 2);
+      const z = m(); z.cover.items = []; z.title = '시험 다이어리'; z.cover.color = 0; z.fixedPaper = 1; put(PU, { m: { stringValue: JSON.stringify(z) }, t: { doubleValue: 1 } }); await repull(true);
+      ok('표지: 앱에서 모두 떼면 웹에서도 사라짐', COVER.items.length === 0);
+    }
     // 1) 스티커 붙이고 저장
     const p1 = S.pages[0]; p1.items.push(M.newItem('sticker', { asset: 'st_heart_gloss_red' })); changed(P1); await flushNow();
     ok('쪽 저장: 펜 그림 d 그대로', db.get(`dakku_users/U1/pages/${P1}`).fields.d?.bytesValue === 'AAECAw==');
@@ -79,12 +93,12 @@ export async function run(out) {
     const m2 = m();
     ok('설정 겹침: 앱 일정 + 웹 할 일', m2.events.some(e => e.title === '앱 일정') && m2.todos['2027-01-02'][0].text === '웹 할 일');
     // 5) 상점: 무늬 사기 → 첫 판 선물 → 연필 모자람
-    const { buy, SHOP_PATTERNS, PACK_GOODS } = await import('./more.js');
+    const { buy, SHOP_PATTERNS } = await import('./more.js'), PACK_GOODS = (await import('./model.js')).allPacks();
     const b1 = await buy(SHOP_PATTERNS[0]), m3 = m();
     ok('사기: 무늬 owned 에 값 80 · earned 그대로', b1 && m3.wallet.owned.pat_10 === 80 && JSON.stringify(m3.wallet.earned) === JSON.stringify(meta0.wallet.earned) && m3.wallet.owned.pack_vivid === 200);
-    const b2 = await buy(PACK_GOODS[1]), m4 = m();
+    const b2 = await buy(PACK_GOODS.find(g => g.id === 'pack_diary')), m4 = m();
     ok('첫 판 선물: 값 0 · gift_pack', b2 && m4.wallet.owned.pack_diary === 0 && m4.wallet.owned.gift_pack === 0);
-    const b3 = await buy(PACK_GOODS[2]), m5 = m();
+    const b3 = await buy(PACK_GOODS.find(g => g.id === 'pack_xmas')), m5 = m();
     ok('연필 모자라면 안 사짐 (남은 70개)', !b3 && m5.wallet.owned.pack_xmas == null && M.balance(m5) === 70);
     // 6) 쪽 지우기 · 순서 바꾸기
     await orderEdit(S.pages.filter(p => p.id !== P2), { removed: [P2] });

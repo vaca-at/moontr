@@ -6,7 +6,7 @@ import * as Sync from './sync.js';
 import * as P from './plan.js';
 import {
   S, toast, changed, renderAll, rerender, addText, openDrawer, metaEdit, orderEdit, rerenderCal, pageById,
-  flushNow, useCloud, openDash, SVG, photoSrc, LOCAL_PHOTO, targetPage, status, metaIdle, picsReady, hasInk,
+  flushNow, useCloud, openDash, SVG, photoSrc, LOCAL_PHOTO, targetPage, status, metaIdle, picsReady, hasInk, COVER0,
 } from './app.js';
 
 const $ = s => document.querySelector(s);
@@ -451,9 +451,10 @@ export function addPageSheet(after = S.pages.length - 1) {
     if (M.isDaily(k)) p.day = M.key(t);
     return p;
   };
+  const decos = M.LIVE.decos.map(d => [d, M.decoPage(d)]);      // 꾸며 둔 속지 (앱 AddPageSheet 와 같게)
   function body() {
-    let h = '';
-    for (const g of M.PAGE_GROUPS) {
+    let h = decos.length ? `<div style="font-size:18px;margin:4px 4px 6px">꾸며 둔 속지 <small class="snote">누르면 바로 들어가요</small></div><div class="kgrid">${decos.map(([d, p], i) => `<button class="kcell" data-deco="${i}">${thumb(p)}<span>${esc(d.name)}</span></button>`).join('')}</div>` : '';
+    for (const g of M.pageGroups()) {
       const ps = parts(g), n = ps.reduce((a, b) => a + b[1].length, 0), c = closed.has(g);
       h += `<button class="ghead ${c ? 'closed' : ''}" data-g="${esc(g)}">${esc(g)} <small>${n}</small><span class="chev">\u2304</span></button>`;
       if (c) continue;
@@ -473,7 +474,9 @@ export function addPageSheet(after = S.pages.length - 1) {
       <button class="sbtn main" data-go ${kind ? '' : 'disabled'} style="font-size:17px;padding:9px 22px">넣기</button></div>`;
   }
   body(); foot();
-  sh.body.addEventListener('click', e => {
+  sh.body.addEventListener('click', async e => {
+    const dc = e.target.closest('[data-deco]');
+    if (dc) { const np = M.decoPage(decos[+dc.dataset.deco][0]), pages = S.pages.slice(); pages.splice(after + 1, 0, np); sh.close(); await orderEdit(pages, { added: [np] }); scrollToPage(np.id); toast('한 장 넣었어요'); return; }
     const g = e.target.closest('[data-g]'); if (g) { closed.has(g.dataset.g) ? closed.delete(g.dataset.g) : closed.add(g.dataset.g); body(); return; }
     const c = e.target.closest('[data-k]'); if (c) { kind = c.dataset.k; sh.body.querySelectorAll('.kcell').forEach(x => x.classList.toggle('on', x.dataset.k === kind)); foot(); }
   });
@@ -848,7 +851,6 @@ export function mainMenu() {
 }
 
 // ════════ 상점 · 연필 (Shop.swift · Wallet.swift). 산 것은 지갑 owned 에 '그때 값'으로 (앱과 같은 합치기: 큰 값)
-export const PACK_GOODS = M.PACKS.map(([k, n]) => ({ id: 'pack_' + k, name: n, price: 200, cover: 'shopsheet_' + k, key: k }));
 export const SHOP_PATTERNS = [[10, '잔꽃', 80], [11, '별', 80], [12, '눈송이', 80], [13, '물결', 100], [14, '잎사귀', 100], [15, '하트', 100]].map(([p, n, c]) => ({ id: 'pat_' + p, name: n, price: c, pattern: p }));
 const owned = id => ((S.meta.wallet || {}).owned || {})[id] != null;
 export function shopSheet() {
@@ -870,20 +872,20 @@ export function shopSheet() {
     const card = g => {
       const own = owned(g.id), free = gift && !g.pattern && !!w, can = canBuy() && (free || bal >= g.price);
       return `<div class="good">${g.pattern ? `<div class="pat" style="background-image:${patternUrl(g.pattern, 'rgba(74,59,54,.26)', 22)};background-size:${patternSize(g.pattern, '100%', 22)}"></div>` : `<img src="${M.img(g.cover)}" alt="${esc(g.name)} 크게 보기" data-peek="${g.id}" loading="lazy">`}
-        <div class="nm">${esc(g.name)}</div><div class="bt">${g.pattern ? '' : '<span>200장</span>'}<span style="flex:1"></span>${own ? '<span style="color:var(--deep)">있어요</span>' : `<button class="sbtn ${can ? 'main' : ''}" data-buy="${g.id}" ${can ? '' : 'disabled'} style="padding:5px 12px"><span class="coin">${free ? '무료' : `<i></i>${g.price}`}</span></button>`}</div>
+        <div class="nm">${esc(g.name)}</div><div class="bt">${g.pattern ? '' : `<span>${g.files.length}장</span>`}<span style="flex:1"></span>${own ? '<span style="color:var(--deep)">있어요</span>' : `<button class="sbtn ${can ? 'main' : ''}" data-buy="${g.id}" ${can ? '' : 'disabled'} style="padding:5px 12px"><span class="coin">${free ? '무료' : `<i></i>${g.price}`}</span></button>`}</div>
         ${!own && canBuy() && !free && bal < g.price ? `<div class="snote" style="margin:0">${g.price - bal}개 더 모으면 살 수 있어요</div>` : ''}</div>`;
     };
     // 2026-12-23 문쌤: 무늬가 스티커 판 맨 아래라 있는 줄 몰랐어요 → 위로
     h += `<div class="grp-t" style="font-size:18px;color:var(--ink)">종이 무늬 <small class="snote">표지와 속지 종이에 깔아요. 종이 창에서도 골라요</small></div><div class="goods">${SHOP_PATTERNS.map(card).join('')}</div>`;
-    h += `<div class="grp-t" style="font-size:18px;color:var(--ink)">스티커 판 <small class="snote">한 판에 200장, 누르면 크게 보여요</small></div><div class="goods">${PACK_GOODS.map(card).join('')}</div>`;
+    h += `<div class="grp-t" style="font-size:18px;color:var(--ink)">스티커 판 <small class="snote">${esc(M.liveText('shop.packs', '한 판에 200장, 누르면 크게 보여요'))}</small></div><div class="goods">${M.packGoods().map(card).join('')}</div>`;
     h += '<p class="snote" style="text-align:center">연필은 쓰면서 모으는 것이라 돈으로 살 수 없어요.</p>';
     sh.body.innerHTML = h;
     if (ask) sh.body.scrollTop = 0;
   }
   draw();
   sh.body.addEventListener('click', async e => {
-    const pk = e.target.closest('[data-peek]'); if (pk) { const g = PACK_GOODS.find(x => x.id === pk.dataset.peek); const v = sheet(g.name, { wide: true, done: '닫기' }); v.body.innerHTML = `<img src="${M.img(g.cover)}" style="width:100%;border-radius:12px" alt="">`; return; }
-    const b = e.target.closest('[data-buy]'); if (b) { ask = [...PACK_GOODS, ...SHOP_PATTERNS].find(x => x.id === b.dataset.buy); draw(); return; }
+    const pk = e.target.closest('[data-peek]'); if (pk) { const g = M.packGoods().find(x => x.id === pk.dataset.peek); const v = sheet(g.name, { wide: true, done: '닫기' }); v.body.innerHTML = `<img src="${M.img(g.cover)}" style="width:100%;border-radius:12px" alt="">`; return; }
+    const b = e.target.closest('[data-buy]'); if (b) { ask = [...M.packGoods(), ...SHOP_PATTERNS].find(x => x.id === b.dataset.buy); draw(); return; }
     if (e.target.closest('[data-no]')) { ask = null; draw(); return; }
     if (e.target.closest('[data-yes]') && ask) {
       const g = ask; ask = null;
@@ -986,6 +988,36 @@ export async function exportPng(p) {
   } catch (e) { console.error(e); toast('그림을 만들지 못했어요. 인쇄 · PDF 를 써 주세요'); }
 }
 
+// ════════ 표지: 제목 · 작은 글 · 색 · 무늬 · 꾸밈 (Onboarding.swift CoverEditor). 설정과 표지 창이 같이 써요
+function coverRows() {
+  const m = S.meta, cv = m.cover || {};
+  return `<div class="srow"><span class="lab" style="min-width:64px">제목</span><input type="text" data-m="title" value="${esc(m.title || '')}" placeholder="나의 다이어리"></div>
+      <div class="srow"><span class="lab" style="min-width:64px">작은 글</span><input type="text" data-m="subtitle" value="${esc(m.subtitle || '')}" placeholder="예: 2027"></div>
+      <div class="srow" style="flex-wrap:wrap"><span class="lab" style="min-width:64px">표지 색</span><span class="dots">${M.COVER_COLORS.map((c, i) => `<button class="cdot ${(cv.color || 0) === i ? 'on' : ''}" data-cv="color" data-v="${i}" style="background:${c}"></button>`).join('')}</span></div>
+      <div class="srow" style="flex-wrap:wrap"><span class="lab" style="min-width:64px">무늬</span><span class="chips">${['무지', '체크', '도트', '줄무늬', '모눈'].map((n, i) => [i, n]).concat(ownedPatterns().map(g => [g.pattern, g.name])).map(([i, n]) => `<button class="chip ${(cv.pattern || 0) === i ? 'on' : ''}" data-cv="pattern" data-v="${i}">${esc(n)}</button>`).join('')}</span></div>
+      <div class="srow" style="flex-wrap:wrap"><span class="lab" style="min-width:64px">제목 꾸밈</span><span class="chips">${['글만', '흰 라벨', '마스킹테이프'].map((n, i) => `<button class="chip ${(cv.label || 0) === i ? 'on' : ''}" data-cv="label" data-v="${i}">${n}</button>`).join('')}</span></div>
+      <div class="srow" style="flex-wrap:wrap"><span class="lab" style="min-width:64px">테두리</span><span class="chips">${['없음', '박스', '위아래 줄', '따옴표'].map((n, i) => `<button class="chip ${(cv.frame || 0) === i ? 'on' : ''}" data-cv="frame" data-v="${i}">${n}</button>`).join('')}</span></div>
+      <div class="srow" style="flex-wrap:wrap"><span class="lab" style="min-width:64px">제목 글씨</span><span class="chips">${TITLE_FONTS.map(f => `<button class="chip ${(cv.font || M.UNZ) === f ? 'on' : ''}" data-cvf="${f}" style="font-family:${esc(M.fontCss(f))};font-size:17px">${esc((m.title || '다이어리').slice(0, 5))}</button>`).join('')}</span></div>`;
+}
+/** 표지 칸들이 움직이게. 돌려주는 것 = 쓰던 제목을 바로 저장하는 함수 */
+function bindCover(sh, draw) {
+  const wait = {}; let t;
+  const flush = () => { clearTimeout(t); const w = Object.entries(wait); if (!w.length) return; for (const k in wait) delete wait[k]; metaEdit(m => { for (const [k, v] of w) m[k] = v; }); renderAll(); };
+  const cover = f => { flush(); metaEdit(m => { m.cover = Object.assign(COVER0(), m.cover || {}); f(m.cover); }); renderAll(); draw(); };
+  sh.body.addEventListener('input', e => { const k = e.target.dataset.m; if (k) { S.meta[k] = wait[k] = e.target.value; clearTimeout(t); t = setTimeout(flush, 700); rerender('cover'); } });
+  sh.body.addEventListener('click', e => {
+    const c = e.target.closest('[data-cv]'); if (c) { const k = c.dataset.cv, v = +c.dataset.v; return cover(x => { if (k === 'frame' && v === 0) delete x.frame; else x[k] = v; }); }
+    const f = e.target.closest('[data-cvf]'); if (f) return cover(x => { x.font = f.dataset.cvf; });
+  });
+  return flush;
+}
+export function coverSheet() {
+  let flush = () => {};
+  const sh = sheet('표지', { done: '다 됐어요', onClose: () => flush() });
+  const draw = () => { sh.body.innerHTML = `<div class="grp">${coverRows()}</div><p class="snote">스티커 · 글 · 사진은 이 창을 닫고 아래 단추로 붙여요. 붙인 것은 끌어서 옮기고, 모서리 손잡이로 돌리거나 크기를 바꿔요.</p>`; };
+  draw(); flush = bindCover(sh, draw);
+}
+
 // ════════ 설정 (Settings.swift 중 웹에서 쓸 수 있는 것)
 export function settingsSheet() {
   const sh = sheet('설정', { done: '닫기' });
@@ -1000,13 +1032,7 @@ export function settingsSheet() {
       ? `<div class="srow"><span class="grow">${esc(Sync.kindName(Sync.kindOf(u)))}로 로그인했어요<br><small style="color:var(--sub)">앱과 같은 다이어리를 보고 있어요. 고친 것은 2초 뒤 저절로 저장돼요.</small></span><button class="sbtn" data-a="logout">로그아웃</button></div>`
       : `<div class="srow" style="flex-direction:column;align-items:stretch;gap:0"><span class="snote" style="margin:0 0 4px">앱에서 쓰던 계정으로 들어오면 같은 다이어리가 보여요. 로그인하지 않으면 이 브라우저에만 저장돼요.</span>${LOGIN.map(([k, n, c]) => `<button class="lbtn ${c}" data-login="${k}" type="button">${$(`#loginOut [data-k="${k}"]`)?.querySelector('svg, img')?.outerHTML || ''}${n}</button>`).join('')}<div class="snote" data-lerr style="color:#b4473f;margin:6px 0 0"></div></div>`}</div>`;
     h += `<div class="grp-t">내 다이어리</div><div class="grp">
-      <div class="srow"><span class="lab" style="min-width:64px">제목</span><input type="text" data-m="title" value="${esc(m.title || '')}" placeholder="나의 다이어리"></div>
-      <div class="srow"><span class="lab" style="min-width:64px">작은 글</span><input type="text" data-m="subtitle" value="${esc(m.subtitle || '')}" placeholder="예: 2027"></div>
-      <div class="srow" style="flex-wrap:wrap"><span class="lab" style="min-width:64px">표지 색</span><span class="dots">${M.COVER_COLORS.map((c, i) => `<button class="cdot ${(cv.color || 0) === i ? 'on' : ''}" data-cv="color" data-v="${i}" style="background:${c}"></button>`).join('')}</span></div>
-      <div class="srow" style="flex-wrap:wrap"><span class="lab" style="min-width:64px">무늬</span><span class="chips">${['무지', '체크', '도트', '줄무늬', '모눈'].map((n, i) => [i, n]).concat(ownedPatterns().map(g => [g.pattern, g.name])).map(([i, n]) => `<button class="chip ${(cv.pattern || 0) === i ? 'on' : ''}" data-cv="pattern" data-v="${i}">${esc(n)}</button>`).join('')}</span></div>
-      <div class="srow" style="flex-wrap:wrap"><span class="lab" style="min-width:64px">제목 꾸밈</span><span class="chips">${['글만', '흰 라벨', '마스킹테이프'].map((n, i) => `<button class="chip ${(cv.label || 0) === i ? 'on' : ''}" data-cv="label" data-v="${i}">${n}</button>`).join('')}</span></div>
-      <div class="srow" style="flex-wrap:wrap"><span class="lab" style="min-width:64px">테두리</span><span class="chips">${['없음', '박스', '위아래 줄', '따옴표'].map((n, i) => `<button class="chip ${(cv.frame || 0) === i ? 'on' : ''}" data-cv="frame" data-v="${i}">${n}</button>`).join('')}</span></div>
-      <div class="srow" style="flex-wrap:wrap"><span class="lab" style="min-width:64px">제목 글씨</span><span class="chips">${TITLE_FONTS.map(f => `<button class="chip ${(cv.font || M.UNZ) === f ? 'on' : ''}" data-cvf="${f}" style="font-family:${esc(M.fontCss(f))};font-size:17px">${esc((m.title || '다이어리').slice(0, 5))}</button>`).join('')}</span></div>
+      ${coverRows()}
       <div class="srow"><span class="grow">책장 · 다이어리 여러 권</span><button class="sbtn" data-a="shelf">열기</button></div></div>`;
     h += `<div class="grp-t">속지 구성</div><div class="grp">
       <div class="srow"><span class="grow">먼슬리 시작 요일</span><select data-mb="monStart"><option value="0" ${m.monStart ? '' : 'selected'}>일요일</option><option value="1" ${m.monStart ? 'selected' : ''}>월요일</option></select></div>
@@ -1026,9 +1052,7 @@ export function settingsSheet() {
     sh.body.innerHTML = h;
   }
   draw();
-  const later = debounce((k, v) => { metaEdit(m => { m[k] = v; }); renderAll(); }, 700);
-  const cover = f => { metaEdit(m => { m.cover = Object.assign({ color: 0, pattern: 0, label: 0, font: M.UNZ, sticker: '' }, m.cover || {}); f(m.cover); }); renderAll(); draw(); };
-  sh.body.addEventListener('input', e => { const k = e.target.dataset.m; if (k) { S.meta[k] = e.target.value; later(k, e.target.value); } });
+  const flushCover = bindCover(sh, draw);
   sh.body.addEventListener('change', e => {
     const t = e.target;
     if (t.dataset.mb) { const k = t.dataset.mb, v = t.type === 'checkbox' ? t.checked : t.value === '1'; metaEdit(m => { m[k] = v; }); renderAll(); draw(); }
@@ -1038,8 +1062,6 @@ export function settingsSheet() {
     if (t.dataset.look != null) localStorage.setItem('dakku-web-dash-look', t.value);
   });
   sh.body.addEventListener('click', e => {
-    const c = e.target.closest('[data-cv]'); if (c) { const k = c.dataset.cv, v = +c.dataset.v; return cover(x => { if (k === 'frame' && v === 0) delete x.frame; else x[k] = v; }); }
-    const f = e.target.closest('[data-cvf]'); if (f) return cover(x => { x.font = f.dataset.cvf; });
     const tc = e.target.closest('[data-tc]'); if (tc) { localStorage.setItem('dakku-web-textColor', tc.dataset.tc); draw(); return; }
     const lg = e.target.closest('[data-login]');
     if (lg) { Sync.signIn(lg.dataset.login).then(err => { if (err) { const el = sh.body.querySelector('[data-lerr]'); if (el) el.textContent = err; } else sh.close(); }); return; }
@@ -1049,7 +1071,7 @@ export function settingsSheet() {
     if (a === 'shelf') { sh.close(); shelfSheet(); }
     if (a === 'dash') { sh.close(); openDash(); }
   });
-  sh.el.querySelector('[data-x]').addEventListener('click', () => later.flush());
+  sh.el.querySelector('[data-x]').addEventListener('click', flushCover);
 }
 const TITLE_FONTS = [M.UNZ, 'font_Gaegu-Bold.ttf', 'font_Jua.ttf', 'font_GamjaFlower-Regular.ttf', 'font_YeonSung-Regular.ttf', 'font_KirangHaerang-Regular.ttf', 'font_SingleDay-Regular.ttf', 'font_Dongle-Regular.ttf', 'font_GowunBatang-Regular.ttf', 'font_NanumMyeongjo-Regular.ttf', 'font_Gugi-Regular.ttf'];
 
