@@ -383,6 +383,7 @@ const RECORDS = [
   { id: 'sel', label: '📘 선택과목' },
   { id: 'setuk', label: '📚 과목별 세특' },
   { id: 'gyogwa', label: '📗 교과학습발달상황' },
+  { id: 'srank', label: '🏅 학기말 석차' },
 ];
 let RC = {};
 
@@ -1887,7 +1888,7 @@ function rankWhy(st, kind, labels) {
   if (!labels.length) return '';
   const byLabel = {}; Object.entries(SC).forEach(([key, d]) => { if (examOf(d).kind === kind) byLabel[`${String(d.year).slice(2)}년 ${examOf(d).short}`] = { key, d }; });
   const why = labels.map(lb => {
-    const x = byLabel[lb]; if (!x) return `<b>${esc(lb)}</b>: 나이스 학기 성적 · 직접 넣은 성적에는 석차가 없어요`;
+    const x = byLabel[lb]; if (!x) return `<b>${esc(lb)}</b>: 전체 등수는 성적 파일(전교석차 칸)이 있어야 나와요 · 나이스 학기 성적 · 성적통지표 · 직접 넣은 성적에는 전체 석차가 없어요`;
     const d = x.d, slot = `관리 › 성적 파일 › '${esc(examOf(d).label)}' 칸 (${esc(d.file || '')}, ${new Date(d.at).toLocaleDateString()} 올림, ${d.rows.length}명)`;
     const r = d.rows.find(y => y.no === st.num);
     if (!isWhole(d)) return `<b>${esc(lb)}</b>: 우리반만 있는 파일이에요 (반 칸이 없어 전교 비교 불가)${d.cols.some(h => /전교\s*석차/.test(h)) ? '' : ' · 전교석차 칸도 없어요'} — ${slot}에 <b>전교생 파일</b>을 다시 올려 주세요`;
@@ -1931,10 +1932,10 @@ function gradeGrass(st) {
     }
     // 줄 이름 → 그 시험의 이 친구 전교 등수
     const RK = {}; Object.values(SC).filter(d => examOf(d).kind === kind).forEach(d => { const r = d.rows.find(x => x.no === st.num), e = r && examRanks(d); if (e) RK[`${String(d.year).slice(2)}년 ${examOf(d).short}`] = { e, sid: e.byNo ? (r.sid || 'no' + r.no) : r.sid }; });
-    // 학기말 줄은 성적 파일의 전교석차만 (과목 등수는 쓰지 않아요)
+    // 학기말 줄: 전체는 성적 파일의 전교석차, 과목은 성적통지표에서 넣은 석차(🏅 학기말 석차)만
     const endRow = label => G.rows.find(x => x.label === label && x._end);
-    const rkOf = (label, s) => { const e = endRow(label); if (e) return !s && e._rank ? { v: e._rank, N: e._N } : null; const x = RK[label]; const v = x && (s ? subjRank(x.e, s, x.sid) : x.e.total.get(x.sid)); return v ? { v, N: x.e.N } : null; };
-    if (G.rows.some(x => x._end && x._rank)) RK._end = true;
+    const rkOf = (label, s) => { const e = endRow(label); if (e) { if (s) { const k = e._srank?.[s]; return k ? { v: k.v, sN: k.sN } : null; } return e._rank ? { v: e._rank, N: e._N } : null; } const x = RK[label]; const v = x && (s ? subjRank(x.e, s, x.sid) : x.e.total.get(x.sid)); return v ? { v, N: x.e.N } : null; };
+    if (G.rows.some(x => x._end && (x._rank || x._srank))) RK._end = true;
     // 등수는 바로 보이지 않게 — '🏅 전교 등수 보기'를 눌러야 보여요
     const hasRank = Object.keys(RK).length > 0 && !!V.showRank?.[kind];
     const canRank = Object.keys(RK).length > 0;
@@ -1953,8 +1954,8 @@ function gradeGrass(st) {
     const gRows = rows.filter(r => !RAW[r.label]);   // 과목 평균은 등급이 있는 시험만
     const avg = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
     // 등급이 없어도(가채점처럼 원점수만 있는 시험) 과목 전교 등수가 있으면 '-' 아래에 등수를 보여요
-    const cell = (v, bold, rk) => v == null ? `<td class="mini" style="text-align:center">-${rk ? `<div style="font-size:10.5px;color:#8a5a6a;line-height:1.1">${rk.v}등</div>` : ''}</td>`
-      : `<td style="text-align:center;${bold ? 'font-weight:700;' : ''}background:rgba(238,143,173,${(0.08 + (1 - (v - 1) / (max - 1)) * 0.5).toFixed(2)})">${Number.isInteger(v) ? v : v.toFixed(2)}${rk ? `<div style="font-size:10.5px;font-weight:400;color:#8a5a6a;line-height:1.1">${rk.v}등</div>` : ''}</td>`;
+    const cell = (v, bold, rk) => v == null ? `<td class="mini" style="text-align:center">-${rk ? `<div style="font-size:10.5px;color:#8a5a6a;line-height:1.1">${rk.v}${rk.sN ? '/' + rk.sN : ''}등</div>` : ''}</td>`
+      : `<td style="text-align:center;${bold ? 'font-weight:700;' : ''}background:rgba(238,143,173,${(0.08 + (1 - (v - 1) / (max - 1)) * 0.5).toFixed(2)})">${Number.isInteger(v) ? v : v.toFixed(2)}${rk ? `<div style="font-size:10.5px;font-weight:400;color:#8a5a6a;line-height:1.1">${rk.v}${rk.sN ? '/' + rk.sN : ''}등</div>` : ''}</td>`;
     const th = 'text-align:center;font-size:12px;line-height:1.25;word-break:keep-all;min-width:38px';   // 긴 과목 이름은 두 줄로
     return `<div class="box"><div class="hd ${color}"><span class="n">📊</span>${title} <span class="sp mini" style="color:#fff">${max}등급 · 진할수록 좋아요</span></div><div class="bd" style="overflow:auto">
       <table class="dtable"><tr><th></th>${subj.map(s => `<th style="${th}">${esc(s)}</th>`).join('')}<th style="${th}">평균</th>${hasRank ? `<th style="${th}">🏅 전교<br>등수</th>` : ''}</tr>
@@ -1964,7 +1965,7 @@ function gradeGrass(st) {
           const sum = Object.values(R).reduce((a, x) => a + x.v, 0);
           return `<tr><td style="white-space:nowrap;font-weight:600">${esc(r.label)}<div class="mini" style="font-weight:400">가채점 · 원점수</div></td>${subj.map(s => `<td style="text-align:center;background:#f6f3f8">${R[s] ? `<b style="font-weight:600">${R[s].v}</b>` : '<span class="mini">-</span>'}${rk(s)}</td>`).join('')}<td style="text-align:center;background:#f6f3f8"><span class="mini">합</span> <b>${+sum.toFixed(1)}</b></td>${hasRank ? `<td style="text-align:center;white-space:nowrap">${t ? `<b style="color:var(--main);font-size:15px">${t.v}</b>${t.N ? `<span class="mini">/${t.N}</span>` : ''}` : '<span class="mini">-</span>'}</td>` : ''}</tr>`; }
         // 학기말: 평균은 성적 파일의 학점 반영 등급 평균, 출처(성적 파일 · 나이스)와 서로 다른 값이 있으면 ⚠️
-        const src = r._end ? `<div class="mini" style="font-weight:400">${[r._file && '성적 파일', r._nice && '나이스'].filter(Boolean).join(' + ')}${r._diff?.length ? ` <span title="${esc(r._diff.join(' / '))}" style="color:var(--red)">⚠️ 다른 값 ${r._diff.length}</span>` : ''}</div>` : '';
+        const src = r._end ? `<div class="mini" style="font-weight:400">${[r._file && '성적 파일', r._nice && '나이스', r._card && '성적통지표'].filter(Boolean).join(' + ')}${r._diff?.length ? ` <span title="${esc(r._diff.join(' / '))}" style="color:var(--red)">⚠️ 다른 값 ${r._diff.length}</span>` : ''}</div>` : '';
         return `<tr><td style="white-space:nowrap;font-weight:600">${esc(r.label)}${src}</td>${subj.map(s => cell(r[s], false, hasRank && rkOf(r.label, r._orig?.[s] || s))).join('')}${cell(r._avg ?? avg(vs), true)}${hasRank ? `<td style="text-align:center;white-space:nowrap">${t ? `<b style="color:var(--main);font-size:15px">${t.v}</b>${t.N ? `<span class="mini">/${t.N}</span>` : ''}` : '<span class="mini">-</span>'}</td>` : ''}</tr>`; }).join('')}
       ${kind === 'mock' ? `<tr style="border-top:1.5px solid var(--line)"><td style="font-weight:700">과목 평균</td>${subj.map(s => cell(avg(gRows.map(r => r[s]).filter(v => v != null)), true)).join('')}${cell(avg(gRows.flatMap(r => subj.map(s => r[s]).filter(v => v != null))), true)}${hasRank ? '<td></td>' : ''}</tr>` : ''}
       </table>
@@ -1973,7 +1974,7 @@ function gradeGrass(st) {
       ${gradeMissWhy(st, kind, rows.map(r => r.label))}
       ${hasRank ? (() => { const ls = rows.filter(r => RK[r.label] && Object.keys(RK[r.label].e.subj).length).map(r => { const miss = subj.filter(s => !rkOf(r.label, r._orig?.[s] || s)); return miss.length ? `<b>${esc(r.label)}</b>: ${miss.map(esc).join(' · ')} 등수를 못 맞췄어요 — 파일에서 등수를 낸 과목: ${Object.keys(RK[r.label].e.subj).map(esc).join(' · ') || '없음'}` : ''; }).filter(Boolean);
         return ls.length ? `<div class="mini" style="margin-top:6px;padding:8px 10px;background:#fff8e6;border:1px dashed #efd7a5;border-radius:10px;line-height:1.6">🔎 과목 등수가 빈 칸<br>${ls.join('<br>')}</div>` : ''; })() : ''}
-      ${hasRank ? `<p class="mini" style="margin-top:4px">작은 '○등' = 과목 전교 등수 · 🏅 = 전체 전교 등수 (${kind === 'mock' ? '전교생 성적표 · 표준점수, 없으면 원점수 · 성적표의 석차 칸' : '전교생 성적표면 원점수 · 학점 가중 평균, 성적표에 전교석차 칸이 있으면 그 값'}). 나이스 학기 성적에는 석차가 없어 등수가 안 나와요.</p>` : ''}
+      ${hasRank ? `<p class="mini" style="margin-top:4px">작은 '○등' = 과목 전교 등수 · 🏅 = 전체 전교 등수 (${kind === 'mock' ? '전교생 성적표 · 표준점수, 없으면 원점수 · 성적표의 석차 칸' : '전교생 성적표면 원점수 · 학점 가중 평균, 성적표에 전교석차 칸이 있으면 그 값'}). ${kind === 'mock' ? '' : '학기말 과목 등수는 생기부 자료 › 🏅 학기말 석차에 넣은 성적통지표 석차예요.'}</p>` : ''}
       ${kind === 'mock' ? stdSumBox(st) : ''}</div></div>`;
   };
   const m = one('mock', '모의고사 성적', 'blue'), s = one('school', '내신 성적', 'pink');
@@ -2554,6 +2555,14 @@ function growthRows(st, kind) {
     if (!o) { o = { label: `${String(d.year).slice(2)}년 ${d.sem}학기말`, _k: d.year * 100 + (d.sem == 2 ? 9.5 : 6.5), _end: String(d.sem), _year: d.year }; rows.push(o); }
     o._nice = true; o._diff = [];
     rs.forEach(r => { const v = Number(r.v[iG]), s = subjName(r.v[iS] || ''); if (iG < 0 || r.v[iG] === '' || isNaN(v)) return; if (o[s] != null && o[s] !== v) o._diff.push(`${s} 파일 ${o[s]} · 나이스 ${v}`); o[s] = v; });
+  });
+  // 🏅 성적통지표에서 넣은 과목 석차 → 같은 학기의 학기말 줄 _srank (등급이 비어 있으면 석차등급도 채워요)
+  if (kind === 'school' && st.num) srankDocs().forEach(d => {
+    const rs = d.rows.filter(r => r.no === st.num); if (!rs.length) return;
+    let o = rows.find(x => x._end === String(d.sem) && x._year === d.year);
+    if (!o) { o = { label: `${String(d.year).slice(2)}년 ${d.sem}학기말`, _k: d.year * 100 + (d.sem == 2 ? 9.5 : 6.5), _end: String(d.sem), _year: d.year }; rows.push(o); }
+    o._card = true; o._srank = o._srank || {};
+    rs.forEach(r => { const s = subjName(r.s || ''); if (!s) return; if (r.r) o._srank[s] = { v: r.r, sN: r.n }; const g = Number(r.g); if (/^[1-9]$/.test(String(r.g)) && o[s] == null) o[s] = g; });
   });
   rows.sort((a, b) => a._k - b._k);
   st[kind === 'mock' ? 'mocks' : 'grades'].forEach(r => { const o = { label: r.label }; Object.keys(r).forEach(k => { if (k !== 'id' && k !== 'label') o[k] = r[k]; }); rows.push(o); });
@@ -6038,6 +6047,7 @@ function dashRec() {
   if (DASH.rec === 'who') return `<section>${tabs}<p class="mini">넣은 창체 · 출결 · 과목 세특을 번호마다 모아 보여요.</p></section>${recByStudent()}`;
   if (DASH.rec === 'setuk') return dashSetuk(tabs);
   if (DASH.rec === 'gyogwa') return dashGyogwa(tabs);
+  if (DASH.rec === 'srank') return dashSrank(tabs);
   const r = RECORDS.find(x => x.id === DASH.rec) || RECORDS[0], key = recKey(DASH.year, r.id), d = RC[key], p = DASH.recPending;
   return `<section>
     ${tabs}
@@ -6330,6 +6340,80 @@ function dashGyogwa(tabs) {
   ${docs.map(d => `<section><h4>📄 ${y}학년도 ${esc(d.sem)}학기 <span class="mini">${new Set(d.rows.map(r => r.no)).size}명 · ${new Date(d.at).toLocaleDateString()} 넣음</span>
       <button class="x" style="margin-left:auto" onclick="gyogwaDelete('${gyogwaKey(d.year, d.sem)}')">🗑 지우기</button></h4>
     <details><summary class="mini" style="cursor:pointer">표 펼치기</summary>${gyogwaTable(d)}</details></section>`).join('') || (gs ? '' : `<div class="empty">${y}학년도 교과학습발달상황은 아직 없어요</div>`)}`;
+}
+/* 🏅 학기말 과목 석차 (2026-12-31 문쌤) — 성적통지표는 학생 한 명씩 나오고 복사가 막혀 있어요.
+   캡처해서 안티그래비티(Claude)에 주면 아래 꼴 글(칸은 탭)로 바꿔 드려요 → 여기에 붙여 넣기.
+   번호 · 학기 · 과목 · 원점수 · 성취도 · 석차등급 · 석차 · 수강자수 · 과목평균 (학생 이름 · 학번은 넣지 않아요)
+   meta/rec_연도_srank_학기 = { kind:'srank', year, sem, rows:[{ no, s, raw, a, g, r, n, avg }] }
+   같은 학생을 다시 넣으면 그 학생 줄만 새것으로 바뀌어요 (몇 명씩 나눠 넣어도 돼요) */
+const srankKey = (y, sem) => `rec_${y}_srank_${sem}`;
+const srankDocs = () => Object.values(RC).filter(d => d.kind === 'srank').sort((a, b) => a.year - b.year || String(a.sem).localeCompare(String(b.sem)));
+const srankSem0 = () => { const m = new Date().getMonth() + 1; return m >= 3 && m <= 7 ? '1' : '2'; };
+function parseSrank(text, sem0) {
+  const aoa = parseTSV(text).map(r => r.map(v => String(v ?? '').replace(/\s+/g, ' ').trim()));
+  const flat = c => c.replace(/\s/g, '');
+  const h = aoa.findIndex(r => r.some(c => flat(c) === '번호') && r.some(c => /^과목(명)?$/.test(flat(c))) && r.some(c => flat(c) === '석차'));
+  if (h < 0) throw new Error("'번호' · '과목' · '석차' 머리글이 있는 표를 붙여 넣어 주세요");
+  const H = aoa[h].map(flat), col = re => H.findIndex(c => re.test(c));
+  const ix = { no: col(/^번호$/), sem: col(/^학기$/), s: col(/^과목(명)?$/), raw: col(/^원점수$/), a: col(/^성취도$/), g: col(/^석차등급$/), r: col(/^석차$/), n: col(/^수강자수$/), avg: col(/^과목평균$/) };
+  const out = {}; let no = 0, sem = String(sem0 || srankSem0());
+  for (const r of aoa.slice(h + 1)) {
+    const v = k => ix[k] >= 0 ? (r[ix[k]] || '') : '';
+    if (flat(v('no')) === '번호') continue;
+    if (/^\d{1,2}$/.test(v('no'))) no = +v('no');
+    if (/^[12]$/.test(v('sem'))) sem = v('sem');
+    const subj = v('s'); if (!no || !subj) continue;
+    let rk = v('r'), n = v('n'); const m = rk.match(/^(\d+)\s*\/\s*(\d+)$/); if (m) { rk = m[1]; n = n || m[2]; }
+    if (!/^\d+$/.test(rk) && !/^[1-9]$/.test(v('g'))) continue;      // 석차도 등급도 없는 과목(체육 · 음악 등 성취도만)은 빼요
+    (out[sem] = out[sem] || { sem, rows: [] }).rows.push({ no, s: subj, raw: v('raw'), a: v('a'), g: v('g'), r: /^\d+$/.test(rk) ? +rk : 0, n: /^\d+$/.test(n) ? +n : 0, avg: v('avg') });
+  }
+  const gs = Object.values(out); if (!gs.length) throw new Error('학생 줄을 찾지 못했어요');
+  return gs;
+}
+function srankRead() {
+  try { const t = $('#srText').value; if (!t.trim()) return toast('표를 붙여 넣어 주세요'); DASH.srPending = parseSrank(t, $('#srSem').value); dashRefresh(); }
+  catch (e) { toast('🏅 ' + e.message); }
+}
+async function srankSave() {
+  const y = DASH.year, gs = DASH.srPending; let msg = [];
+  try {
+    for (const g of gs) {
+      const key = srankKey(y, g.sem), old = RC[key], nos = new Set(g.rows.map(r => r.no));
+      const rows = [...(old ? old.rows.filter(r => !nos.has(r.no)) : []), ...g.rows].sort((a, b) => a.no - b.no);
+      const doc = { kind: 'srank', year: y, sem: g.sem, rows, at: Date.now() };
+      await roomRef().collection('meta').doc(key).set(doc); RC[key] = doc; msg.push(`${g.sem}학기 ${nos.size}명`);
+    }
+  } catch (e) { return toast('☁️ 저장 실패: ' + e.message); }
+  DASH.srPending = null; dashRefresh(); render(); toast(`🏅 학기말 석차 ${msg.join(' · ')}를 저장했어요`);
+}
+async function srankDelNo(key, no) {
+  const d = RC[key]; if (!d || !confirm(`${no}번 석차를 지울까요?`)) return;
+  const doc = { ...d, rows: d.rows.filter(r => r.no !== no), at: Date.now() };
+  try { if (doc.rows.length) await roomRef().collection('meta').doc(key).set(doc); else await roomRef().collection('meta').doc(key).delete(); } catch (e) { return toast('☁️ 지우기 실패: ' + e.message); }
+  if (doc.rows.length) RC[key] = doc; else delete RC[key]; dashRefresh(); render();
+}
+// 번호마다 한 줄 · 과목마다 '등급 · 석차/수강자수'
+function srankTable(d, key) {
+  const subs = [...new Set(d.rows.map(r => r.s))], nos = [...new Set(d.rows.map(r => r.no))].sort((a, b) => a - b);
+  return `<div style="overflow:auto"><table class="dtable"><tr><th>번호</th><th>동물 친구</th>${subs.map(x => `<th style="font-size:12px;word-break:keep-all">${esc(x)}</th>`).join('')}${key ? '<th></th>' : ''}</tr>
+    ${nos.map(no => { const st = D.students.find(x => x.num === no);
+      return `<tr><td>${no}</td><td style="white-space:nowrap">${st ? esc(sname(st)) : '—'}</td>${subs.map(x => { const r = d.rows.find(q => q.no === no && q.s === x);
+        return r ? `<td style="text-align:center;white-space:nowrap">${r.g ? `<b>${esc(r.g)}</b><span class="mini">등급</span>` : ''}${r.r ? `<div style="font-size:12px;color:var(--main)">${r.r}${r.n ? '/' + r.n : ''}등</div>` : ''}</td>` : '<td class="mini" style="text-align:center">-</td>'; }).join('')}
+        ${key ? `<td><button class="x" title="${no}번 지우기" onclick="srankDelNo('${key}',${no})">✕</button></td>` : ''}</tr>`; }).join('')}</table></div>`;
+}
+function dashSrank(tabs) {
+  const y = DASH.year, docs = srankDocs().filter(d => d.year === y), gs = DASH.srPending, s0 = srankSem0();
+  return `<section>${tabs}
+    <p class="mini">학기말 <b>성적통지표</b>(학생 한 명씩 나오는 화면)의 과목별 <b>석차</b>를 넣어요. 화면을 캡처해 <b>안티그래비티(Claude)</b>에 주면 아래 꼴 글로 바꿔 드려요. 그 글을 붙여 넣고 [미리 보기] → [저장].<br>
+    칸: 번호 · 학기 · 과목 · 원점수 · 성취도 · 석차등급 · 석차 · 수강자수 · 과목평균 (탭으로 나눠요). 🔒 이름 · 학번은 넣지 않아요. 같은 번호를 다시 넣으면 그 학생만 새것으로 바뀌어요.<br>
+    넣은 석차는 개인 상담 기록 '내신 성적'에서 <b>🏅 전교 등수 보기</b>를 누르면 과목 등급 아래에 '160/278등'처럼 보여요.</p>
+    <textarea id="srText" style="min-height:90px;font-size:12.5px" placeholder="번호	학기	과목	원점수	성취도	석차등급	석차	수강자수	과목평균&#10;24	2	공통국어2(4)	61	C	4	160	278	74.8"></textarea>
+    <div class="row" style="margin-top:8px"><select id="srSem" title="학기 칸이 없을 때"><option value="1"${s0 === '1' ? ' selected' : ''}>1학기</option><option value="2"${s0 === '2' ? ' selected' : ''}>2학기</option></select><button class="btn" onclick="srankRead()">👀 미리 보기</button></div></section>
+  ${gs ? `<section><h4>👀 미리 보기 <span class="mini">${gs.map(g => `${g.sem}학기 ${new Set(g.rows.map(r => r.no)).size}명 · ${g.rows.length}과목`).join(' / ')}</span></h4>
+    ${gs.map(g => srankTable(g)).join('')}
+    <div class="row" style="margin-top:10px"><button class="btn" onclick="srankSave()">💾 ${y}학년도로 저장</button><button class="btn ghost sm" onclick="DASH.srPending=null;dashRefresh()">취소</button></div></section>` : ''}
+  ${docs.map(d => { const k = srankKey(d.year, d.sem); return `<section><h4>🏅 ${y}학년도 ${esc(d.sem)}학기 석차 <span class="mini">${new Set(d.rows.map(r => r.no)).size}명 · ${new Date(d.at).toLocaleDateString()} 넣음</span>
+      <button class="x" style="margin-left:auto" onclick="recDelete('${k}')">🗑 모두 지우기</button></h4>${srankTable(d, k)}</section>`; }).join('') || (gs ? '' : `<div class="empty">${y}학년도 학기말 석차는 아직 없어요</div>`)}`;
 }
 // 한 학생의 과목 세특 목록 (fold = 접어서)
 function setukList(no, y, fold) {
