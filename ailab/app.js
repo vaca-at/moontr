@@ -1286,6 +1286,7 @@ function urgentAll() {
     ...(nRev ? [{ k: `review:${nRev}`, html: `확인 기다리는 카드 ${nRev}장 <a href="#lobby">접수처로</a>`, t: `확인 기다리는 카드 ${nRev}장`, room: 'lobby' }] : []),
     ...(nErr ? [{ k: `error:${nErr}`, html: `읽지 못한 자료 ${nErr}개 <a href="#lobby">다시 읽기</a>`, t: `읽지 못한 자료 ${nErr}개`, room: 'lobby' }] : []),
     ...iinoteUrgent(),
+    ...memos().filter((m) => isDate(m.due) && m.due >= today && m.due <= dayAdd(today, 3)).map((m) => ({ k: `memo:${m.k}`, html: `${ddChip(m.due)} 메모 · ${esc(memoHead(m))}`, t: `메모 · ${memoHead(m)}`, d: m.due, room: 'boss' })),
     ...(dExp != null && dExp >= 0 && dExp <= 7 ? [{ k: `credit:${d.creditExpires}`, html: `콘솔 크레딧이 ${dExp ? `${dExp}일 뒤` : '오늘'} 끝나요`, t: `콘솔 크레딧이 ${dExp ? `${dExp}일 뒤` : '오늘'} 끝나요`, room: 'boss' }] : []),
   ];
 }
@@ -1342,8 +1343,22 @@ function deskCard() {
 ${todoList(todos)}
         <input id="todoNew" placeholder="할 일 적고 Enter" autocomplete="off"></div>
       ${screensCard()}
-      <div class="dk"><h4>메모</h4><textarea id="deskMemo" rows="5" placeholder="아이디어 · 다음에 고칠 것 · 기억할 것">${esc(d.memo || '')}</textarea></div>
+      ${memoCard(d)}
     </div></section>`;
+}
+// 📝 메모장 (2027-01-01 문쌤): 연구소에서는 보기만 해요. 메모는 문쌤이 클로드 대화창에서 말하면 클로드가 넣어요.
+//    ★ 즐겨찾기 메모는 맨 위에, '다시 볼 날'이 있으면 그날 3일 전부터 급하게 할 일(📌 · 교동이레일)에 떠요 (ailab_meta/desk.memos = [{ k, t, at, star, due }])
+const memos = () => S.desk?.memos || [];
+const memoHead = (m) => String(m.t || '').split('\n')[0].slice(0, 60);
+function memoCard(d) {
+  const l = memos(), star = l.filter((m) => m.star), rest = l.filter((m) => !m.star);
+  const li = (m) => `<li class="${m.star ? 'on' : ''}"><span class="mstar" aria-hidden="true">${m.star ? '★' : ''}</span>
+    <details><summary>${esc(memoHead(m))}<small>${esc(fmtDate(m.at) || m.at || '')}${isDate(m.due) ? ` · 다시 볼 날 ${esc(fmtDate(m.due) || m.due)}` : ''}</small></summary><p>${esc(m.t).replace(/\n/g, '<br>')}</p></details></li>`;
+  return `<div class="dk memo"><h4>메모장 <small>보기만 해요 · 메모는 클로드에게 말하면 넣어 줘요</small></h4>
+    ${star.length ? `<h5 class="todo-g">★ 즐겨찾기 ${star.length}</h5><ul class="memos">${star.map(li).join('')}</ul>` : ''}
+    ${rest.length ? `${star.length ? `<h5 class="todo-g">메모 ${rest.length}</h5>` : ''}<ul class="memos">${rest.map(li).join('')}</ul>` : star.length ? '' : '<p class="note">아직 메모가 없어요.</p>'}
+    ${d.memo ? `<details class="todo-done"><summary>예전 메모 한 칸</summary><p class="memo-old">${esc(d.memo).replace(/\n/g, '<br>')}</p></details>` : ''}
+  </div>`;
 }
 // 점검원 브리핑 (AI · 매일 아침 6:30, [지금 브리핑 받기]로 바로)
 // ✓ 브리핑 '오늘' 일 한 줄: 앞의 작은 동그라미를 누르면 체크, 한 번 더 누르면 되돌리기. 교동이레일과 같이 바뀌어요
