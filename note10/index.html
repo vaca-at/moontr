@@ -1954,9 +1954,28 @@ function gradeGrass(st) {
     const gRows = rows.filter(r => !RAW[r.label]);   // 과목 평균은 등급이 있는 시험만
     const avg = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
     // 등급이 없어도(가채점처럼 원점수만 있는 시험) 과목 전교 등수가 있으면 '-' 아래에 등수를 보여요
-    const cell = (v, bold, rk) => v == null ? `<td class="mini" style="text-align:center">-${rk ? `<div style="font-size:10.5px;color:#8a5a6a;line-height:1.1">${rk.v}${rk.sN ? '/' + rk.sN : ''}등</div>` : ''}</td>`
-      : `<td style="text-align:center;${bold ? 'font-weight:700;' : ''}background:rgba(238,143,173,${(0.08 + (1 - (v - 1) / (max - 1)) * 0.5).toFixed(2)})">${Number.isInteger(v) ? v : v.toFixed(2)}${rk ? `<div style="font-size:10.5px;font-weight:400;color:#8a5a6a;line-height:1.1">${rk.v}${rk.sN ? '/' + rk.sN : ''}등</div>` : ''}</td>`;
+    const cell = (v, bold, rk) => v == null ? `<td class="mini" style="text-align:center">-${rk ? `<div style="font-size:10.5px;color:#8a5a6a;line-height:1.1;white-space:nowrap">${rk.v}${rk.sN ? '/' + rk.sN : ''}등</div>` : ''}</td>`
+      : `<td style="text-align:center;${bold ? 'font-weight:700;' : ''}background:rgba(238,143,173,${(0.08 + (1 - (v - 1) / (max - 1)) * 0.5).toFixed(2)})">${Number.isInteger(v) ? v : v.toFixed(2)}${rk ? `<div style="font-size:10.5px;font-weight:400;color:#8a5a6a;line-height:1.1;white-space:nowrap">${rk.v}${rk.sN ? '/' + rk.sN : ''}등</div>` : ''}</td>`;
     const th = 'text-align:center;font-size:12px;line-height:1.25;word-break:keep-all;min-width:38px';   // 긴 과목 이름은 두 줄로
+    // 📸 캡처용 카드 (2026-12-31 문쌤: 이 표를 학생에게 보내고 싶어요) — 이름 없이 번호만, 등수는 한 줄로
+    window.CAP = window.CAP || {};
+    CAP[kind] = (() => {
+      const bg = v => `rgba(238,143,173,${(0.08 + (1 - (v - 1) / (max - 1)) * 0.5).toFixed(2)})`, fmt = v => Number.isInteger(v) ? v : v.toFixed(2);
+      const small = k => k ? `<div style="font-size:11px;color:#8a5a6a;white-space:nowrap;margin-top:2px">${k.v}${k.sN ? '/' + k.sN : ''}등</div>` : '';
+      const td = 'text-align:center;padding:7px 4px;border-bottom:1px solid #f5e6e0';
+      const hasT = rows.some(r => rkOf(r.label));
+      const body = rows.map(r => { const R = RAW[r.label], t = rkOf(r.label), vs = subj.map(s => r[s]).filter(v => v != null);
+        const cells = R ? subj.map(s => `<td style="${td};background:#f6f3f8">${R[s] ? `<b style="font-size:15px">${R[s].v}</b>` : '-'}${small(rkOf(r.label, R[s] ? R[s].s : s))}</td>`).join('') + `<td style="${td};background:#f6f3f8"><span style="font-size:11px">합</span> <b>${+Object.values(R).reduce((a, x) => a + x.v, 0).toFixed(1)}</b></td>`
+          : subj.map(s => { const v = r[s], k = rkOf(r.label, r._orig?.[s] || s); return v == null ? `<td style="${td};color:#b9a9a4">-${small(k)}</td>` : `<td style="${td};background:${bg(v)}"><b style="font-size:16px">${fmt(v)}</b>${small(k)}</td>`; }).join('')
+            + (() => { const a = r._avg ?? avg(vs); return a == null ? `<td style="${td}">-</td>` : `<td style="${td};background:${bg(a)}"><b style="font-size:15px">${fmt(a)}</b></td>`; })();
+        return `<tr><td style="${td};text-align:left;white-space:nowrap;font-weight:700;padding-left:8px">${esc(r.label)}${R ? '<div style="font-size:11px;font-weight:400;color:#9b8782">가채점 · 원점수</div>' : ''}</td>${cells}${hasT ? `<td style="${td};white-space:nowrap">${t ? `<b style="color:#d9577e;font-size:16px">${t.v}</b>${t.N ? `<span style="font-size:11px;color:#9b8782">/${t.N}</span>` : ''}` : '-'}</td>` : ''}</tr>`; }).join('');
+      const hs = 'padding:8px 4px;font-size:12.5px;font-weight:700;color:#7a5c5c;background:#fdeef3;text-align:center;word-break:keep-all';
+      return `<div id="capCard" style="background:#fff;border:1px solid #f2ddd6;border-radius:18px;padding:18px 16px 14px;max-width:680px;margin:0 auto;color:#4b3a3a">
+        <div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin-bottom:12px"><b style="font-size:19px">📊 ${title}</b><span style="font-size:12.5px;color:#9b8782">${st.num ? st.num + '번 · ' : ''}${max}등급 · 숫자가 작을수록 좋아요</span></div>
+        <div style="overflow:auto"><table style="width:100%;border-collapse:collapse;font-size:13px"><tr><th style="${hs};text-align:left;padding-left:8px">시험</th>${subj.map(x => `<th style="${hs}">${esc(x)}</th>`).join('')}<th style="${hs}">평균</th>${hasT ? `<th style="${hs}">🏅 전교</th>` : ''}</tr>${body}</table></div>
+        <p style="font-size:11.5px;color:#9b8782;margin:10px 2px 0;line-height:1.5">큰 숫자 = 등급 · 작은 글씨 = 과목 전교 등수${kind === 'school' ? ' (학기말은 등수/수강자 수)' : ''}${hasT ? ' · 🏅 = 전체 전교 등수' : ''}</p></div>
+        <p class="mini" style="text-align:center;margin-top:10px">📸 이 카드를 캡처해서 보내요 (PC: Win + Shift + S · 휴대폰: 화면 캡처)</p>`;
+    })();
     return `<div class="box"><div class="hd ${color}"><span class="n">📊</span>${title} <span class="sp mini" style="color:#fff">${max}등급 · 진할수록 좋아요</span></div><div class="bd" style="overflow:auto">
       <table class="dtable"><tr><th></th>${subj.map(s => `<th style="${th}">${esc(s)}</th>`).join('')}<th style="${th}">평균</th>${hasRank ? `<th style="${th}">🏅 전교<br>등수</th>` : ''}</tr>
       ${rows.map(r => { const vs = subj.map(s => r[s]).filter(v => v != null), t = hasRank && rkOf(r.label);
@@ -1965,11 +1984,12 @@ function gradeGrass(st) {
           const sum = Object.values(R).reduce((a, x) => a + x.v, 0);
           return `<tr><td style="white-space:nowrap;font-weight:600">${esc(r.label)}<div class="mini" style="font-weight:400">가채점 · 원점수</div></td>${subj.map(s => `<td style="text-align:center;background:#f6f3f8">${R[s] ? `<b style="font-weight:600">${R[s].v}</b>` : '<span class="mini">-</span>'}${rk(s)}</td>`).join('')}<td style="text-align:center;background:#f6f3f8"><span class="mini">합</span> <b>${+sum.toFixed(1)}</b></td>${hasRank ? `<td style="text-align:center;white-space:nowrap">${t ? `<b style="color:var(--main);font-size:15px">${t.v}</b>${t.N ? `<span class="mini">/${t.N}</span>` : ''}` : '<span class="mini">-</span>'}</td>` : ''}</tr>`; }
         // 학기말: 평균은 성적 파일의 학점 반영 등급 평균, 출처(성적 파일 · 나이스)와 서로 다른 값이 있으면 ⚠️
-        const src = r._end ? `<div class="mini" style="font-weight:400">${[r._file && '성적 파일', r._nice && '나이스', r._card && '성적통지표'].filter(Boolean).join(' + ')}${r._diff?.length ? ` <span title="${esc(r._diff.join(' / '))}" style="color:var(--red)">⚠️ 다른 값 ${r._diff.length}</span>` : ''}</div>` : '';
+        const src = r._end ? `<div class="mini" style="font-weight:400">${([r._file && '성적 파일', r._card && '성적통지표'].filter(Boolean).join(' + ') || (r._nice ? '나이스' : ''))}${r._diff?.length ? ` <span title="${esc(r._diff.join(' / '))}" style="color:var(--red)">⚠️ 다른 값 ${r._diff.length}</span>` : ''}</div>` : '';
         return `<tr><td style="white-space:nowrap;font-weight:600">${esc(r.label)}${src}</td>${subj.map(s => cell(r[s], false, hasRank && rkOf(r.label, r._orig?.[s] || s))).join('')}${cell(r._avg ?? avg(vs), true)}${hasRank ? `<td style="text-align:center;white-space:nowrap">${t ? `<b style="color:var(--main);font-size:15px">${t.v}</b>${t.N ? `<span class="mini">/${t.N}</span>` : ''}` : '<span class="mini">-</span>'}</td>` : ''}</tr>`; }).join('')}
       ${kind === 'mock' ? `<tr style="border-top:1.5px solid var(--line)"><td style="font-weight:700">과목 평균</td>${subj.map(s => cell(avg(gRows.map(r => r[s]).filter(v => v != null)), true)).join('')}${cell(avg(gRows.flatMap(r => subj.map(s => r[s]).filter(v => v != null))), true)}${hasRank ? '<td></td>' : ''}</tr>` : ''}
       </table>
       ${canRank ? `<button class="pill ${hasRank ? 'on' : ''}" style="font-size:13px;padding:2px 10px;margin-top:8px" onclick="V.showRank=Object.assign(V.showRank||{},{${kind}:!${hasRank}});render()">🏅 전교 등수 ${hasRank ? '접기' : '보기'}</button>` : ''}
+      <button class="pill" style="font-size:13px;padding:2px 10px;margin-top:8px" onclick="openModal('📸 학생에게 보낼 ${title}',CAP.${kind},true)">📸 캡처용으로 보기</button>
       ${hasRank ? rankWhy(st, kind, rows.filter(r => !rkOf(r.label)).map(r => r.label)) : ''}
       ${gradeMissWhy(st, kind, rows.map(r => r.label))}
       ${hasRank ? (() => { const ls = rows.filter(r => RK[r.label] && Object.keys(RK[r.label].e.subj).length).map(r => { const miss = subj.filter(s => !rkOf(r.label, r._orig?.[s] || s)); return miss.length ? `<b>${esc(r.label)}</b>: ${miss.map(esc).join(' · ')} 등수를 못 맞췄어요 — 파일에서 등수를 낸 과목: ${Object.keys(RK[r.label].e.subj).map(esc).join(' · ') || '없음'}` : ''; }).filter(Boolean);
