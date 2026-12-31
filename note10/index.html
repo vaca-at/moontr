@@ -1065,6 +1065,24 @@ function viewClassStat() {
   const why = x => `${esc(x.f.label)} ${f2(x.f.avg)} → ${esc(x.l.label)} ${f2(x.l.avg)}등급${x.big && (x.v >= 0 ? x.big[1] > x.big[2] : x.big[1] < x.big[2]) ? ` · ${x.v >= 0 ? '가장 많이 오른' : '가장 많이 내린'} 과목 <b>${esc(x.big[0])}</b> ${x.big[1]}→${x.big[2]}` : ''}`;
   const up = ch.filter(x => x.v > 0.005).sort((a, b) => b.v - a.v).map(x => ({ ...x, val: `▲ ${f2(x.v)}`, why: why(x) }));
   const down = ch.filter(x => x.v < -0.005).sort((a, b) => a.v - b.v).map(x => ({ ...x, val: `▼ ${f2(-x.v)}`, why: why(x) }));
+  // ①-2 수행 빼고 시험만: 1학기(중간 · 기말) → 2학기(중간 · 기말) 과목 전교 석차 백분위가 오른 친구 (2026-12-31 문쌤)
+  //      백분위 = 과목 석차 ÷ 그 과목 응시 인원 × 100 (작을수록 위). 전교생 성적 파일이 있는 시험만 세요
+  const pctUp = (() => {
+    const docs = id => Object.values(SC).filter(d => d.exam === id), yr = Math.max(0, ...[...docs('s2m'), ...docs('s2f')].map(d => d.year));
+    if (!yr) return [];
+    const exams = [['1', 's1m'], ['1', 's1f'], ['2', 's2m'], ['2', 's2f']].map(([sem, id]) => { const d = docs(id).find(x => x.year === yr), e = d && examRanks(d); return e && Object.keys(e.subj).length ? { sem, d, e, lb: examOf(d).short } : null; }).filter(Boolean);
+    return L.map(st => {
+      const P = { 1: [], 2: [] }, A = { 1: {}, 2: {} }, used = { 1: [], 2: [] };
+      exams.forEach(x => { const row = x.d.rows.find(q => q.no === st.num); if (!row) return; let n = 0;
+        Object.entries(x.e.subj).forEach(([sj, m]) => { const k = m.get(row.sid); if (!k || !m.size) return; const v = k / m.size * 100; P[x.sem].push(v); (A[x.sem][shortSubj(sj)] = A[x.sem][shortSubj(sj)] || []).push(v); n++; });
+        if (n) used[x.sem].push(x.lb); });
+      if (!P[1].length || !P[2].length) return null;
+      const a = avgOf(P[1]), b = avgOf(P[2]), d = a - b;
+      const per = Object.keys(A[1]).filter(k => A[2][k]).map(k => [k, avgOf(A[1][k]) - avgOf(A[2][k])]).sort((x, y) => y[1] - x[1]);
+      return { st, v: d, sec: 3, val: `${d >= 0 ? '▲' : '▼'} ${Math.abs(d).toFixed(1)}%p`,
+        why: `1학기(${used[1].join(' · ')}) 상위 ${a.toFixed(1)}% → 2학기(${used[2].join(' · ')}) 상위 ${b.toFixed(1)}%${per[0] && per[0][1] > 0 ? ` · 가장 많이 오른 과목 <b>${esc(per[0][0])}</b> (+${per[0][1].toFixed(1)}%p)` : ''}` };
+    }).filter(x => x && x.v > 0.05).sort((x, y) => y.v - x.v);
+  })();
   // ② 다른 과목보다 특히 잘하는 과목: 가장 최근 시험에서 가장 좋은 등급 과목 vs 나머지 과목 평균
   const strong = L.map(st => {
     const R = statRows(st, K), l = R[R.length - 1]; if (!l) return null;
@@ -1101,6 +1119,7 @@ function viewClassStat() {
     </div>
     <div class="cols" style="grid-template-columns:repeat(auto-fill,minmax(340px,1fr))">
       ${statCard('up', '📈', `${kl} 성적이 많이 오른 친구`, 'pink', '처음 시험 → 최근 시험 평균 등급', up, `${kl} 시험이 2번 이상 들어간 친구가 없어요`)}
+      ${K === 'school' ? statCard('pct', '🏅', '시험 석차 백분위가 많이 오른 친구', 'purple', '수행 빼고 · 1학기 중간·기말 → 2학기 중간·기말 과목 전교 석차', pctUp, '전교생 성적 파일(1 · 2학기 중간 · 기말)이 있어야 세요') : ''}
       ${statCard('strong', '⭐', '다른 과목보다 특히 잘하는 과목', 'blue', `최근 ${kl} · 나머지 평균보다 1등급 이상`, strong, '한 과목이 두드러지는 친구가 아직 없어요')}
       ${statCard('book', '📚', '생기부에 책이 많은 친구', 'green', '세특 · 창체 · 행발 속 『책』', books, '나이스 세특 · 창체를 넣으면 책을 찾아 세요')}
       ${statCard('vol', '🤝', '봉사활동을 많이 한 친구', 'mustard', '나이스 봉사활동 시간', vol, '관리 › 생기부 자료 › 봉사활동을 넣어 주세요')}
