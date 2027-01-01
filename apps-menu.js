@@ -25,7 +25,8 @@
     { k:'miribom', n:'미리봄', t:'새 학년 배울 것을 미리 체험하는 여행', u:'/miribom/guide/', i:'/miribom/icon-180.png', d:'2026-12-27' },
     { k:'dadok', n:'다독다독', t:'초중고 학년별 글 읽기', u:'/dadok/guide/', i:'/dadok/icon-180.png', d:'2026-12-27' },
     // 심사 중인 앱은 soon:1 → 설명서 모음(/guide)에만 나오고 '다른 앱' 메뉴에는 안 나와요. 앱스토어에 나오면 soon 을 지우고 d 를 나온 날로 고쳐요
-    { k:'eng', n:'영어한장', t:'하루 한 장, 초등 영어 학습지', u:'/eng/guide/', i:'/eng/icon-180.png', d:'2026-12-27', soon:1, web:'/eng/' }
+    { k:'eng', n:'영어한장', t:'하루 한 장, 초등 영어 학습지', u:'/eng/guide/', i:'/eng/icon-180.png', d:'2026-12-27', soon:1, web:'/eng/' },
+    { k:'gichul', n:'기출단어장', t:'수능 영어 지문 이야기로 외우는 단어', u:'/gichul/guide/', i:'/gichul/icon/4.png', d:'2027-01-01', soon:1, web:'/gichul/' }
   ];
   window.MOONTR_APPS = APPS;      // guide-top.js 도 같은 목록을 써요
   APPS = APPS.filter(function (a) { return !a.soon; });
