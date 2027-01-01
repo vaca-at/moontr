@@ -8,7 +8,7 @@ const LS={get:k=>{try{return JSON.parse(localStorage.getItem(k)||'null')}catch(e
 const DEF={g:'34',th:1,t:'otter',auto:1,ko:1,slow:1,snd:1,cap:1,fx:1,ok:0,done:{},star:[],un:{},ap:{}},SET=['g','th','t','auto','ko','slow','snd','cap','fx','ok'];
 const fresh=o=>Object.assign(JSON.parse(JSON.stringify(DEF)),o||{}),rid=()=>Math.random().toString(36).slice(2,10)+Date.now().toString(36);
 const isO=x=>x&&typeof x==='object'&&!Array.isArray(x);
-const tidy=T=>{if(!isO(T.done))T.done={};if(!Array.isArray(T.star))T.star=[];if(!isO(T.un))T.un={};if(!isO(T.ap))T.ap={};if(!['12','34','56'].includes(T.g))T.g='34';if(T.th!==2)T.th=1;if(!ART.N[T.t])T.t='otter';['nw','nt'].forEach(k=>{if(k in T&&!isO(T[k]))delete T[k]});return T};
+const tidy=T=>{if(!isO(T.done))T.done={};if(!Array.isArray(T.star))T.star=[];if(!isO(T.un))T.un={};if(!isO(T.ap))T.ap={};if(!['12','34','56'].includes(T.g))T.g='34';if(T.th!==2)T.th=1;if(!ART.N[T.t])T.t='otter';['nw','nt','gl'].forEach(k=>{if(k in T&&!isO(T[k]))delete T[k]});return T};
 /* 모은 사과. 2027-01-01 전에 다시 한 것은 날짜가 없어서 횟수(done 의 둘째 수)로만 더해요 */
 const num=n=>+n>0?+n:0,again=X=>Object.values(isO(X.ap)?X.ap:{}).reduce((a,d)=>a+Object.values(isO(d)?d:{}).reduce((b,n)=>b+num(n),0),0);
 const apples=X=>{const V=Object.values(isO(X.done)?X.done:{});return V.length+Math.max(again(X),V.reduce((a,v)=>a+Math.max(0,num(v&&v[1])-1),0))};
@@ -33,8 +33,8 @@ const mix=(T,o)=>{tidy(T);if(!isO(o))return;Object.entries(isO(o.done)?o.done:{}
  Object.entries(isO(o.ap)?o.ap:{}).forEach(([d,m])=>{if(!isO(m))return;const t=isO(T.ap[d])?T.ap[d]:T.ap[d]={};Object.entries(m).forEach(([k,n])=>{t[k]=Math.max(num(t[k]),num(n))})});
  const u=isO(o.un)?o.un:{},all=new Set([...T.star,...(Array.isArray(o.star)?o.star:[])]);T.star=[...all].filter(w=>{const a=T.un[w]||0,b=u[w]||0;return b>a?(o.star||[]).includes(w):a>b?T.star.includes(w):true});Object.entries(u).forEach(([w,t])=>{if(t>(T.un[w]||0))T.un[w]=t});
  if((o.at||0)>(T.at||0)){SET.forEach(k=>{if(k in o)T[k]=o[k]});T.at=o.at}
- /* 저마다 고친 때(t)가 새로운 쪽: 지금 하는 학습지(nw), 엄마 아빠 한마디(nt) */
- ['nw','nt'].forEach(k=>{if(isO(o[k])&&(o[k].t||0)>(T[k]?.t||0))T[k]=o[k]});tidy(T)};
+ /* 저마다 고친 때(t)가 새로운 쪽: 지금 하는 학습지(nw), 엄마 아빠 한마디(nt), 사과 목표(gl) */
+ ['nw','nt','gl'].forEach(k=>{if(isO(o[k])&&(o[k].t||0)>(T[k]?.t||0))T[k]=o[k]});tidy(T)};
 const load=o=>{Object.keys(S).forEach(k=>delete S[k]);Object.assign(S,fresh(o));tidy(S);return keep(true)};
 /* 가족 기록 한 묶음(서버에 올리는 모양): 맨 위는 첫 아이(a), 다른 아이는 K 에, 이름표는 kids 에 */
 const pack=()=>{const K={};KD.L.forEach(k=>K[k.i]=bare(recOf(k.i)));const a=K.a||{};delete K.a;return JSON.stringify({...a,kids:{L:KD.L,del:KD.del},K})};
@@ -53,8 +53,11 @@ const delKid=i=>{if(KD.L.length<2)return;if(i===kidI())toKid(KD.L.find(k=>k.i!==
 const sync=()=>{let j,o;try{j=localStorage.getItem('eng-v1');o=JSON.parse(j)}catch(e){return}if(!o||j===LW)return;const kd=LS.get('eng-kids');if(kd&&Array.isArray(kd.L)&&kd.L.length)KD=kd;if((o.uid||'')===(S.uid||'')&&(o.kid||'a')===kidI()){if(o.sv)S.sv=1;mix(S,o);keep()}else load(o);EN.refresh()};
 addEventListener('storage',e=>{if(e.key==='eng-v1'||e.key==='eng-kids')sync()});
 /* 설정을 고친 때(at)는 그대로 두고 적기: 부모 화면이 쓰는 것 */
-const ping=()=>{window.ENpush&&window.ENpush();return keep()},note=(i,x)=>{const nt={x,t:Date.now()};if(i===kidI())S.nt=nt;else LS.put(kkey(i),{...fresh(recOf(i)),nt});ping();return nt};
-const api={apples,appDay,redo,mark,S,LS,ping,note,KF,kidI,kidO,recOf,save,saveKid,delKid,toKid,get kids(){return KD.L}};
+const ping=()=>{window.ENpush&&window.ENpush();return keep()},put=(i,k,v)=>{v.t=Date.now();if(i===kidI())S[k]=v;else LS.put(kkey(i),{...fresh(recOf(i)),[k]:v});ping();return v},note=(i,x)=>put(i,'nt',{x});
+/* 사과 목표 gl = {p:'d' 하루 | 's' 모아서 | '' 없음, n:개수, f:모으기 시작한 날}. 목표가 없으면 null */
+const goal=(X,d)=>{const g=X.gl;if(!isO(g)||!g.p||!(num(g.n)>0))return null;const by=appDay(X),c=g.p==='s'?Object.entries(by).reduce((a,[k,n])=>a+(k>=g.f?n:0),0):by[d]||0;return{p:g.p,c,n:num(g.n)}};
+const aim=(i,p,n,d)=>{const X=recOf(i),o=goal(X,d),g=X.gl||{};return put(i,'gl',{p,n:Math.min(999,Math.max(1,Math.round(num(n))||1)),f:p==='s'&&g.p==='s'&&g.f&&o&&o.c<o.n?g.f:d})};
+const api={apples,appDay,redo,mark,S,LS,ping,note,goal,aim,KF,kidI,kidO,recOf,save,saveKid,delKid,toKid,get kids(){return KD.L}};
 /* login.js 가 쓰는 이음매. 화면 쪽(toast, shut …)은 app.js 가 채워요 */
 window.EN={S,merge:mergeAll,keep,load:o=>blankAll()&&(mergeAll(o),!0),sync,raw:pack,mixIn:o=>{if(!o)return;const{kids,K,...x}=o;mix(S,x);keep()},has:()=>KD.L.some(k=>k.n||some(recOf(k.i))),blank:blankAll,apart,toKid,nread:()=>KD.L.reduce((n,k)=>n+Object.keys(recOf(k.i).done||{}).length,0),kids:()=>KD.L,toast(){},shut(){},refresh(){}};
 return api})();

@@ -2,7 +2,7 @@
 /* 영어한장: 인터넷이 없는 곳에서도 학습지 하기
    - 앱 화면(첫 주소)은 인터넷이 되면 새것을 쓰고, 안 되거나 3초 안에 안 오면 담아 둔 것을 쓴다
    - 글 자료, 글꼴은 담아 둔 것을 먼저 쓴다. 로그인과 기록 저장(firestore 등)은 건드리지 않는다 */
-const V = "eng-380befe2", FONT = "eng-font", LIST = ["./","app.js?v=3c2de54c","style.css?v=7e897750","art.js?v=10a220e9","data.js?v=17c43f8f","store.js?v=07ce9afe","paper.js?v=72dadcea","login.js?v=603873c2","andika-1.woff2","andika-2.woff2","favicon.png","icon-180.png","pv/1.webp","pv/2.webp","privacy.html","/maum/UNZ.woff2","/refresh.js","/help.js","/famlink.js","/google-g.svg"];
+const V = "eng-599973bb", FONT = "eng-font", LIST = ["./","app.js?v=a393562b","style.css?v=e2cb2cb5","art.js?v=10a220e9","data.js?v=17c43f8f","store.js?v=8cd53d54","paper.js?v=72dadcea","login.js?v=603873c2","andika-1.woff2","andika-2.woff2","favicon.png","icon-180.png","pv/1.webp","pv/2.webp","privacy.html","/maum/UNZ.woff2","/refresh.js","/help.js","/famlink.js","/google-g.svg"];
 const FAR = /^https:\/\/(fonts\.googleapis\.com|fonts\.gstatic\.com|www\.gstatic\.com\/firebasejs)\//;
 const HOME = new URL("./", self.location).href;
 
