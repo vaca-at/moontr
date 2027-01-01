@@ -3020,6 +3020,7 @@ function secReads(st, mode = 'book') {
         ondragover="event.preventDefault();this.style.background='var(--purpleL,#f1ecfb)'" ondragleave="this.style.background=''"
         ondrop="event.preventDefault();this.style.background='';readsFiles(event.dataTransfer.files)">
         <b class="hand" style="font-size:19px">📂 파일을 끌어다 놓거나 눌러서 고르기</b>
+        <div class="mini" style="margin-top:4px">파일 이름에 학번(예: 11012)이 있으면 그 학생에게 저절로 담겨요 · 여러 학생 파일을 한꺼번에 놓아도 돼요</div>
         <div class="mini" style="margin-top:4px">한글(hwp · hwpx) · 워드 · 엑셀 · pdf · txt · 사진 (여러 개 한꺼번에 돼요)</div>
         <input type="file" multiple accept=".txt,.docx,.hwp,.hwpx,.xlsx,.xls,.csv,.pdf,image/*" style="display:none" onchange="readsFiles(this.files);this.value=''">
       </label>
@@ -3073,13 +3074,20 @@ async function readsSum(btn) {
 }
 // 파일 → 글. 여러 개면 하나씩 차례로 (AI 가 필요한 사진 · PDF 는 하나씩 불러요)
 async function readsFiles(files) {
-  const st = cur(); files = [...(files || [])]; if (!st || !files.length) return;
+  const me0 = cur(); files = [...(files || [])]; if (!me0 || !files.length) return;
+  // 🗂 파일 이름에 우리 반 학번(예: 11012)이 있으면 그 번호 학생에게 담아요 → 여러 학생 파일을 한꺼번에 놓아도 돼요 (2027-01-02)
+  //    학번이 없으면 지금 보고 있는 학생에게. 같은 파일 이름이 이미 있으면 다시 담지 않아요
+  const who = f => { const m = f.name.match(/(?<!\d)(\d{5})(?!\d)/); if (!m || !isMine(m[1])) return me0; return D.students.find(s => +s.num === +m[1].slice(3)) || null; };
+  const touched = new Map(); let dup = 0, lost = 0;
   const busy = t => { const b = $('#rdBusy'); if (b) b.textContent = t; };
   // 🔒 함께 고른 파일 이름의 '11024 홍길동' 에서 이름을 모아, 본문에 이름만 따로 나와도 지워요
   const names = [...new Set(files.flatMap(f => [...f.name.matchAll(/\d{5}\s*([가-힣]{2,4})(?=[\s_\-.,)']|$)/g)].map(m => m[1])))];
   const scrub = t => names.reduce((s, n) => scrubName(s, n), scrubName(t));
   let ok = 0;
   for (const [i, f] of files.entries()) {
+    const st = who(f);
+    if (!st) { lost++; continue; }
+    if ((st.reads || []).some(r => r.file && r.file === scrub(f.name).replace(/^[\s_\-]+/, ''))) { dup++; continue; }
     busy(`📖 ${i + 1} / ${files.length} · ${f.name} 읽는 중…`);
     try {
       const ext = (f.name.split('.').pop() || '').toLowerCase();
@@ -3107,11 +3115,16 @@ async function readsFiles(files) {
       const fau = [...guess.matchAll(/\(([^()]{1,20}?)\s*(?:저|지음)\)/g)].map(m => m[1].trim()).join(', ');
       const ftitle = guess.replace(/^\d+\s*번\s*/, '').replace(/^(독후감|서평)\s*/, '').replace(/\s*\([^()]{1,20}?\s*(?:저|지음)\)/g, '').replace(/\s+,/g, ',').trim() || guess;
       (st.reads ||= []).push({ id: uid(), date: /^20\d{2}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(fd) ? fd : today(), kind: readKind(f.name, text), title: meta?.title || (fau ? ftitle : (text.match(/『([^』]{1,40})』/) || [])[1] || ftitle), author: meta?.author || fau, text: text.slice(0, READ_MAX), file: fname, at: Date.now() });
-      ok++;
+      ok++; touched.set(st, (touched.get(st) || 0) + 1);
     } catch (e) { toast(`📄 ${f.name}: ${e.message}`); }
   }
   busy('');
-  if (ok) { saveStudent(st); render(); toast(`📖 자료 ${ok}편을 올렸어요. 종류 · 제목이 맞는지 봐 주세요`); }
+  touched.forEach((n, st) => saveStudent(st));
+  const many = touched.size > 1 || (touched.size === 1 && !touched.has(me0));
+  const who2 = [...touched].sort((a, b) => a[0].num - b[0].num).map(([st, n]) => `${st.num}번 ${n}편`).join(' · ');
+  const more = [dup ? `이미 있는 파일 ${dup}개는 건너뛰었어요` : '', lost ? `학번에 맞는 학생이 없는 파일 ${lost}개는 뺐어요` : ''].filter(Boolean).join(' · ');
+  if (ok) { render(); toast(`📖 자료 ${ok}편을 올렸어요${many ? ' (' + who2 + ')' : ''}. 종류 · 제목이 맞는지 봐 주세요${more ? ' · ' + more : ''}`); }
+  else if (more) toast('📖 ' + more);
 }
 async function readTxt(f) {
   const buf = await f.arrayBuffer(), u = new TextDecoder('utf-8').decode(buf);
