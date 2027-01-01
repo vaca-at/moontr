@@ -263,13 +263,15 @@ document.addEventListener('change',e=>{if(e.target.id==='pans'){PAPER.ans=e.targ
 window.appBack=()=>{if($('.pop'))pshut();else if($('.mnu'))mshut();else if($('.dlgw:not(.hello)'))shut();else if(A)quit();else if($('.par'))pout();else if(cur!=='home')show('home',1);else return false;return true};
 document.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.matches?.('[role=button]')){e.preventDefault();return e.target.click()}if(e.key==='Escape'){if($('.pop'))pshut();else if($('.mnu'))mshut();else if($('.dlgw:not(.hello)'))shut();else if(A)quit();else if($('.par'))pout()}if(e.key==='Tab'){const w=$('.pop')||$('.dlg')||$('.act')||$('.par');if(!w)return;const F=$$('button:not(:disabled),a,input',w);if(!F.length)return;if(!w.contains(document.activeElement)){e.preventDefault();F[0].focus()}else if(e.shiftKey&&document.activeElement===F[0]){e.preventDefault();F.at(-1).focus()}else if(!e.shiftKey&&document.activeElement===F.at(-1)){e.preventDefault();F[0].focus()}}});
 
-Object.assign(EN,{toast,shut,acct,settings,family,kidphone,refresh:()=>{window.ENwid&&ENwid();if(!A)show(cur);if($('.dlgw.hello')&&S.ok&&window.ENuser)shut();if(lock())pout();note()}});
+/* 주소 끝이 #link 면 '아이 태블릿, 휴대폰 연결' 창을 바로 연다. 로그인 전이면 로그인 단추가 먼저 나오고, 로그인하면 이어서 열린다 */
+let wantL=location.hash==='#link';const goL=()=>{if(window.ENuser)wantL=false;if(!lock())kidphone()};if(wantL){history.replaceState(null,'',location.pathname+location.search);S.ok=1}
+Object.assign(EN,{toast,shut,acct,settings,family,kidphone,refresh:()=>{window.ENwid&&ENwid();if(!A)show(cur);if($('.dlgw.hello')&&S.ok&&window.ENuser)shut();if(wantL&&window.ENuser)goL();if(lock())pout();note()}});
 /* 아이폰 위젯: 모은 사과와 날짜, 오늘의 낱말에 쓸 학년을 넘겨요 */
 if(NATIVE&&window.Capacitor.Plugins.EngWidget){const P=Capacitor.Plugins.EngWidget;let tm;const send=()=>P.setWidget({json:JSON.stringify({band:S.g,name:kidO()?.n||'',days:Object.values(S.done).map(v=>v[0]).sort().slice(-400),total:num()})}).catch(()=>{}),go=r=>{if(r&&['home','word','rec'].includes(r.go)){$('.act')&&quit();shut();pshut();$('.par')&&pout();show(r.go,1)}};window.ENwid=()=>{clearTimeout(tm);tm=setTimeout(send,600)};ENwid();P.addListener('launch',go);P.getLaunch().then(go).catch(()=>{})}
 
 /* ───── 켜기: 로딩(3초, 셋 중 하나) → 첫 화면 또는 인사 → 홈 ───── */
 show('home');
-const ld=$('#ld'),went=()=>{ld.remove();if(!S.ok)hello();else if(!note()&&S.auto)popup()};
+const ld=$('#ld'),went=()=>{ld.remove();if(wantL)goL();else if(!S.ok)hello();else if(!note()&&S.auto)popup()};
 if(ld){let seen=0;try{seen=sessionStorage.getItem('eng-ld');sessionStorage.setItem('eng-ld','1')}catch(e){}if(seen||/[?&]nold/.test(location.search))went();else setTimeout(()=>{ld.classList.add('out');setTimeout(went,still?0:260)},still?900:3000)}
 if('serviceWorker'in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
 window.__e={strokes,show,start,build,find,S,get A(){return A},it,CATS,next,quit,popup,hello,settings,parent,gate,note,TR,nw};
