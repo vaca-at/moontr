@@ -520,7 +520,7 @@ var G2 = [
     if (L === 1){ var d = pk(r, [1, 10, 100]), st = ri(r, 100, 999 - 4 * d); return NS(d + '씩 뛰어 세기: ' + st + ', ' + (st + d) + ', ' + (st + 2 * d) + ', □', st + 3 * d); }
     if (L === 2){ var a = ri(r, 100, 999), b = r() < .5 ? ri(r, 100, 999) : Math.floor(a / 100) * 100 + ri(r, 0, 99); return CMP(r, a + ' ○ ' + b, a, b, { hint: '백의 자리부터 비교해요' }); }
     var p = digitBox(r, 3); if (p) return p;
-    var x = ri(r, 100, 999); return CMP(r, x + ' ○ ' + (x + pk(r, [-10, 10, -1, 1, 0])), x, x);
+    var x = ri(r, 100, 999), y = x + pk(r, [-10, 10, -1, 1, 0]); return CMP(r, x + ' ○ ' + y, x, y, { hint: '백, 십, 일의 자리를 차례로 비교해요' });
   } },
 
 { id:'g2-shapename', code:'[2수03-04]', area:'geo', title:'삼각형 · 사각형 · 원', desc:'도형의 이름을 알아요.',
