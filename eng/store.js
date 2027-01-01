@@ -1,12 +1,23 @@
 /* 영어한장 기록 (2026-12-27). 다독다독과 같은 방식: 아이마다 기록을 따로 두고, 로그인하면 login.js 가 한 묶음으로 서버에 올려요
    - 지금 쓰는 아이의 기록 S = eng-v1, 다른 아이 = eng-k-번호, 아이들 이름표 = eng-kids
-   - done = { '학년.주제.갈래': [처음 한 날, 한 횟수] }. 사과 한 개 = done 한 줄 */
+   - done = { '학년.주제.갈래': [처음 한 날, 한 횟수] }
+   - ap = { '날짜': { '학년.주제.갈래@기기': 그날 다시 한 횟수 } }. 마친 학습지를 다시 해도 사과를 받아요 (2027-01-01 문쌤)
+   - 사과 = 처음 마친 것 + 다시 한 것. 세는 곳은 apples(기록) · appDay(기록) 둘뿐이에요 */
 window.ST=(()=>{
 const LS={get:k=>{try{return JSON.parse(localStorage.getItem(k)||'null')}catch(e){return null}},put:(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){return false}},del:k=>{try{localStorage.removeItem(k)}catch(e){}}};
-const DEF={g:'34',th:1,t:'otter',auto:1,ko:1,slow:1,snd:1,cap:1,fx:1,ok:0,done:{},star:[],un:{}},SET=['g','th','t','auto','ko','slow','snd','cap','fx','ok'];
+const DEF={g:'34',th:1,t:'otter',auto:1,ko:1,slow:1,snd:1,cap:1,fx:1,ok:0,done:{},star:[],un:{},ap:{}},SET=['g','th','t','auto','ko','slow','snd','cap','fx','ok'];
 const fresh=o=>Object.assign(JSON.parse(JSON.stringify(DEF)),o||{}),rid=()=>Math.random().toString(36).slice(2,10)+Date.now().toString(36);
 const isO=x=>x&&typeof x==='object'&&!Array.isArray(x);
-const tidy=T=>{if(!isO(T.done))T.done={};if(!Array.isArray(T.star))T.star=[];if(!isO(T.un))T.un={};if(!['12','34','56'].includes(T.g))T.g='34';if(T.th!==2)T.th=1;if(!ART.N[T.t])T.t='otter';['nw','nt'].forEach(k=>{if(k in T&&!isO(T[k]))delete T[k]});return T};
+const tidy=T=>{if(!isO(T.done))T.done={};if(!Array.isArray(T.star))T.star=[];if(!isO(T.un))T.un={};if(!isO(T.ap))T.ap={};if(!['12','34','56'].includes(T.g))T.g='34';if(T.th!==2)T.th=1;if(!ART.N[T.t])T.t='otter';['nw','nt'].forEach(k=>{if(k in T&&!isO(T[k]))delete T[k]});return T};
+/* 모은 사과. 2027-01-01 전에 다시 한 것은 날짜가 없어서 횟수(done 의 둘째 수)로만 더해요 */
+const num=n=>+n>0?+n:0,again=X=>Object.values(isO(X.ap)?X.ap:{}).reduce((a,d)=>a+Object.values(isO(d)?d:{}).reduce((b,n)=>b+num(n),0),0);
+const apples=X=>{const V=Object.values(isO(X.done)?X.done:{});return V.length+Math.max(again(X),V.reduce((a,v)=>a+Math.max(0,num(v&&v[1])-1),0))};
+const appDay=X=>{const by={};Object.values(isO(X.done)?X.done:{}).forEach(v=>{if(v&&v[0])by[v[0]]=(by[v[0]]||0)+1});Object.entries(isO(X.ap)?X.ap:{}).forEach(([d,o])=>{const n=Object.values(isO(o)?o:{}).reduce((a,n)=>a+num(n),0);if(n)by[d]=(by[d]||0)+n});return by};
+/* 그날 다시 한 학습지 [[열쇠, 횟수]] */
+const redo=(X,d)=>{const M={};Object.entries(isO(X.ap)&&isO(X.ap[d])?X.ap[d]:{}).forEach(([k,n])=>{const i=k.split('@')[0];M[i]=(M[i]||0)+num(n)});return Object.entries(M)};
+let DEV=LS.get('eng-dev');if(typeof DEV!=='string'){DEV=rid().slice(0,6);LS.put('eng-dev',DEV)}
+/* 한 장을 마쳤을 때: 처음이면 done 에, 다시 한 것이면 ap 에도 적어요. 처음이었으면 true */
+const mark=(k,d)=>{const v=S.done[k];S.done[k]=v?[v[0],(v[1]||1)+1]:[d,1];if(v){const o=isO(S.ap[d])?S.ap[d]:S.ap[d]={},i=k+'@'+DEV;o[i]=num(o[i])+1}return!v};
 const S=tidy(fresh(LS.get('eng-v1')));
 const KF=['cat','dog','bird','frog','bee','duck','robot','star','pig','flower','boat','kite'],K0=()=>({L:[{i:'a',n:'',f:'cat',m:0}],del:[]});
 let KD=LS.get('eng-kids');if(!isO(KD)||!Array.isArray(KD.L)||!KD.L.length)KD=K0();if(!Array.isArray(KD.del))KD.del=[];
@@ -19,6 +30,7 @@ const keep=force=>{const j=JSON.stringify(S);try{const o=force===true?null:LS.ge
 const save=()=>{S.at=Date.now();window.ENpush&&window.ENpush();window.ENwid&&window.ENwid();return keep()};
 /* 합치기: 한 학습지는 모두 모으고(먼저 한 날, 많은 횟수), 별표는 나중에 누른 쪽, 설정은 나중에 고친 쪽 */
 const mix=(T,o)=>{tidy(T);if(!isO(o))return;Object.entries(isO(o.done)?o.done:{}).forEach(([k,v])=>{if(!Array.isArray(v))return;const m=T.done[k];T.done[k]=m?[m[0]<v[0]?m[0]:v[0],Math.max(m[1]||1,v[1]||1)]:v});
+ Object.entries(isO(o.ap)?o.ap:{}).forEach(([d,m])=>{if(!isO(m))return;const t=isO(T.ap[d])?T.ap[d]:T.ap[d]={};Object.entries(m).forEach(([k,n])=>{t[k]=Math.max(num(t[k]),num(n))})});
  const u=isO(o.un)?o.un:{},all=new Set([...T.star,...(Array.isArray(o.star)?o.star:[])]);T.star=[...all].filter(w=>{const a=T.un[w]||0,b=u[w]||0;return b>a?(o.star||[]).includes(w):a>b?T.star.includes(w):true});Object.entries(u).forEach(([w,t])=>{if(t>(T.un[w]||0))T.un[w]=t});
  if((o.at||0)>(T.at||0)){SET.forEach(k=>{if(k in o)T[k]=o[k]});T.at=o.at}
  /* 저마다 고친 때(t)가 새로운 쪽: 지금 하는 학습지(nw), 엄마 아빠 한마디(nt) */
@@ -42,7 +54,7 @@ const sync=()=>{let j,o;try{j=localStorage.getItem('eng-v1');o=JSON.parse(j)}cat
 addEventListener('storage',e=>{if(e.key==='eng-v1'||e.key==='eng-kids')sync()});
 /* 설정을 고친 때(at)는 그대로 두고 적기: 부모 화면이 쓰는 것 */
 const ping=()=>{window.ENpush&&window.ENpush();return keep()},note=(i,x)=>{const nt={x,t:Date.now()};if(i===kidI())S.nt=nt;else LS.put(kkey(i),{...fresh(recOf(i)),nt});ping();return nt};
-const api={S,LS,ping,note,KF,kidI,kidO,recOf,save,saveKid,delKid,toKid,get kids(){return KD.L}};
+const api={apples,appDay,redo,mark,S,LS,ping,note,KF,kidI,kidO,recOf,save,saveKid,delKid,toKid,get kids(){return KD.L}};
 /* login.js 가 쓰는 이음매. 화면 쪽(toast, shut …)은 app.js 가 채워요 */
 window.EN={S,merge:mergeAll,keep,load:o=>blankAll()&&(mergeAll(o),!0),sync,raw:pack,mixIn:o=>{if(!o)return;const{kids,K,...x}=o;mix(S,x);keep()},has:()=>KD.L.some(k=>k.n||some(recOf(k.i))),blank:blankAll,apart,toKid,nread:()=>KD.L.reduce((n,k)=>n+Object.keys(recOf(k.i).done||{}).length,0),kids:()=>KD.L,toast(){},shut(){},refresh(){}};
 return api})();
