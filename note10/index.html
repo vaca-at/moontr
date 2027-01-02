@@ -300,6 +300,7 @@ footer{text-align:center;color:var(--sub);font-size:12px;padding:20px}
     <button class="pill dash" id="adminBtn" style="display:none" onclick="openDash()">🛠 관리</button>
     <button class="pill dash" id="subjBtn" style="display:none" onclick="openSubjBulk()">📘 선택과목 넣기</button>
     <button class="pill dash" id="clubBtn" style="display:none" onclick="openClub()">🎨 동아리 업무</button>
+    <button class="pill dash" id="tsBtn" style="display:none" onclick="openTs()" title="여러 반 학생의 통합사회 탐구 보고서로 과목 세특을 써요">📚 통합사회 세특</button>
     <span class="badge">🔒 이름 없음</span>
     <button class="pill" onclick="cycleTheme()">🎨 꾸미기</button>
     <button class="pill" onclick="cycleFont()">🔤 글꼴</button>
@@ -510,7 +511,7 @@ function login() {
 function logout() {
   if (!window.firebase || !firebase.apps.length) return;
   firebase.auth().signOut().then(() => {
-    localStorage.removeItem('mn_data'); D = { students: [], events: [] }; SC = {}; RC = {}; CL = { name: '', members: [] }; CE = { events: [], due: '' }; SM = { weeks: {} }; FAQ = null; PH = []; phLoaded = false; V.sid = null;
+    localStorage.removeItem('mn_data'); D = { students: [], events: [] }; SC = {}; RC = {}; CL = { name: '', members: [] }; CE = { events: [], due: '' }; SM = { weeks: {} }; FAQ = null; PH = []; phLoaded = false; V.sid = null; TS.L = {}; TS.loaded = {}; if ($('#tsWin')) $('#tsWin').style.display = 'none';
     closeModal(); toast('🔑 로그아웃했어요');
   });
 }
@@ -536,7 +537,7 @@ async function connectCloud() {
     SC = {}; RC = {}; MR = {}; CM = null;
     // 사진(photo_…)은 무거워서 빼고 읽고, 아래에서 따로 천천히 불러와요
     const meta = roomRef().collection('meta'), FP = firebase.firestore.FieldPath.documentId();
-    const metaDocs = [...(await meta.where(FP, '<', 'photo_').get()).docs, ...(await meta.where(FP, '>', 'photo_').get()).docs];
+    const metaDocs = [...(await meta.where(FP, '<', 'photo_').get()).docs, ...(await meta.where(FP, '>', 'photo_\uf8ff').where(FP, '<', 'zts_').get()).docs, ...(await meta.where(FP, '>', 'zts_\uf8ff').get()).docs];   // 📚 통합사회 세특(zts_…)은 그 창을 열 때 따로 읽어요
     loadPhotos();
     metaDocs.forEach(d => {
       if (d.id.startsWith('scores_')) SC[d.id] = d.data();
@@ -567,6 +568,7 @@ function setSync(st) {
   $('#inboxBtn').style.display = st === 'cloud' ? '' : 'none';
   $('#adminBtn').style.display = st === 'cloud' ? '' : 'none';
   $('#clubBtn').style.display = st === 'cloud' ? '' : 'none';
+  $('#tsBtn').style.display = st === 'cloud' ? '' : 'none';
   $('#subjBtn').style.display = st === 'cloud' ? '' : 'none';
   render(); openPendingDash();
   // 주소 끝이 #admin(관리자 허브)이어도 관리 창은 저절로 열지 않아요 — 로그인 뒤 달력 홈부터 (관리는 위쪽 🛠 관리 단추로)
@@ -6514,6 +6516,182 @@ function openDrs() {
   }
   w.style.display = 'flex';
 }
+/* ---------------- 📚 통합사회 세특 (2027-01-02 문쌤) ----------------
+   과목 선생님 일: 여러 반 학생이 낸 통합사회 탐구 보고서를 모아 → ① AI 초안(읽기만) → ② 최종 세특(선생님이 고쳐 씀) → 반마다 표로 복사.
+   파일 이름의 학번(예: 10404 → 4반 4번)으로 학생을 찾아요. 1학기 = 통합사회1, 2학기 = 통합사회2.
+   저장: meta/zts_{학기}_{반}_{번호 두 자리} 한 학생 한 학기 한 문서 { sem, c, n, docs: [{ id, title, text, file, at }], memo, ai, fin, at }
+   🔒 이름 · 학번은 저장하지 않아요(반 · 번호만). 파일 속 이름은 지우고 글만 남겨요. 앱을 켤 때는 읽지 않고, 이 창을 열 때 그 학기만 읽어요 */
+const TS_LIMIT = 1500, TS_MAX = 15000;   // 교과 세특 500자 = 1500바이트 · 자료 한 편 글자 수
+const TS_UNITS = { 1: '통합사회1 단원: 통합적 관점 · 인간, 사회, 환경과 행복 · 자연환경과 인간 · 문화와 다양성 · 생활공간과 사회', 2: '통합사회2 단원: 인권보장과 헌법 · 사회정의와 불평등 · 시장경제와 지속가능발전 · 국제사회와 평화 · 미래와 지속가능한 삶' };
+let TS = { sem: 1, c: 0, open: null, L: {}, loaded: {}, stop: false };
+const tsId = (sem, c, n) => `zts_${sem}_${c}_${String(n).padStart(2, '0')}`;
+const tsOf = id => (TS.L[TS.sem] || {})[id];
+const tsList = () => Object.entries(TS.L[TS.sem] || {}).map(([id, r]) => ({ id, ...r })).sort((a, b) => a.c - b.c || a.n - b.n);
+async function tsLoad(sem, force) {
+  if (TS.loaded[sem] && !force) return;
+  const FP = firebase.firestore.FieldPath.documentId(), p = `zts_${sem}_`;
+  const snap = await roomRef().collection('meta').where(FP, '>=', p).where(FP, '<', p + '\uf8ff').get();
+  TS.L[sem] = {}; snap.docs.forEach(d => TS.L[sem][d.id] = Object.assign({ docs: [], memo: '', ai: '', fin: '' }, d.data())); TS.loaded[sem] = true;
+}
+const tsTimer = {};
+function tsSave(id, now) {
+  const r = tsOf(id); if (!r || !db) return; r.at = Date.now(); clearTimeout(tsTimer[id]);
+  const put = () => roomRef().collection('meta').doc(id).set(clone(r)).catch(e => toast('☁️ 저장 실패: ' + e.message));
+  if (now) return put(); tsTimer[id] = setTimeout(put, 600);
+}
+async function openTs() {
+  let w = $('#tsWin');
+  if (!w) {
+    w = document.createElement('div'); w.id = 'tsWin'; w.style.cssText = 'position:fixed;inset:0;z-index:9000;background:#fffdf8;overflow:auto;-webkit-overflow-scrolling:touch';
+    document.body.appendChild(w);
+    const css = document.createElement('style'); css.textContent = `#tsWin .ts-wrap{max-width:1180px;margin:0 auto;padding:14px 16px 60px}#tsWin .ts-top{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:6px 0 12px;border-bottom:1.5px solid #2b2b2b;position:sticky;top:0;background:#fffdf8;z-index:2}
+#tsWin .ts-seg{display:inline-flex;border:1.5px solid #2b2b2b;border-radius:10px;overflow:hidden}#tsWin .ts-seg button{border:0;background:#fff;padding:7px 12px;font:inherit;font-size:14px;cursor:pointer}#tsWin .ts-seg button.on{background:#2b2b2b;color:#fff;font-weight:700}
+#tsWin .ts-two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px;margin:14px 0}@media (max-width:760px){#tsWin .ts-two{grid-template-columns:1fr}}
+#tsWin .ts-drop{display:block;text-align:center;cursor:pointer;border:2px dashed #b9b2a3;border-radius:14px;padding:22px 12px;background:#fff}#tsWin .ts-chips{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 10px}#tsWin .ts-chips button{border:1px solid #cfc7b6;background:#fff;border-radius:16px;padding:5px 12px;font:inherit;font-size:13.5px;cursor:pointer}#tsWin .ts-chips button.on{background:#2b2b2b;border-color:#2b2b2b;color:#fff;font-weight:700}
+#tsWin .ts-row{display:grid;grid-template-columns:86px minmax(0,1fr) 170px;gap:12px;align-items:center;padding:10px 12px;border-bottom:1px solid #eae4d8;cursor:pointer;background:#fff}#tsWin .ts-row:hover{background:#faf6ee}#tsWin .ts-row.on{background:#f3eee2}#tsWin .ts-no{font-weight:700;font-size:15px}#tsWin .ts-docs{display:flex;flex-wrap:wrap;gap:4px;min-width:0}#tsWin .ts-docs span{background:#eef3f8;color:#1f4f7a;border-radius:6px;padding:1px 7px;font-size:12.5px;max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#tsWin .ts-st{font-size:12.5px;text-align:right}#tsWin .ts-st b{display:inline-block;padding:1px 7px;border-radius:6px;font-size:12px}#tsWin .ts-pane{padding:14px;border:1.5px solid #2b2b2b;border-top:0;background:#fffefa;margin-bottom:10px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px}@media (max-width:760px){#tsWin .ts-pane{grid-template-columns:1fr}#tsWin .ts-row{grid-template-columns:64px minmax(0,1fr)}#tsWin .ts-st{grid-column:1/-1;text-align:left}}
+#tsWin .ts-pane h4{margin:0 0 6px;font-size:15px}#tsWin .ts-doc{border:1px solid #e4ddcf;border-radius:10px;padding:8px 10px;margin-bottom:8px;background:#fff}#tsWin .ts-doc input{width:100%;border:0;font:inherit;font-weight:700;font-size:14.5px;background:transparent}#tsWin textarea{width:100%;box-sizing:border-box;font:inherit;font-size:14px;line-height:1.6;border:1px solid #d8d1c2;border-radius:10px;padding:8px 10px}#tsWin .ts-ai{white-space:pre-wrap;font-size:14px;line-height:1.65;background:#f6f3ec;border-radius:10px;padding:10px 12px;min-height:60px}#tsWin .ts-over{color:#c0392b;font-weight:700}`;
+    document.head.appendChild(css);
+  }
+  w.style.display = 'block'; w.innerHTML = '<div class="ts-wrap"><p class="mini">통합사회 자료를 불러오는 중이에요…</p></div>';
+  try { await tsLoad(TS.sem); } catch (e) { toast('☁️ 불러오지 못했어요: ' + e.message); }
+  tsRender();
+}
+function tsClose() { const w = $('#tsWin'); if (w) w.style.display = 'none'; }
+async function tsSem(s) { TS.sem = s; TS.open = null; TS.c = 0; try { await tsLoad(s); } catch (e) { toast('☁️ ' + e.message); } tsRender(); }
+function tsBusy(t) { const b = $('#tsBusy'); if (b) b.textContent = t || ''; }
+function tsRender() {
+  const w = $('#tsWin'); if (!w || w.style.display === 'none') return;
+  const y = w.scrollTop, L = tsList(), C = [...new Set(L.map(r => r.c))].sort((a, b) => a - b), c = C.includes(TS.c) ? TS.c : 0, R = L.filter(r => !c || r.c === c);
+  const nd = R.reduce((n, r) => n + (r.docs || []).length, 0), nf = R.filter(r => r.fin).length, na = R.filter(r => r.ai).length;
+  const st = r => r.fin ? `<b style="background:#e3f1e8;color:#1f6b3d">최종 ${nbytes(r.fin).toLocaleString()}B</b>` : r.ai ? '<b style="background:#fff3cd;color:#7a5a00">AI 초안만</b>' : (r.docs || []).length ? '<b style="background:#eef0f3;color:#4a5260">자료만</b>' : '<b style="background:#f6e3e3;color:#8a2c2c">자료 없음</b>';
+  w.innerHTML = `<div class="ts-wrap">
+  <div class="ts-top"><b class="hand" style="font-size:22px">📚 통합사회 세특</b>
+    <span class="ts-seg">${[1, 2].map(s => `<button class="${TS.sem === s ? 'on' : ''}" onclick="tsSem(${s})">통합사회${s} · ${s}학기</button>`).join('')}</span>
+    <span class="mini">${c ? c + '반 ' : ''}학생 ${R.length}명 · 자료 ${nd}편 · AI 초안 ${na}명 · 최종 세특 ${nf}명</span>
+    <button class="btn sm" style="margin-left:auto" onclick="tsClose()">✕ 닫기</button></div>
+  <div class="ts-two">
+    <div><label class="ts-drop" ondragover="event.preventDefault();this.style.background='#f1ecfb'" ondragleave="this.style.background=''" ondrop="event.preventDefault();this.style.background='';tsFiles(event.dataTransfer.files)">
+      <b class="hand" style="font-size:19px">📂 통합사회${TS.sem} 탐구 보고서를 한꺼번에 끌어다 놓기</b>
+      <div class="mini" style="margin-top:4px">파일 이름의 학번(예: 10404 → 4반 4번)으로 학생을 찾아요 · 한글(hwp · hwpx) · 워드 · pdf · 사진 · txt</div>
+      <input type="file" multiple accept=".txt,.docx,.hwp,.hwpx,.pdf,.pptx,image/*" style="display:none" onchange="tsFiles(this.files);this.value=''"></label>
+      <div id="tsBusy" class="mini" style="color:#6b3fa0;margin-top:6px"></div>
+      <div class="mini" style="margin-top:6px">🔒 이름 · 학번은 지우고 글만 저장해요 (원본 파일은 남기지 않아요). 같은 파일은 두 번 담지 않아요. 사진 · 스캔 PDF 는 AI 가 옮겨 적어요.</div></div>
+    <div><div class="mini">반 고르기</div><div class="ts-chips"><button class="${c ? '' : 'on'}" onclick="TS.c=0;TS.open=null;tsRender()">모두 ${L.length}</button>${C.map(k => `<button class="${c === k ? 'on' : ''}" onclick="TS.c=${k};TS.open=null;tsRender()">${k}반 ${L.filter(r => r.c === k).length}</button>`).join('')}</div>
+      <div style="display:flex;flex-wrap:wrap;gap:8px"><button class="btn ai sm" onclick="tsAiAll(this)">✨ ${c ? c + '반' : '보이는 학생'} AI 초안 모두 만들기</button><button class="btn ghost sm" onclick="tsCopy()">📋 ${c ? c + '반' : ''} 최종 세특 표로 복사</button><button class="btn ghost sm" onclick="tsAdd()">➕ 학생 더하기</button></div>
+      <div class="mini" style="margin-top:6px">AI 초안은 자료가 있고 초안이 없는 학생만 만들어요. 표 복사는 반 · 번호 · 최종 세특(없으면 빈칸) 순서예요.</div></div>
+  </div>
+  <div>${R.map(r => `<div class="ts-row ${TS.open === r.id ? 'on' : ''}" onclick="TS.open=TS.open==='${r.id}'?null:'${r.id}';tsRender()"><span class="ts-no">${r.c}반 ${r.n}번</span><span class="ts-docs">${(r.docs || []).map(d => `<span title="${esc(d.title)}">${esc(d.title || '제목 없음')}</span>`).join('') || '<span style="background:#f6e3e3;color:#8a2c2c">자료 없음</span>'}</span><span class="ts-st">${st(r)}</span></div>${TS.open === r.id ? tsPane(r) : ''}`).join('') || '<div class="empty" style="margin-top:20px">아직 자료가 없어요. 위에 탐구 보고서 파일을 놓아 주세요 📂</div>'}</div>
+  </div>`;
+  w.scrollTop = y;
+}
+function tsPane(r) {
+  const b = nbytes(r.fin || '');
+  return `<div class="ts-pane" onclick="event.stopPropagation()">
+    <div><h4>자료 ${(r.docs || []).length}편</h4>
+      ${(r.docs || []).map(d => `<div class="ts-doc"><div style="display:flex;gap:6px;align-items:center"><input value="${esc(d.title || '')}" placeholder="제목" onchange="tsDoc('${r.id}','${d.id}','title',this.value)"><button class="x" onclick="tsDelDoc('${r.id}','${d.id}')">✕</button></div>
+        <div class="mini">${(d.text || '').length.toLocaleString()}자${d.file ? ' · 📎 ' + esc(d.file) : ''}</div><details><summary class="mini" style="cursor:pointer">글 펼쳐 보기</summary><div style="white-space:pre-wrap;font-size:13.5px;margin-top:6px;max-height:360px;overflow:auto">${esc(d.text || '')}</div></details></div>`).join('') || '<div class="mini">자료가 없어요.</div>'}
+      <details style="margin-top:6px"><summary class="mini" style="cursor:pointer">✍️ 글을 직접 붙여 넣기</summary><input id="tsPT" placeholder="제목 (예: 사형제도 찬반 탐구)" style="width:100%;margin:6px 0;padding:6px 8px;border:1px solid #d8d1c2;border-radius:8px;font:inherit"><textarea id="tsPX" rows="5" placeholder="학생이 쓴 글"></textarea><button class="btn sm" style="margin-top:6px" onclick="tsPaste('${r.id}')">자료 넣기</button></details>
+      <h4 style="margin-top:12px">선생님 메모 <span class="mini">수업 발표 · 모둠 활동 · 질문 등 본 것</span></h4>
+      <textarea rows="3" placeholder="예: 정의 단원 토론에서 롤스의 관점을 들어 반론을 폈음" onchange="tsSet('${r.id}','memo',this.value)">${esc(r.memo || '')}</textarea>
+    </div>
+    <div><h4>① AI 초안 <span class="mini">AI 만 써요 · 다시 만들어도 최종 세특은 그대로</span></h4>
+      <div class="ts-ai">${r.ai ? esc(r.ai) : '<span class="mini">아직 없어요</span>'}</div>
+      <div style="display:flex;gap:8px;margin-top:6px;flex-wrap:wrap"><button class="btn ai sm" onclick="tsAi('${r.id}',this)">✨ ${r.ai ? '다시 만들기' : 'AI 초안 만들기'}</button>${r.ai ? `<button class="btn ghost sm" onclick="tsToFin('${r.id}')">⬇ 초안을 최종 세특으로</button>` : ''}</div>
+      <h4 style="margin-top:14px">② 최종 세특 <span class="mini">선생님이 고쳐 쓰는 칸 · 나이스에 넣을 글</span></h4>
+      <textarea id="tsFin" rows="9" oninput="tsFin('${r.id}',this.value)">${esc(r.fin || '')}</textarea>
+      <div style="display:flex;align-items:center;gap:8px;margin-top:4px"><span id="tsB" class="mini ${b > TS_LIMIT ? 'ts-over' : ''}">${b.toLocaleString()} / ${TS_LIMIT.toLocaleString()}B</span><button class="btn ghost sm" style="margin-left:auto" onclick="copyText(tsOf('${r.id}').fin||'')">📋 복사</button><button class="btn ghost sm" onclick="tsDel('${r.id}')">학생 빼기</button></div>
+    </div></div>`;
+}
+function tsSet(id, k, v) { const r = tsOf(id); if (!r) return; r[k] = String(v || ''); tsSave(id); }
+function tsDoc(id, did, k, v) { const d = (tsOf(id)?.docs || []).find(x => x.id === did); if (!d) return; d[k] = String(v || '').trim(); tsSave(id); }
+function tsDelDoc(id, did) { const r = tsOf(id); if (!r || !confirm('이 자료를 뺄까요?')) return; r.docs = r.docs.filter(x => x.id !== did); tsSave(id, true); tsRender(); }
+function tsFin(id, v) { const r = tsOf(id); if (!r) return; r.fin = v; tsSave(id); const b = nbytes(v), el = $('#tsB'); if (el) { el.textContent = `${b.toLocaleString()} / ${TS_LIMIT.toLocaleString()}B${b > TS_LIMIT ? ` · ${b - TS_LIMIT}B 넘음` : ''}`; el.classList.toggle('ts-over', b > TS_LIMIT); } }
+function tsToFin(id) { const r = tsOf(id); if (!r || !r.ai) return; if (r.fin && !confirm('지금 최종 세특 글을 AI 초안으로 바꿀까요?')) return; r.fin = r.ai; tsSave(id, true); tsRender(); }
+function tsPaste(id) { const r = tsOf(id), t = $('#tsPX')?.value.trim(); if (!r || !t) return toast('글을 붙여 넣어 주세요'); if (!piiOk(t)) return; r.docs.push({ id: uid(), title: $('#tsPT')?.value.trim() || '붙여 넣은 글', text: t.slice(0, TS_MAX), file: '', at: Date.now() }); tsSave(id, true); tsRender(); }
+function tsDel(id) { if (!confirm('이 학생을 이 학기 목록에서 뺄까요? (자료 · 세특이 지워져요)')) return; delete TS.L[TS.sem][id]; roomRef().collection('meta').doc(id).delete().catch(e => toast('☁️ ' + e.message)); TS.open = null; tsRender(); }
+function tsAdd() {
+  const v = prompt('더할 학생의 반과 번호 (예: 4-12 또는 학번 10412)'); if (!v) return;
+  const m = v.match(/^\s*(\d{1,2})\s*[-반 ]\s*(\d{1,2})\s*번?\s*$/) || (v.match(/^\s*[1-3](\d{2})(\d{2})\s*$/) || []);
+  const c = +m[1], n = +m[2]; if (!c || !n) return toast('예: 4-12 처럼 적어 주세요');
+  const id = tsId(TS.sem, c, n); (TS.L[TS.sem] ||= {})[id] ||= { sem: TS.sem, c, n, docs: [], memo: '', ai: '', fin: '' }; tsSave(id, true); TS.c = c; TS.open = id; tsRender();
+}
+// 파일 → 글 (독후감 올리기와 같은 길: 한글 · 워드 · 엑셀은 이 기기에서, 사진 · 스캔 PDF 는 AI 가 옮겨 적기)
+async function tsText(f) {
+  const ext = (f.name.split('.').pop() || '').toLowerCase(); let text = '', meta = null;
+  if (ext === 'txt') text = await readTxt(f);
+  else if (ext === 'hwp') text = await hwpText(await f.arrayBuffer());
+  else if (ext === 'docx') text = xmlText(await zipEntry(f, 'word/document.xml'), 'w:p');
+  else if (ext === 'hwpx') { const parts = []; for (let k = 0; k < 30; k++) { const x = await zipEntry(f, `Contents/section${k}.xml`).catch(() => null); if (!x) break; parts.push(xmlText(x, 'hp:p')); } text = parts.join('\n'); }
+  else if (ext === 'pptx') { const parts = []; for (let k = 1; k < 60; k++) { const x = await zipEntry(f, `ppt/slides/slide${k}.xml`).catch(() => null); if (!x) break; parts.push(xmlText(x, 'a:p')); } text = parts.join('\n'); }
+  else if (ext === 'pdf' || f.type.startsWith('image/')) {
+    if (ext === 'pdf') text = await pdfText(f).catch(() => '');
+    if (text.replace(/\s/g, '').length < 150) {
+      const doc = ext === 'pdf' ? { mime: 'application/pdf', data: await fileB64(f) } : await imgToB64(f, 2200, 0.9);
+      meta = parseJSONObj(await callAI('너는 학생이 낸 탐구 보고서(스캔 · PDF · 사진)를 그대로 옮겨 적는 도우미다. 고치거나 줄이지 않는다. 반드시 JSON 객체만 출력한다.',
+        { text: '이 자료의 글을 그대로 옮겨 적어 줘. 보고서 주제를 title 에.\n출력: {"title":"주제 또는 빈칸","text":"글 전체 (문단은 줄바꿈)"}\n- 학생 이름 · 학번은 빼고 옮겨.', images: [doc] }, 6000));
+      text = meta?.text || '';
+    }
+  } else throw new Error('이 파일은 열 수 없어요');
+  return { text, title: meta?.title || '' };
+}
+async function tsFiles(files) {
+  const sem = TS.sem; files = [...(files || [])].filter(f => !/\.tmp$/i.test(f.name) && !/^~\$/.test(f.name)); if (!files.length) return;
+  const names = [...new Set(files.flatMap(f => [...f.name.matchAll(/\d{5,6}[\s_\-]*([가-힣]{2,4})(?=[\s_\-.,)'\[\]]|$)/g)].map(m => m[1])))];
+  const scrub = t => names.reduce((s, n) => scrubName(s, n), scrubName(t));
+  let ok = 0, dup = 0, noId = 0, bad = 0; const who = new Set();
+  for (const [i, f] of files.entries()) {
+    const m = f.name.match(/(?<!\d)[1-3](\d{2})(\d{2})(?!\d)/); if (!m) { noId++; continue; }
+    const c = +m[1], n = +m[2], id = tsId(sem, c, n), fname = scrub(f.name).replace(/^[\s_\-]+/, '');
+    const r = (TS.L[sem] ||= {})[id] ||= { sem, c, n, docs: [], memo: '', ai: '', fin: '' };
+    if (r.docs.some(d => d.file === fname)) { dup++; continue; }
+    tsBusy(`📖 ${i + 1} / ${files.length} · ${c}반 ${n}번 파일 읽는 중…`);
+    try {
+      const o = await tsText(f);
+      const text = scrub(o.text).replace(/\r/g, '').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+      if (!text) { bad++; continue; }
+      const guess = fname.replace(/\.[^.]+$/, '').replace(/통합사회\s*[12]?|통사\s*[12]|\(?[A-D]\)|20\d{2}\s*년?|[12]\s*학기|심화\s*탐구\s*(보고서)?|탐구\s*보고서|보고서|세특|1-2|TalkFile|○+/g, ' ').replace(/[_\-\[\]()'‘’"“”]+/g, ' ').replace(/\s+/g, ' ').trim();
+      r.docs.push({ id: uid(), title: o.title || guess || '탐구 보고서', text: text.slice(0, TS_MAX), file: fname, at: Date.now() });
+      tsSave(id, true); ok++; who.add(id);
+    } catch (e) { bad++; toast(`📄 ${c}반 ${n}번 파일: ${e.message}`); }
+  }
+  tsBusy(''); tsRender();
+  toast([`📚 통합사회${sem} 자료 ${ok}편을 ${who.size}명에게 담았어요`, dup && `이미 있는 파일 ${dup}개 건너뜀`, noId && `학번을 못 찾은 파일 ${noId}개 (파일 이름 맨 앞에 학번 5자리를 붙여 다시 놓아 주세요)`, bad && `글을 못 꺼낸 파일 ${bad}개`].filter(Boolean).join(' · '));
+}
+const TS_SYS = `너는 대한민국 고등학교 통합사회 교과 교사의 '과목별 세부능력 및 특기사항(교과 세특)' 작성을 돕는 조력자다.
+지켜야 할 규칙:
+- 학생 이름, 학번 등 개인 식별 정보를 절대 쓰지 않는다. 주어는 생략한다.
+- 학생이 낸 탐구 보고서와 교사 메모에 실제로 있는 내용만 근거로 쓴다. 없는 활동 · 수치 · 결과를 지어내지 않는다.
+- 학교생활기록부 기재요령을 따른다: 교외 수상, 공인어학시험, 부모의 직업 · 사회경제적 지위, 사교육, 특정 대학명, 논문 등재 · 투고, 도서 출판 등은 쓰지 않는다.
+- 생기부 문체: 명사형 종결(~함, ~임, ~보임, ~함을 보여 줌). 따뜻하지만 과장하지 않는 담백한 문장.`;
+async function tsMake(id) {
+  const r = tsOf(id); if (!r) return;
+  if (!(r.docs || []).length && !r.memo) throw new Error('자료나 메모가 없어요');
+  const all = (r.docs || []).map((d, i) => `[${i + 1}] ${d.title || '탐구 보고서'}\n${(d.text || '').slice(0, 4500)}`).join('\n\n');
+  const out = await callAI(TS_SYS + `
+출력: 세특 문장만 한 단락으로 출력한다 (제목 · 머리말 · 따옴표 · 목록 기호 없이).
+- 수업에서 배운 개념(${TS_UNITS[r.sem]})과 탐구 주제가 이어지면 그 연결을 드러낸다. 억지로 잇지 않는다.
+- 흐름: 수업 속 탐구 동기 → 자료와 방법 → 알게 된 것 · 자기 생각 → 드러난 역량(비판적 사고, 자료 해석, 가치 판단, 사회 참여 의식 등).
+- 한글 420~490자 (나이스 1500바이트를 넘지 않게).`,
+    `[과목] 통합사회${r.sem} (${r.sem}학기)\n[교사 메모] ${r.memo || '(없음)'}\n\n[학생이 낸 자료 ${(r.docs || []).length}편]\n${all}`, 1600);
+  r.ai = String(out || '').trim().replace(/^["'“]|["'”]$/g, ''); tsSave(id, true);
+}
+async function tsAi(id, btn) { await withBusy(btn, async () => { await tsMake(id); tsRender(); toast('✨ AI 초안을 만들었어요. ② 최종 세특으로 옮겨 고쳐 주세요'); }); }
+async function tsAiAll(btn) {
+  const L = tsList().filter(r => (!TS.c || r.c === TS.c) && (r.docs || []).length && !r.ai); if (!L.length) return toast('새로 만들 학생이 없어요 (자료가 있고 초안이 없는 학생만 만들어요)');
+  if (!confirm(`${L.length}명의 AI 초안을 차례로 만들까요? (한 명에 20초 안팎)`)) return;
+  let ok = 0; btn.disabled = true;
+  for (const [i, r] of L.entries()) {
+    tsBusy(`✨ ${i + 1} / ${L.length} · ${r.c}반 ${r.n}번 초안 쓰는 중…`);
+    try { await tsMake(r.id); ok++; } catch (e) { toast(`${r.c}반 ${r.n}번: ${e.message}`); if (e.quota) break; }
+  }
+  btn.disabled = false; tsBusy(''); tsRender(); toast(`✨ AI 초안 ${ok} / ${L.length}명을 만들었어요`);
+}
+async function tsCopy() {
+  const R = tsList().filter(r => !TS.c || r.c === TS.c); if (!R.length) return toast('학생이 없어요');
+  const t = R.map(r => [r.c + '반', r.n, String(r.fin || '').replace(/\s*\n\s*/g, ' ')].join('\t')).join('\n');
+  try { await navigator.clipboard.writeText(t); toast(`📋 ${R.length}명을 표로 복사했어요 (반 · 번호 · 최종 세특) · 엑셀에 붙여 넣어요`); } catch (e) { copyText(t); }
+}
 /* ---------------- 🎨 동아리 업무 — 맡은 동아리 부원 (우리반 친구와 따로) ----------------
    흐름: 활동 일화 → ✨ AI 문구 → ➕ 담기 → ✨ 동아리활동 특기사항 한 단락 → 📋 복사
    저장: 클라우드 meta/club 한 문서 { name, members: [{ id, emoji, nick, tag, eps, sents, final }] } — 이름 · 학번 없음 */
@@ -7037,7 +7215,7 @@ function nwGo(t) { NW.tab = t; nwSet('nw-tab', t); render(); window.scrollTo(0, 
 function renderNew() {
   document.body.classList.add('nw');
   $('#classTag').onclick = () => nwGo('home'); const tt = $('header .title'); if (tt) { tt.onclick = () => nwGo('home'); tt.innerHTML = '우리반 생기부노트'; }
-  ['#inboxBtn', '#adminBtn', '#subjBtn', '#clubBtn'].forEach(s => { const b = $(s); if (b) b.textContent = b.textContent.replace(/^[^\s가-힣A-Za-z]+\s*/, ''); });
+  ['#inboxBtn', '#adminBtn', '#subjBtn', '#clubBtn', '#tsBtn'].forEach(s => { const b = $(s); if (b) b.textContent = b.textContent.replace(/^[^\s가-힣A-Za-z]+\s*/, ''); });
   const setBtn = [...document.querySelectorAll('header .right .pill')].find(b => /openSettings/.test(b.getAttribute('onclick') || '')); if (setBtn) { setBtn.classList.add('nw-keep'); setBtn.textContent = '설정'; }
   const L = nwList(), cnt = k => L.filter(s => s.final[k]).length;
   const tabs = [['home', '홈', ''], ['page', '한 장에 보기', ''], ['자율', '자율 · 자치', cnt('자율') + '/' + L.length], ['진로', '진로', cnt('진로') + '/' + L.length], ['행특', '행발', cnt('행특') + '/' + L.length], ['ai', 'AI', nwWon(nwMonthWon())]];
