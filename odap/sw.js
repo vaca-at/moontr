@@ -2,7 +2,7 @@
 /* 오답로그: 인터넷이 없는 곳에서도 오답 풀기
    - 앱 화면(첫 주소)은 인터넷이 되면 새것을 쓰고, 안 되거나 3초 안에 안 오면 담아 둔 것을 쓴다
    - 글 자료, 글꼴은 담아 둔 것을 먼저 쓴다. 로그인과 기록 저장(firestore 등)은 건드리지 않는다 */
-const V = "odap-v574e8d39", FONT = "odap-font", LIST = ["./","app.js?v=a70327f5","style.css?v=a84e50cb","math.js?v=dd3b3cec","data.js?v=c77b4d39","widget.js?v=93e5200c","favicon.png","icon-180.png","pv/h1.webp","pv/h2.webp","pv/h3.webp","pv/h4.webp","pv/h5.webp","st/confirm.webp","st/did.webp","st/electric.webp","st/gauss.webp","st/majority.webp","st/piwheel.webp","st/polyhedra.webp","st/ring.webp","st/ruler.webp","st/search.webp","st/spacing.webp","st/steps.webp","st/supil.webp","st/tape1.webp","st/tape2.webp","st/tape3.webp","st/vague.webp","privacy.html","/help.js","/maum/UNZ.woff2"];
+const V = "odap-vdcb4b80b", FONT = "odap-font", LIST = ["./","app.js?v=649e0871","style.css?v=e24cf9e7","math.js?v=dd3b3cec","data.js?v=c77b4d39","widget.js?v=93e5200c","login.js?v=4b547ecf","favicon.png","icon-180.png","pv/h1.webp","pv/h2.webp","pv/h3.webp","pv/h4.webp","pv/h5.webp","st/confirm.webp","st/did.webp","st/electric.webp","st/gauss.webp","st/majority.webp","st/piwheel.webp","st/polyhedra.webp","st/ring.webp","st/ruler.webp","st/search.webp","st/spacing.webp","st/steps.webp","st/supil.webp","st/tape1.webp","st/tape2.webp","st/tape3.webp","st/vague.webp","privacy.html","/help.js","/maum/UNZ.woff2"];
 const FAR = /^https:\/\/(fonts\.googleapis\.com|fonts\.gstatic\.com|www\.gstatic\.com\/firebasejs)\//;
 const HOME = new URL("./", self.location).href;
 

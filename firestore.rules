@@ -1251,6 +1251,19 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly(['created', 'lastDay', 'plat', 'kinds', 'days', 'n'])
         && (!('days' in request.resource.data) || (request.resource.data.days is map && request.resource.data.days.size() <= 1000));
     }
+    // 오답로그 (2027-01-02): 로그인하면 사진과 오답을 다른 기기와 맞춰요. 본인만 읽고 써요 (관리자도 못 봐요)
+    //   기록 d = JSON 글(1MB 아래), 사진 = photos/{사진 번호} { b: 사진, m: 종류, t: 올린 때 }
+    match /odap_users/{uid} {
+      function me() { return request.auth != null && request.auth.uid == uid; }
+      allow read, delete: if me();
+      allow create, update: if me() && request.resource.data.keys().hasOnly(['d', 'at', 'v'])
+        && request.resource.data.d is string && request.resource.data.d.size() < 1000000;
+      match /photos/{pid} {
+        allow read, delete: if me();
+        allow create, update: if me() && request.resource.data.keys().hasOnly(['b', 'm', 't']) && request.resource.data.b is bytes;
+      }
+    }
+
     // 🍎 영어한장 (moontr.site/eng, 2026-12-27): eng_users = 마친 학습지 · 별표한 낱말(본인과 가족만), eng_stat = 가입 · 쓴 날 · 마친 학습지 수(관리자는 이것만 셈)
     //   가족 함께 쓰기 (2026-12-27, /famlink.js · 수학한장과 같은 방식): fam = 함께 쓰는 사람 번호, code · codeExp = 30분짜리 초대 번호, link = 내가 들어간 가족(주인 번호)
     match /eng_users/{uid} {
